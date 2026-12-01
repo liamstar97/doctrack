@@ -907,7 +907,7 @@ impl DoctrackMcp {
         }
 
         // Build the report
-        stale_notes.sort_by(|a, b| b.priority.cmp(&a.priority));
+        stale_notes.sort_by_key(|b| std::cmp::Reverse(b.priority));
 
         if stale_notes.is_empty() && undocumented_files.is_empty() && new_docs.is_empty() {
             return "All documentation is up to date. No refresh needed.".to_string();
@@ -1044,7 +1044,7 @@ impl DoctrackMcp {
             }
         }
 
-        results.sort_by(|a, b| b.0.cmp(&a.0));
+        results.sort_by_key(|b| std::cmp::Reverse(b.0));
         results.truncate(20);
 
         if results.is_empty() {
