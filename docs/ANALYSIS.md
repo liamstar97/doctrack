@@ -3,6 +3,11 @@
 *Written 2026-07-26 against `62df95b`. Findings marked **[fixed]** were resolved
 in the commit that added this document; the rest are an open backlog.*
 
+> [!NOTE]
+> **Unfrozen (2026-11-30):** Standalone `doctrack` was unfrozen and returned to
+> active development. The historical framing below reflects the 2026-07-26
+> snapshot, while the §3 backlog now tracks active standalone doctrack work.
+
 Standalone doctrack is frozen and superseded by Switchyard, so this analysis is
 written with a specific bias: **the parts worth investing in are the parts that
 migrate.** `dt-index` becomes the engine of the bundled doctrack plugin. Its bugs

@@ -1,0 +1,45 @@
+---
+type: interface
+implementors:
+  - dt-lsp
+consumers:
+  - dt-mcp
+last_updated: "2026-12-01"
+status: active
+tags:
+  - doctrack/type/interface
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+# Interface: LSP Protocol Surface
+
+## Contract
+
+`doctrack-lsp` implements the Language Server Protocol over stdio (`tower-lsp`) so editors inspect and navigate bidirectional code↔doc links and surface note staleness diagnostics.
+
+```mermaid
+classDiagram
+    class DoctrackServer {
+        +initialize(params) InitializeResult
+        +hover(params) Hover
+        +goto_definition(params) GotoDefinitionResponse
+        +did_open(params)
+        +did_save(params)
+        +publish_diagnostics(uri, diags)
+    }
+```
+
+## Implementors
+
+- [[features/dt-lsp|dt-lsp]] — Implemented in [[components/dt-lsp/lsp-server|LSP Server]], [[components/dt-lsp/hover-and-definition|Hover and Definition]], and [[components/dt-lsp/vault-diagnostics|Vault Diagnostics]].
+
+## Consumers
+
+- Editor LSP clients (Neovim, VS Code, Zed, Helix) consuming `doctrack-lsp`, plus developers invoking `doctrack-lsp --check <PROJECT>` via [[guides/development|Development Guide]].
+- Shares the underlying model with [[features/dt-mcp|dt-mcp]] through [[interfaces/dt-index-api|dt-index API]].
+
+## Validation rules
+
+- Workspace and document URIs must be converted via `Url::to_file_path()` (never raw `uri.path()`) so paths containing spaces or percent-encoding resolve accurately.
+- `textDocumentSync` uses `TextDocumentSyncKind::NONE` because indexing reads persisted files from disk on open, save, and debounced FS events.
+- Diagnostics emit `WARNING` for missing files or line numbers past EOF, and `HINT` for broken wikilinks.

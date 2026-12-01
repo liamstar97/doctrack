@@ -1,15 +1,10 @@
 # Contributing to Doctrack
 
-> [!NOTE]
-> Standalone doctrack is frozen — see the warning in [README.md](README.md). It
-> still accepts correctness fixes, tests, and documentation; the same code is
-> carried forward into Switchyard's bundled doctrack plugin, so fixes here are
-> not wasted.
-
 ## Repository structure
 
 ```
 doctrack/
+├── .doctrack/                # Self-tracked Obsidian knowledge graph vault
 ├── crates/
 │   ├── dt-index/             # The code↔doc index. Everything else wraps this.
 │   │   ├── src/vault.rs      #   Parse a note: frontmatter, refs, wikilinks, idents
@@ -24,6 +19,7 @@ doctrack/
 ├── scripts/evaluate_vault.py # Vault quality benchmarking
 ├── benchmarks/               # Recorded benchmark runs
 ├── docs/ANALYSIS.md          # Architecture and known-issue backlog
+├── .envrc                    # Optional direnv config (local binaries + DOCTRACK_ROOT)
 └── .github/workflows/ci.yml  # fmt, clippy, test
 ```
 
@@ -83,6 +79,8 @@ silently unsupported for exactly this reason until a test caught it. The
 `every_language_query_compiles` test is the backstop.
 
 ### Testing against a real project
+
+If you use `direnv` in this repo (`direnv allow`), `target/release` and `target/debug` are automatically placed on `PATH` and `DOCTRACK_ROOT` is pinned to the checkout. Otherwise export `PATH` manually:
 
 ```bash
 cargo build --release
