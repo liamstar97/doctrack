@@ -19,7 +19,7 @@ tags:
 
 ## Purpose
 
-`skills/doctrack/SKILL.md` and `skills/doctrack/references/` implement the [Agent Skills](https://agentskills.io)-compliant behavioral specification for coding agents. It defines the `.doctrack/` knowledge graph schema, controlled `doctrack/` tag taxonomy (`doctrack/audience/agent` + legacy `claude`), Mermaid conventions, resumable 4-phase initialization, session-start orientation, and `doctrack` CLI workflows using native file tools (zero `mcpvault` dependency).
+`skills/doctrack/SKILL.md` and `skills/doctrack/references/` implement the [Agent Skills](https://agentskills.io)-compliant behavioral specification for coding agents. It defines the `.doctrack/` knowledge graph schema, controlled `doctrack/` tag taxonomy (`doctrack/audience/agent` + legacy `claude`), Mermaid conventions, resumable 4-phase initialization, session-start orientation with migration auto-detection, branch-merge conflict resolution, and `doctrack` CLI workflows using native file tools (zero `mcpvault` dependency).
 
 ## Architecture
 

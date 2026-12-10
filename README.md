@@ -86,7 +86,8 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Move/rename a note and rewrite incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | List notes whose wikilinks resolve to `<NOTE>` |
 | `doctrack setup-hooks [TARGET]` | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
-| `doctrack migrate [--dry-run]` | Upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
+| `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Check or upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
+| `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/*.md` |
 | `doctrack install-skill [-g\|--global]` | Install the embedded Agent Skill into `.agents/skills/doctrack/` |
 | `doctrack update [--no-lsp] [--from-source]` | Update `doctrack` and `doctrack-lsp` from GitHub Releases |
 
@@ -110,7 +111,7 @@ proactive coverage + note-validation hooks:
 
 ```bash
 doctrack setup-hooks auto    # detects .claude, .gemini, .cursor, .codex, .github/hooks, or .git
-doctrack setup-hooks git     # portable git pre-commit validation on .doctrack/ changes
+doctrack setup-hooks git     # pre-commit + pre-merge-commit guards + semantic .doctrack/ merge driver
 ```
 
 ### Editor integration (`doctrack-lsp`)

@@ -300,4 +300,12 @@ if [ "$BINARIES_ONLY" -eq 0 ]; then
   fi
 fi
 
+if [ -d .doctrack ]; then
+  MIGRATE_RC=0
+  "$BIN_DIR/doctrack" migrate --check >/dev/null 2>&1 || MIGRATE_RC=$?
+  if [ "$MIGRATE_RC" -eq 1 ]; then
+    printf '\nNote: Legacy v2/v3 doctrack layout detected in this project. Preview with: doctrack migrate --dry-run\n'
+  fi
+fi
+
 check_path_guidance

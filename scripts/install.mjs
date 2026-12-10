@@ -421,6 +421,16 @@ async function main() {
     }
   }
 
+  if (fs.existsSync(path.join(process.cwd(), '.doctrack'))) {
+    const cliExe = path.join(installedBinDir, isWin ? 'doctrack.exe' : 'doctrack');
+    const chk = spawnSync(cliExe, ['migrate', '--check'], { stdio: 'ignore' });
+    if (chk.status === 1) {
+      console.log(
+        '\nNote: Legacy v2/v3 doctrack layout detected in this project. Preview with: doctrack migrate --dry-run',
+      );
+    }
+  }
+
   reportPathGuidance(installedBinDir, isWin);
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "doctrack-installer",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "One-command installer for doctrack, doctrack-lsp, and the doctrack Agent Skill",
   "license": "MIT",
   "private": true,

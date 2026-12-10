@@ -77,6 +77,8 @@ print(p)' 2>/dev/null); case "$FILE" in */.doctrack/*.md|.doctrack/*.md) case "$
 
 const GIT_MARKER_START: &str = "# >>> doctrack pre-commit >>>";
 const GIT_MARKER_END: &str = "# <<< doctrack pre-commit <<<";
+const GIT_PRE_MERGE_START: &str = "# >>> doctrack pre-merge-commit >>>";
+const GIT_PRE_MERGE_END: &str = "# <<< doctrack pre-merge-commit <<<";
 
 /// Install or upgrade doctrack lifecycle hooks for the selected harness target(s).
 pub fn setup_hooks(root: &Path, target: HookTarget) -> Result<SetupHooksReport> {
@@ -108,7 +110,7 @@ pub fn setup_hooks(root: &Path, target: HookTarget) -> Result<SetupHooksReport> 
             HookTarget::Cursor => installed.push(install_cursor_hooks(root)?),
             HookTarget::Codex => installed.push(install_codex_hooks(root)?),
             HookTarget::Copilot => installed.push(install_copilot_hooks(root)?),
-            HookTarget::Git => installed.push(install_git_hook(root)?),
+            HookTarget::Git => install_git_hooks(root, &mut installed, &mut notes)?,
             HookTarget::Auto => {}
         }
     }
@@ -312,30 +314,98 @@ fn install_copilot_hooks(root: &Path) -> Result<InstalledHook> {
     })
 }
 
-fn install_git_hook(root: &Path) -> Result<InstalledHook> {
+fn install_git_hooks(
+    root: &Path,
+    installed: &mut Vec<InstalledHook>,
+    notes: &mut Vec<String>,
+) -> Result<()> {
     let git_dir = resolve_git_dir(root)
         .ok_or_else(|| anyhow::anyhow!("no .git directory found at {}", root.display()))?;
     let hooks_dir = git_dir.join("hooks");
     std::fs::create_dir_all(&hooks_dir)?;
-    let hook_path = hooks_dir.join("pre-commit");
 
-    let block = format!(
+    let pre_commit_block = format!(
         "{GIT_MARKER_START}\n\
          if [ -d .doctrack ] && git diff --cached --name-only | grep -q '^\\.doctrack/'; then\n  \
            DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all\n\
          fi\n\
          {GIT_MARKER_END}"
     );
+    let (pre_action, pre_path) = upsert_shell_hook(
+        &hooks_dir.join("pre-commit"),
+        GIT_MARKER_START,
+        GIT_MARKER_END,
+        &pre_commit_block,
+    )?;
+    installed.push(InstalledHook {
+        target: "git".to_string(),
+        path: rel_display(root, &pre_path),
+        action: pre_action,
+    });
 
+    let pre_merge_block = format!(
+        "{GIT_PRE_MERGE_START}\n\
+         if [ -d .doctrack ]; then\n  \
+           if git diff --cached --name-only | grep -q '^\\.doctrack/'; then\n    \
+             DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all\n  \
+           fi\n  \
+           DOCTRACK_ROOT=\"$(pwd)\" doctrack migrate --check >/dev/null 2>&1 || echo \"Doctrack: merged branch introduced legacy v2/v3 notes — run 'doctrack migrate --vault-only' to normalize.\"\n\
+         fi\n\
+         {GIT_PRE_MERGE_END}"
+    );
+    let (merge_action, merge_path) = upsert_shell_hook(
+        &hooks_dir.join("pre-merge-commit"),
+        GIT_PRE_MERGE_START,
+        GIT_PRE_MERGE_END,
+        &pre_merge_block,
+    )?;
+    installed.push(InstalledHook {
+        target: "git-pre-merge".to_string(),
+        path: rel_display(root, &merge_path),
+        action: merge_action,
+    });
+
+    if root.join(".doctrack").is_dir() {
+        let attr_action = upsert_vault_gitattributes(root)?;
+        installed.push(InstalledHook {
+            target: "gitattributes".to_string(),
+            path: ".doctrack/.gitattributes".to_string(),
+            action: attr_action,
+        });
+    }
+
+    if is_real_git_repo(root) {
+        configure_git_merge_driver(root)?;
+        installed.push(InstalledHook {
+            target: "git-merge-driver".to_string(),
+            path: ".git/config".to_string(),
+            action: "configured".to_string(),
+        });
+    } else {
+        notes.push(
+            "Skipped configuring git merge driver in .git/config (not an initialized git repository)."
+                .to_string(),
+        );
+    }
+
+    Ok(())
+}
+
+fn upsert_shell_hook(
+    hook_path: &Path,
+    marker_start: &str,
+    marker_end: &str,
+    block: &str,
+) -> Result<(String, PathBuf)> {
     let (new_content, action) = if hook_path.exists() {
-        let existing = std::fs::read_to_string(&hook_path)?;
-        if let Some(start) = existing.find(GIT_MARKER_START)
-            && let Some(rel_end) = existing[start..].find(GIT_MARKER_END)
+        let existing = std::fs::read_to_string(hook_path)?;
+        if let Some(start) = existing.find(marker_start)
+            && let Some(rel_end) = existing[start..].find(marker_end)
         {
-            let end = start + rel_end + GIT_MARKER_END.len();
+            let end = start + rel_end + marker_end.len();
             let mut updated = String::new();
             updated.push_str(&existing[..start]);
-            updated.push_str(&block);
+            updated.push_str(block);
             updated.push_str(&existing[end..]);
             (updated, "updated".to_string())
         } else {
@@ -344,7 +414,7 @@ fn install_git_hook(root: &Path) -> Result<InstalledHook> {
                 updated = format!("#!/bin/sh\n\n{block}\n");
             } else {
                 updated.push_str("\n\n");
-                updated.push_str(&block);
+                updated.push_str(block);
                 updated.push('\n');
             }
             (updated, "appended".to_string())
@@ -356,20 +426,86 @@ fn install_git_hook(root: &Path) -> Result<InstalledHook> {
         )
     };
 
-    std::fs::write(&hook_path, new_content)?;
+    std::fs::write(hook_path, new_content)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(&hook_path)?.permissions();
+        let mut perms = std::fs::metadata(hook_path)?.permissions();
         perms.set_mode(0o755);
-        std::fs::set_permissions(&hook_path, perms)?;
+        std::fs::set_permissions(hook_path, perms)?;
     }
 
-    Ok(InstalledHook {
-        target: "git".to_string(),
-        path: rel_display(root, &hook_path),
-        action,
-    })
+    Ok((action, hook_path.to_path_buf()))
+}
+
+fn upsert_vault_gitattributes(root: &Path) -> Result<String> {
+    let attr_path = root.join(".doctrack").join(".gitattributes");
+    let rule = "*.md merge=doctrack";
+    if attr_path.exists() {
+        let existing = std::fs::read_to_string(&attr_path)?;
+        if existing.lines().any(|l| l.trim() == rule) {
+            return Ok("unchanged".to_string());
+        }
+        let mut updated = existing.trim_end().to_string();
+        if !updated.is_empty() {
+            updated.push('\n');
+        }
+        updated.push_str(rule);
+        updated.push('\n');
+        std::fs::write(&attr_path, updated)?;
+        Ok("updated".to_string())
+    } else {
+        std::fs::write(&attr_path, format!("{rule}\n"))?;
+        Ok("created".to_string())
+    }
+}
+
+fn is_real_git_repo(root: &Path) -> bool {
+    let rev_parse = std::process::Command::new("git")
+        .args(["rev-parse", "--git-dir"])
+        .current_dir(root)
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !rev_parse {
+        return false;
+    }
+    std::process::Command::new("git")
+        .args(["config", "--local", "--list"])
+        .current_dir(root)
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn configure_git_merge_driver(root: &Path) -> Result<()> {
+    let set_name = std::process::Command::new("git")
+        .args([
+            "config",
+            "--local",
+            "merge.doctrack.name",
+            "Doctrack semantic vault note merger",
+        ])
+        .current_dir(root)
+        .status()
+        .context("configuring merge.doctrack.name")?;
+    if !set_name.success() {
+        bail!("failed to configure `merge.doctrack.name` in git config");
+    }
+
+    let set_driver = std::process::Command::new("git")
+        .args([
+            "config",
+            "--local",
+            "merge.doctrack.driver",
+            "doctrack merge-driver %O %A %B %P",
+        ])
+        .current_dir(root)
+        .status()
+        .context("configuring merge.doctrack.driver")?;
+    if !set_driver.success() {
+        bail!("failed to configure `merge.doctrack.driver` in git config");
+    }
+
+    Ok(())
 }
 
 fn resolve_git_dir(root: &Path) -> Option<PathBuf> {

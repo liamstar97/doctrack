@@ -36,11 +36,11 @@ flowchart TD
 ## Key Symbols
 
 - `main`, `default_project_root`, `version_string`, `emit`, `require_single_arg`, `reject_extra_args`, `fail_usage`, `print_help`.
-- `crates/dt-cli/src/lib.rs` re-exports `commands`, `hooks`, `install_skill`, `migrate`, `mv`.
+- `crates/dt-cli/src/lib.rs` re-exports `commands`, `hooks`, `install_skill`, `merge_driver`, `migrate`, `mv`.
 - `crates/dt-cli/build.rs` sets compile-time `GIT_HASH`.
 
 ## Relationships
 
 - **Parent feature**: [[features/dt-cli|dt-cli]]
-- **Dispatches to**: [[components/dt-cli/commands|CLI Commands]], [[components/dt-cli/install-skill|Skill Installer and Release Distribution]], [[components/dt-cli/note-mover|Note Mover]], [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]
+- **Dispatches to**: [[components/dt-cli/commands|CLI Commands]], [[components/dt-cli/install-skill|Skill Installer and Release Distribution]], [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]], [[components/dt-cli/note-mover|Note Mover]], [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]
 - **Interfaces**: [[interfaces/cli-surface|CLI Surface]]

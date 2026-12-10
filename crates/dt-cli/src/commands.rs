@@ -20,6 +20,8 @@ pub struct CoverageReport {
     pub link_coverage_pct: u32,
     pub stale_references: usize,
     pub undocumented_files: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub migration_notices: Vec<String>,
 }
 
 /// Result returned by `doctrack validate`.
@@ -201,9 +203,11 @@ pub fn coverage(root: &Path) -> Result<CoverageReport> {
             link_coverage_pct: 0,
             stale_references: 0,
             undocumented_files: Vec::new(),
+            migration_notices: Vec::new(),
         });
     }
 
+    let migration_notices = crate::migrate::check_migration_notices(root);
     let index = Index::new(root.to_path_buf(), vault_root);
     index.build()?;
 
@@ -273,6 +277,7 @@ pub fn coverage(root: &Path) -> Result<CoverageReport> {
         link_coverage_pct,
         stale_references,
         undocumented_files,
+        migration_notices,
     })
 }
 
@@ -1578,6 +1583,12 @@ pub fn format_coverage(r: &CoverageReport) -> String {
                 r.undocumented_files.len() - 20
             ));
         }
+    }
+    if !r.migration_notices.is_empty() {
+        out.push_str(&format!(
+            "\nMigration needed: {}\n  Run `doctrack migrate --dry-run` to preview (or `doctrack migrate --harness-only` if active branches exist).\n",
+            r.migration_notices.join("; ")
+        ));
     }
     out
 }

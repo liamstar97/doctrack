@@ -13,11 +13,22 @@ pub const MARKER_START: &str = "<!-- doctrack:start -->";
 pub const MARKER_END: &str = "<!-- doctrack:end -->";
 pub const TARGET_VERSION: &str = "4.0.0";
 
+/// Scope for `doctrack migrate` (full migration or two-phase rollout).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MigrateScope {
+    #[default]
+    All,
+    HarnessOnly,
+    VaultOnly,
+}
+
 /// Options controlling `doctrack migrate`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MigrateOptions {
     pub dry_run: bool,
     pub no_claude_shim: bool,
+    pub scope: MigrateScope,
 }
 
 /// Instruction-file collision scenario detected during migration.
@@ -37,7 +48,10 @@ pub enum InstructionCase {
 #[derive(Debug, Clone, Serialize)]
 pub struct MigrateReport {
     pub dry_run: bool,
-    pub instruction_case: InstructionCase,
+    pub scope: MigrateScope,
+    pub needs_migration: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instruction_case: Option<InstructionCase>,
     pub actions: Vec<String>,
     pub warnings: Vec<String>,
     pub cleanup_hints: Vec<String>,
@@ -74,39 +88,52 @@ pub fn migrate(root: &Path, opts: MigrateOptions) -> Result<MigrateReport> {
     let mut warnings = Vec::new();
     let mut cleanup_hints = Vec::new();
 
-    // 1. Clean legacy `.mcp.json` entries (only doctrack and bitbonsai/mcpvault)
-    migrate_mcp_json(root, opts.dry_run, &mut actions)?;
+    let instruction_case = if opts.scope != MigrateScope::VaultOnly {
+        // 1. Clean legacy `.mcp.json` entries (only doctrack and bitbonsai/mcpvault)
+        migrate_mcp_json(root, opts.dry_run, &mut actions)?;
 
-    // 2. Upgrade legacy Claude Code hooks in `.claude/settings.json` if present
-    if has_legacy_claude_hooks(root) {
-        if opts.dry_run {
-            actions.push(
-                "Would upgrade legacy `doctrack-mcp` / `mcp__obsidian__` hooks in `.claude/settings.json` to `doctrack` CLI hooks."
-                    .to_string(),
-            );
-        } else {
-            let installed = install_claude_hooks(root)?;
-            actions.push(format!(
-                "Upgraded hooks in `{}` ({}).",
-                installed.path, installed.action
-            ));
+        // 2. Upgrade legacy Claude Code hooks in `.claude/settings.json` if present
+        if has_legacy_claude_hooks(root) {
+            if opts.dry_run {
+                actions.push(
+                    "Would upgrade legacy `doctrack-mcp` / `mcp__obsidian__` hooks in `.claude/settings.json` to `doctrack` CLI hooks."
+                        .to_string(),
+                );
+            } else {
+                let installed = install_claude_hooks(root)?;
+                actions.push(format!(
+                    "Upgraded hooks in `{}` ({}).",
+                    installed.path, installed.action
+                ));
+            }
         }
-    }
 
-    // 3. Migrate `CLAUDE.md` / `AGENTS.md` using the 6-case state machine
-    let instruction_case = migrate_instruction_files(root, opts, &mut actions, &mut warnings)?;
+        // 3. Migrate `CLAUDE.md` / `AGENTS.md` using the 6-case state machine
+        Some(migrate_instruction_files(
+            root,
+            opts,
+            &mut actions,
+            &mut warnings,
+        )?)
+    } else {
+        None
+    };
 
-    // 4. Update `.doctrack/` vault (.gitignore, tags, doctrack_version)
-    migrate_vault(root, opts.dry_run, &mut actions)?;
+    // 4. Update `.doctrack/` vault (.gitignore, and optionally tags + doctrack_version)
+    let rewrite_notes = opts.scope != MigrateScope::HarnessOnly;
+    migrate_vault(root, opts.dry_run, rewrite_notes, &mut actions)?;
 
     // 5. Collect optional legacy cleanup hints (never delete external/global artifacts silently)
     collect_cleanup_hints(root, &mut cleanup_hints);
 
     // 6. Validate vault state
     let (validation_errors, validation_warnings) = count_vault_validation(root)?;
+    let needs_migration = !actions.is_empty();
 
     Ok(MigrateReport {
         dry_run: opts.dry_run,
+        scope: opts.scope,
+        needs_migration,
         instruction_case,
         actions,
         warnings,
@@ -587,7 +614,12 @@ fn write_if_changed(
     Ok(())
 }
 
-fn migrate_vault(root: &Path, dry_run: bool, actions: &mut Vec<String>) -> Result<()> {
+fn migrate_vault(
+    root: &Path,
+    dry_run: bool,
+    rewrite_notes: bool,
+    actions: &mut Vec<String>,
+) -> Result<()> {
     let vault_root = root.join(".doctrack");
     if !vault_root.exists() {
         return Ok(());
@@ -611,6 +643,10 @@ fn migrate_vault(root: &Path, dry_run: bool, actions: &mut Vec<String>) -> Resul
             std::fs::write(&gitignore_path, next)?;
             actions.push("Added `.cache/` to `.doctrack/.gitignore`.".to_string());
         }
+    }
+
+    if !rewrite_notes {
+        return Ok(());
     }
 
     // 2. Rewrite `doctrack/audience/claude` -> `doctrack/audience/agent` and `doctrack_version` -> 4.0.0
@@ -710,6 +746,103 @@ fn rewrite_note_frontmatter(content: &str) -> (String, bool, bool) {
     (out, changed_tag, changed_ver)
 }
 
+/// Fast read-only scan returning human-readable migration notices for `doctrack coverage`.
+/// Returns an empty list when the repository is already aligned with v4.
+pub fn check_migration_notices(root: &Path) -> Vec<String> {
+    let vault_root = root.join(".doctrack");
+    let mcp_legacy = has_legacy_mcp_servers(root);
+    let hooks_legacy = has_legacy_claude_hooks(root);
+
+    if !vault_root.exists() && !mcp_legacy && !hooks_legacy {
+        return Vec::new();
+    }
+
+    let mut notices = Vec::new();
+    if mcp_legacy {
+        notices.push("legacy doctrack/mcpvault entries in `.mcp.json`".to_string());
+    }
+    if hooks_legacy {
+        notices.push("legacy `doctrack-mcp` hooks in `.claude/settings.json`".to_string());
+    }
+
+    if vault_root.exists() {
+        let agents_ok = std::fs::read_to_string(root.join("AGENTS.md"))
+            .is_ok_and(|c| c.contains(MARKER_START) && c.contains(MARKER_END));
+        if !agents_ok {
+            notices.push("missing managed Doctrack section in `AGENTS.md`".to_string());
+        }
+
+        let gi_path = vault_root.join(".gitignore");
+        if gi_path.exists()
+            && let Ok(gi) = std::fs::read_to_string(&gi_path)
+            && !gi.lines().any(|l| matches!(l.trim(), ".cache" | ".cache/"))
+        {
+            notices.push("missing `.cache/` in `.doctrack/.gitignore`".to_string());
+        }
+
+        let mut claude_tags = 0usize;
+        let mut stale_versions = 0usize;
+        for entry in WalkDir::new(&vault_root)
+            .into_iter()
+            .filter_entry(|e| {
+                let name = e.file_name().to_string_lossy();
+                !(e.file_type().is_dir()
+                    && matches!(
+                        name.as_ref(),
+                        ".obsidian" | ".trash" | ".git" | ".smart-env" | ".cache"
+                    ))
+            })
+            .filter_map(|e| e.ok())
+        {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "md") {
+                continue;
+            }
+            if let Ok(raw) = std::fs::read_to_string(path) {
+                let (_, changed_tag, changed_ver) = rewrite_note_frontmatter(&raw);
+                if changed_tag {
+                    claude_tags += 1;
+                }
+                if changed_ver {
+                    stale_versions += 1;
+                }
+            }
+        }
+        if claude_tags > 0 {
+            notices.push(format!(
+                "{claude_tags} note(s) tagged `doctrack/audience/claude`"
+            ));
+        }
+        if stale_versions > 0 {
+            notices.push(format!(
+                "{stale_versions} note(s) with `doctrack_version` != `{TARGET_VERSION}`"
+            ));
+        }
+    }
+
+    notices
+}
+
+fn has_legacy_mcp_servers(root: &Path) -> bool {
+    let path = root.join(".mcp.json");
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(doc) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return false;
+    };
+    let Some(servers) = doc.get("mcpServers").and_then(|s| s.as_object()) else {
+        return false;
+    };
+    let has_dt = servers
+        .get("doctrack")
+        .is_some_and(|v| v.to_string().contains("doctrack"));
+    let has_obs = servers
+        .get("obsidian")
+        .is_some_and(|v| v.to_string().contains("mcpvault"));
+    has_dt || has_obs
+}
+
 fn collect_cleanup_hints(root: &Path, hints: &mut Vec<String>) {
     let legacy_claude_skill = root.join(".claude").join("skills").join("doctrack");
     if std::fs::symlink_metadata(&legacy_claude_skill).is_ok()
@@ -780,10 +913,19 @@ pub fn format_migrate(r: &MigrateReport) -> String {
         out.push_str("## Doctrack Migration Complete\n\n");
     }
 
-    out.push_str(&format!(
-        "Instruction file state: `{:?}`\n\n",
-        r.instruction_case
-    ));
+    if r.scope != MigrateScope::All {
+        let label = match r.scope {
+            MigrateScope::All => "all",
+            MigrateScope::HarnessOnly => "harness-only",
+            MigrateScope::VaultOnly => "vault-only",
+        };
+        out.push_str(&format!("Scope: `{label}`\n"));
+    }
+
+    if let Some(case) = r.instruction_case {
+        out.push_str(&format!("Instruction file state: `{case:?}`\n"));
+    }
+    out.push('\n');
 
     if r.actions.is_empty() {
         out.push_str("No changes needed — repository is already up to date.\n");

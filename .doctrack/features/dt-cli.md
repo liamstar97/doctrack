@@ -10,6 +10,7 @@ files:
   - crates/dt-cli/src/install_skill.rs
   - crates/dt-cli/src/mv.rs
   - crates/dt-cli/src/hooks.rs
+  - crates/dt-cli/src/merge_driver.rs
   - crates/dt-cli/src/migrate.rs
   - crates/dt-cli/tests/cli_integration.rs
 last_updated: "2026-12-10"
@@ -44,7 +45,8 @@ flowchart TD
 - [[components/dt-cli/commands|CLI Commands]] — `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, and `run_update` (prebuilt GitHub Releases + cargo fallback).
 - [[components/dt-cli/install-skill|Skill Installer and Release Distribution]] — `install_skill` (`EmbeddedSkillFile`, `EMBEDDED_SKILL_FILES`, `InstallSkillOptions`, `InstallSkillReport`, `resolve_home_dir`, `format_install_skill`) embedding `skills/doctrack/` plus `scripts/install.mjs`, `install.sh`, `install.ps1`, and `.github/workflows/release.yml`.
 - [[components/dt-cli/note-mover|Note Mover]] — `move_note` and `rewrite_wikilinks_in_markdown` preserving `#anchor` and `|alias` suffixes while skipping code spans.
-- [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] — Multi-harness `setup_hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git`) and 6-case collision-safe `migrate` plus `cli_integration.rs`.
+- [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] — Multi-harness `setup_hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git` + `pre-merge-commit`), collision-safe `migrate` (`--check`, `--harness-only`, `--vault-only`), and `check_migration_notices`.
+- [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]] — `doctrack merge-driver` merging `.doctrack/` YAML frontmatter semantically plus 3-way Markdown body merge.
 
 ## Key Files
 
@@ -54,7 +56,8 @@ flowchart TD
 - `crates/dt-cli/src/commands.rs` — Core query, refresh, and release-update handlers + text formatters.
 - `crates/dt-cli/src/install_skill.rs` — Embedded Agent Skill extraction and symlink-safe installation.
 - `crates/dt-cli/src/mv.rs` — Vault note move and backlink rewrite logic.
-- `crates/dt-cli/src/hooks.rs` — Multi-harness and git `pre-commit` hook installers.
+- `crates/dt-cli/src/hooks.rs` — Multi-harness hooks, `pre-commit`, `pre-merge-commit`, and `.doctrack/.gitattributes` + Git merge driver setup.
+- `crates/dt-cli/src/merge_driver.rs` — Semantic 3-way YAML frontmatter + Markdown body Git merge driver.
 - `crates/dt-cli/src/migrate.rs` — v2/v3 → v4 repository migrator.
 - `crates/dt-cli/tests/cli_integration.rs` — End-to-end binary integration tests.
 
@@ -69,7 +72,7 @@ flowchart TD
 
 ## API Surface
 
-Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target]`, `migrate [--dry-run] [--no-claude-shim]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
+Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target]`, `migrate [--check|--dry-run] [--harness-only|--vault-only] [--no-claude-shim]`, `merge-driver <base> <ours> <theirs> [path]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
 
 ## Notes
 

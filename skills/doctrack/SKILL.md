@@ -11,7 +11,7 @@ compatibility: >
   Works with any coding agent that can read/write files. Optional doctrack and
   doctrack-lsp binaries add tree-sitter code-to-doc indexing and validation.
 metadata:
-  version: "4.0.0"
+  version: "4.0.1"
   author: liamstar97
 ---
 
@@ -58,7 +58,7 @@ Runs at session start when `.doctrack/` exists (idempotent):
 1. **Check init state:** Read `.doctrack/_project.md`.
    - If `.doctrack/` exists without `_project.md`, or `Current phase` is not `complete`, tell the user init was interrupted and offer to resume from [references/init-workflow.md](references/init-workflow.md).
 2. **Check schema version & legacy setup:**
-   - Read `doctrack_version` in `_project.md`. If `"3.0.0"` or older, or if legacy `.mcp.json` / `doctrack-mcp` hooks exist, inform the user: *"This repo uses an older doctrack layout. Run `doctrack migrate --dry-run` to preview upgrading to v4 (AGENTS.md + doctrack CLI)."*
+   - `doctrack coverage` automatically surfaces migration notices, or run `doctrack migrate --check` explicitly (`doctrack_version` < `4.0.0`, legacy `.mcp.json`, `doctrack-mcp` hooks, or `doctrack/audience/claude`). If migration is needed, inform the user and offer `doctrack migrate --dry-run` (or `doctrack migrate --harness-only` when active pre-v4 branches exist).
 3. **Verify `doctrack` CLI (optional but recommended):**
    ```bash
    doctrack --version 2>/dev/null
@@ -85,6 +85,11 @@ When asked to refresh or sync docs:
 3. Document any newly added code files as component/feature notes and register them in `_project.md`.
 4. Re-run `doctrack refresh` until it reports `"All documentation is up to date. No refresh needed."`
 
+## Merging Branches & Resolving Vault Conflicts
+
+- **Before merging an outdated branch:** Run `doctrack migrate` on the branch first (deterministic hunks auto-merge cleanly with `main`), or enable the semantic `.doctrack/` merge driver (`doctrack setup-hooks git`).
+- **Resolving divergent `.doctrack/` prose conflicts:** Resolve code conflicts first so the source tree is final, resolve note body conflicts against the merged code, then run `doctrack validate --all --strict` and `doctrack refresh` (see [references/migrations.md](references/migrations.md)).
+
 ## `doctrack` CLI Reference
 
 All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTRACK_ROOT` or CWD):
@@ -102,7 +107,8 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Fast vault-only | Move/rename a note and rewrite all incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | Fast vault-only | List every note linking to `<NOTE>` |
 | `doctrack setup-hooks [TARGET]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
-| `doctrack migrate [--dry-run]` | Fast vault-only | Upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
+| `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Fast vault-only | Check/apply v2/v3 → v4 upgrades (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
+| `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Instant | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/` |
 | `doctrack install-skill [-g\|--global]` | Instant | Install the embedded doctrack Agent Skill into `.agents/skills/doctrack/` |
 | `doctrack update [--no-lsp] [--from-source]` | Network | Update `doctrack` and `doctrack-lsp` from GitHub Releases (or source) |
 

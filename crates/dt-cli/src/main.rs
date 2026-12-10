@@ -9,7 +9,8 @@ use dt_cli::commands::{
 };
 use dt_cli::hooks::{self, HookTarget, format_setup_hooks};
 use dt_cli::install_skill::{self, InstallSkillOptions, format_install_skill};
-use dt_cli::migrate::{self, MigrateOptions, format_migrate};
+use dt_cli::merge_driver;
+use dt_cli::migrate::{self, MigrateOptions, MigrateScope, format_migrate};
 use dt_cli::mv::{self, format_move};
 
 fn main() -> Result<()> {
@@ -165,15 +166,52 @@ fn main() -> Result<()> {
         }
         "migrate" => {
             let mut opts = MigrateOptions::default();
+            let mut check_only = false;
+            let mut harness_only = false;
+            let mut vault_only = false;
             for arg in rest {
                 match arg.as_str() {
                     "--dry-run" => opts.dry_run = true,
+                    "--check" => {
+                        check_only = true;
+                        opts.dry_run = true;
+                    }
                     "--no-claude-shim" => opts.no_claude_shim = true,
+                    "--harness-only" => harness_only = true,
+                    "--vault-only" => vault_only = true,
                     other => fail_usage(&format!("unknown option `{other}` for `migrate`")),
                 }
             }
+            if harness_only && vault_only {
+                fail_usage("`--harness-only` and `--vault-only` cannot be combined");
+            }
+            opts.scope = if harness_only {
+                MigrateScope::HarnessOnly
+            } else if vault_only {
+                MigrateScope::VaultOnly
+            } else {
+                MigrateScope::All
+            };
+
             let report = migrate::migrate(&root, opts)?;
+            let needs_migration = report.needs_migration;
             emit(&report, json, format_migrate)?;
+            if check_only && needs_migration {
+                std::process::exit(1);
+            }
+        }
+        "merge-driver" => {
+            if !(3..=4).contains(&rest.len()) || rest.iter().any(|a| a.starts_with('-')) {
+                fail_usage("`merge-driver` requires `<base> <ours> <theirs> [path]`");
+            }
+            let base = PathBuf::from(&rest[0]);
+            let ours = PathBuf::from(&rest[1]);
+            let theirs = PathBuf::from(&rest[2]);
+            let display = rest.get(3).map(String::as_str);
+            let outcome = merge_driver::run_merge_driver(&base, &ours, &theirs, display)?;
+            if outcome.had_conflicts {
+                std::process::exit(1);
+            }
         }
         "install-skill" => {
             let mut opts = InstallSkillOptions::default();
@@ -308,8 +346,10 @@ COMMANDS:
     mv <OLD> <NEW> [--dry-run]     Move/rename a note and rewrite incoming wikilinks
     backlinks <NOTE>               List notes whose wikilinks resolve to NOTE
     setup-hooks [TARGET]           Install hooks for auto|claude|gemini|cursor|codex|copilot|git
-    migrate [--dry-run]            Upgrade v2/v3 repo (AGENTS.md, tags, hooks, .mcp.json)
-            [--no-claude-shim]
+    migrate [--check|--dry-run]    Upgrade v2/v3 repo (AGENTS.md, tags, hooks, .mcp.json)
+            [--harness-only|--vault-only] [--no-claude-shim]
+    merge-driver <BASE> <OURS> <THEIRS> [PATH]
+                                   Git 3-way semantic merge driver for .doctrack/*.md
     install-skill [-g|--global]    Install the embedded doctrack Agent Skill
             [--dir <DIR>] [--force]
     update [--no-lsp]              Update doctrack binaries from GitHub Releases

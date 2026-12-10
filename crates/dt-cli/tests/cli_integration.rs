@@ -520,6 +520,274 @@ fn install_skill_writes_embedded_files_and_protects_symlinks() {
     }
 }
 
+#[test]
+fn migrate_check_and_two_phase_flags_and_coverage_notice() {
+    let fx = Fixture::new("migrate-two-phase");
+    let today = today_utc();
+    fx.write("src/auth.rs", "pub fn login() -> bool { true }\n");
+    fx.write(
+        ".mcp.json",
+        r#"{"mcpServers": {"doctrack": {"command": "doctrack-mcp"}}}"#,
+    );
+    fx.write(
+        ".claude/settings.json",
+        r#"{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "doctrack-mcp --coverage"}]}]}}"#,
+    );
+    fx.write("CLAUDE.md", "# Doctrack\n\nLegacy instructions.\n");
+    fx.note(".gitignore", ".obsidian/\n");
+    fx.note(
+        "_project.md",
+        &format!(
+            "---\nproject: demo\ntype: index\ndoctrack_version: \"3.0.0\"\nlast_updated: \"{today}\"\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/claude\n---\n# Demo\n\n- [[features/auth|Auth]]\n"
+        ),
+    );
+    fx.note(
+        "features/auth.md",
+        &format!(
+            "---\nfeature: auth\ntype: feature\ndoctrack_version: \"3.0.0\"\nfiles:\n  - src/auth.rs\nlast_updated: \"{today}\"\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/claude\n---\n# Auth\n\nHandles `login`.\n\nLink: [[_project|Demo]].\n"
+        ),
+    );
+
+    // 1. Coverage reports migration_notices
+    let cov = fx.run(&["coverage"]);
+    assert!(cov.status.success(), "{}", stderr(&cov));
+    assert!(stdout(&cov).contains("Migration needed:"));
+    let cov_json_out = fx.run(&["--json", "coverage"]);
+    let cov_json: serde_json::Value = serde_json::from_str(&stdout(&cov_json_out)).unwrap();
+    assert!(!cov_json["migration_notices"].as_array().unwrap().is_empty());
+
+    // 2. --check exits 1 without mutating files
+    let chk1 = fx.run(&["migrate", "--check"]);
+    assert_eq!(chk1.status.code(), Some(1));
+    assert!(fx.root.join(".mcp.json").exists());
+    assert!(
+        fx.root
+            .join(".doctrack/features/auth.md")
+            .read_to_string()
+            .unwrap()
+            .contains("doctrack/audience/claude")
+    );
+
+    // 3. --harness-only updates AGENTS.md/CLAUDE.md/.mcp.json/hooks/.gitignore without touching notes
+    let harness = fx.run(&["--json", "migrate", "--harness-only"]);
+    assert!(harness.status.success(), "{}", stderr(&harness));
+    let hj: serde_json::Value = serde_json::from_str(&stdout(&harness)).unwrap();
+    assert_eq!(hj["scope"], "harness_only");
+    assert!(!fx.root.join(".mcp.json").exists());
+    assert!(fx.root.join("AGENTS.md").exists());
+    assert_eq!(
+        fx.root.join("CLAUDE.md").read_to_string().unwrap(),
+        "@AGENTS.md\n"
+    );
+    assert!(
+        fx.root
+            .join(".doctrack/.gitignore")
+            .read_to_string()
+            .unwrap()
+            .contains(".cache/")
+    );
+    let note_after_harness = fx
+        .root
+        .join(".doctrack/features/auth.md")
+        .read_to_string()
+        .unwrap();
+    assert!(note_after_harness.contains("doctrack/audience/claude"));
+    assert!(note_after_harness.contains("doctrack_version: \"3.0.0\""));
+
+    // --check --harness-only is now clean (exit 0), while full/--vault-only still exit 1
+    assert_eq!(
+        fx.run(&["migrate", "--check", "--harness-only"])
+            .status
+            .code(),
+        Some(0)
+    );
+    assert_eq!(
+        fx.run(&["migrate", "--check", "--vault-only"])
+            .status
+            .code(),
+        Some(1)
+    );
+    assert_eq!(fx.run(&["migrate", "--check"]).status.code(), Some(1));
+
+    // 4. --vault-only sweeps frontmatter tags and doctrack_version
+    let vault = fx.run(&["--json", "migrate", "--vault-only"]);
+    assert!(vault.status.success(), "{}", stderr(&vault));
+    let vj: serde_json::Value = serde_json::from_str(&stdout(&vault)).unwrap();
+    assert_eq!(vj["scope"], "vault_only");
+    assert!(vj.get("instruction_case").is_none());
+
+    let note_after_vault = fx
+        .root
+        .join(".doctrack/features/auth.md")
+        .read_to_string()
+        .unwrap();
+    assert!(note_after_vault.contains("doctrack/audience/agent"));
+    assert!(!note_after_vault.contains("doctrack/audience/claude"));
+    assert!(note_after_vault.contains("doctrack_version: \"4.0.0\""));
+
+    // Everything is now clean: --check exits 0 and coverage has no migration_notices
+    assert_eq!(fx.run(&["migrate", "--check"]).status.code(), Some(0));
+    let cov_clean: serde_json::Value =
+        serde_json::from_str(&stdout(&fx.run(&["--json", "coverage"]))).unwrap();
+    assert!(cov_clean.get("migration_notices").is_none());
+}
+
+#[test]
+fn real_git_merge_with_doctrack_merge_driver() {
+    let fx = Fixture::new("git-merge-driver");
+    let bin_path = PathBuf::from(env!("CARGO_BIN_EXE_doctrack"));
+    let bin_dir = bin_path.parent().unwrap();
+    let old_path = std::env::var_os("PATH").unwrap_or_default();
+    let joined_path = {
+        let mut paths = vec![bin_dir.to_path_buf()];
+        paths.extend(std::env::split_paths(&old_path));
+        std::env::join_paths(paths).unwrap()
+    };
+
+    let git = |args: &[&str]| -> Output {
+        Command::new("git")
+            .args(args)
+            .current_dir(&fx.root)
+            .env("PATH", &joined_path)
+            .env("DOCTRACK_ROOT", &fx.root)
+            .output()
+            .unwrap()
+    };
+
+    assert!(git(&["init"]).status.success());
+    assert!(git(&["checkout", "-B", "main"]).status.success());
+    assert!(
+        git(&["config", "user.name", "Doctrack Test"])
+            .status
+            .success()
+    );
+    assert!(
+        git(&["config", "user.email", "test@doctrack.local"])
+            .status
+            .success()
+    );
+
+    fx.write("src/a.rs", "pub fn a() {}\n");
+    fx.write("src/b.rs", "pub fn b() {}\n");
+    fx.write("src/c.rs", "pub fn c() {}\n");
+    fx.write("src/d.rs", "pub fn d() {}\n");
+    fx.write(
+        "AGENTS.md",
+        "<!-- doctrack:start -->\n## Doctrack\n<!-- doctrack:end -->\n",
+    );
+    fx.write("CLAUDE.md", "@AGENTS.md\n");
+    fx.note(
+        "_project.md",
+        "---\nproject: demo\ntype: index\ndoctrack_version: \"3.0.0\"\nlast_updated: \"2026-12-01\"\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/claude\n---\n# Demo\n\n- [[features/auth|Auth]]\n",
+    );
+    fx.note(
+        "features/auth.md",
+        "---\nfeature: auth\ntype: feature\ndoctrack_version: \"3.0.0\"\nfiles:\n  - src/a.rs\n  - src/b.rs\nlast_updated: \"2026-12-01\"\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/claude\n---\n# Auth\n\n## Overview\n\nBase overview.\n\n## Details\n\nBase details.\n\nLink: [[_project|Demo]].\n",
+    );
+    assert!(git(&["add", "-A"]).status.success());
+    assert!(git(&["commit", "-m", "Initial v3 commit"]).status.success());
+
+    // Branch outdated feature off v3 base
+    assert!(git(&["checkout", "-b", "feature"]).status.success());
+    fx.note(
+        "features/auth.md",
+        "---\nfeature: auth\ntype: feature\ndoctrack_version: \"3.0.0\"\nfiles:\n  - src/a.rs\n  - src/b.rs\n  - src/d.rs\nlast_updated: \"2026-12-10\"\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/claude\n---\n# Auth\n\n## Overview\n\nBase overview.\n\n## Details\n\nUpdated details on feature branch (`d`).\n\nLink: [[_project|Demo]].\n",
+    );
+    assert!(git(&["add", "-A"]).status.success());
+    assert!(
+        git(&["commit", "-m", "Feature updates auth docs on v3"])
+            .status
+            .success()
+    );
+
+    // Back on main: wire git hooks + merge driver + migrate to v4 + update Overview & files
+    assert!(git(&["checkout", "main"]).status.success());
+    let hooks_out = fx.run(&["setup-hooks", "git"]);
+    assert!(hooks_out.status.success(), "{}", stderr(&hooks_out));
+    assert!(fx.root.join(".git/hooks/pre-commit").exists());
+    assert!(fx.root.join(".git/hooks/pre-merge-commit").exists());
+    assert_eq!(
+        fs::read_to_string(fx.root.join(".doctrack/.gitattributes")).unwrap(),
+        "*.md merge=doctrack\n"
+    );
+    let drv = git(&["config", "--local", "--get", "merge.doctrack.driver"]);
+    assert_eq!(stdout(&drv).trim(), "doctrack merge-driver %O %A %B %P");
+
+    assert!(fx.run(&["migrate"]).status.success());
+    fx.note(
+        "features/auth.md",
+        "---\nfeature: auth\ntype: feature\ndoctrack_version: \"4.0.0\"\nfiles:\n  - src/a.rs\n  - src/b.rs\n  - src/c.rs\nlast_updated: \"2026-12-09\"\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Auth\n\n## Overview\n\nUpdated overview on main (`c`).\n\n## Details\n\nBase details.\n\nLink: [[_project|Demo]].\n",
+    );
+    assert!(git(&["add", "-A"]).status.success());
+    assert!(
+        git(&["commit", "-m", "Migrate main to v4 and update overview"])
+            .status
+            .success()
+    );
+
+    // Merge outdated v3 branch into migrated v4 main -> clean automatic semantic merge!
+    let merge_res = git(&["merge", "--no-edit", "feature"]);
+    assert!(
+        merge_res.status.success(),
+        "expected clean merge:\nstdout:\n{}\nstderr:\n{}",
+        stdout(&merge_res),
+        stderr(&merge_res)
+    );
+
+    let merged_auth = fx
+        .root
+        .join(".doctrack/features/auth.md")
+        .read_to_string()
+        .unwrap();
+    assert!(merged_auth.contains("doctrack_version: \"4.0.0\""));
+    assert!(merged_auth.contains("last_updated: \"2026-12-10\""));
+    assert!(merged_auth.contains("doctrack/audience/agent"));
+    assert!(!merged_auth.contains("doctrack/audience/claude"));
+    assert!(merged_auth.contains("src/c.rs"));
+    assert!(merged_auth.contains("src/d.rs"));
+    assert!(merged_auth.contains("Updated overview on main (`c`)."));
+    assert!(merged_auth.contains("Updated details on feature branch (`d`)."));
+
+    // Now test genuine overlapping body conflict: frontmatter stays clean, body gets markers
+    assert!(git(&["checkout", "-b", "conflict-branch"]).status.success());
+    let conflict_theirs = merged_auth.replace(
+        "Updated overview on main (`c`).",
+        "Conflicting overview from branch.",
+    );
+    fx.note("features/auth.md", &conflict_theirs);
+    assert!(
+        git(&["commit", "-am", "Conflict branch overview edit"])
+            .status
+            .success()
+    );
+
+    assert!(git(&["checkout", "main"]).status.success());
+    let conflict_ours = merged_auth
+        .replace(
+            "Updated overview on main (`c`).",
+            "Conflicting overview from main.",
+        )
+        .replace("2026-12-10", "2026-12-11");
+    fx.note("features/auth.md", &conflict_ours);
+    assert!(
+        git(&["commit", "-am", "Main overview edit"])
+            .status
+            .success()
+    );
+
+    let merge_conflict = git(&["merge", "--no-edit", "conflict-branch"]);
+    assert!(!merge_conflict.status.success());
+    let conflicted_auth = fx
+        .root
+        .join(".doctrack/features/auth.md")
+        .read_to_string()
+        .unwrap();
+    assert!(conflicted_auth.contains("last_updated: \"2026-12-11\""));
+    assert!(conflicted_auth.contains("<<<<<<<"));
+    assert!(conflicted_auth.contains("Conflicting overview from main."));
+    assert!(conflicted_auth.contains("Conflicting overview from branch."));
+}
+
 trait ReadExt {
     fn read_to_string(&self) -> std::io::Result<String>;
 }

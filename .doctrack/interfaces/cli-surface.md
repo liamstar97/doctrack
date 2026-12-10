@@ -31,7 +31,8 @@ classDiagram
         +mv(old, new, dry_run) MoveReport
         +backlinks(note) BacklinksReport
         +setup_hooks(target) SetupHooksReport
-        +migrate(dry_run, no_claude_shim) MigrateReport
+        +migrate(dry_run, check, scope, no_claude_shim) MigrateReport
+        +merge_driver(base, ours, theirs, path) MergeOutcome
         +install_skill(global, dir, force) InstallSkillReport
         +update(no_lsp, from_source, version, bin_dir) Result
     }
@@ -39,7 +40,7 @@ classDiagram
 
 ## Implementors
 
-- [[features/dt-cli|dt-cli]] — Implemented across [[components/dt-cli/cli-entrypoint|CLI Entrypoint]], [[components/dt-cli/commands|CLI Commands]], [[components/dt-cli/install-skill|Skill Installer and Release Distribution]], [[components/dt-cli/note-mover|Note Mover]], and [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]], backed by [[interfaces/dt-index-api|dt-index API]].
+- [[features/dt-cli|dt-cli]] — Implemented across [[components/dt-cli/cli-entrypoint|CLI Entrypoint]], [[components/dt-cli/commands|CLI Commands]], [[components/dt-cli/install-skill|Skill Installer and Release Distribution]], [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]], [[components/dt-cli/note-mover|Note Mover]], and [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]], backed by [[interfaces/dt-index-api|dt-index API]].
 
 ## Consumers
 

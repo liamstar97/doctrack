@@ -178,7 +178,7 @@ dependencies = [
 
 [[package]]
 name = "doctrack"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -186,6 +186,7 @@ dependencies = [
  "nucleo-matcher",
  "serde",
  "serde_json",
+ "serde_yaml",
  "tracing",
  "tracing-subscriber",
  "walkdir",
@@ -193,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "dt-index"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "anyhow",
  "dashmap 6.1.0",
@@ -218,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "dt-lsp"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -234,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "dt-watch"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "anyhow",
  "dashmap 6.1.0",

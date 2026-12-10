@@ -13,12 +13,19 @@ Current schema and skill version: **`4.0.0`**.
 
 ## Automated v2/v3 → v4 Migration (`doctrack migrate`)
 
-Run a non-destructive preview first, then apply:
+Check whether migration is needed, preview changes non-destructively, then apply:
 
 ```bash
-doctrack migrate --dry-run
-doctrack migrate
+doctrack migrate --check     # exit 1 if legacy layout/notes need migration
+doctrack migrate --dry-run   # preview every change safely first
+doctrack migrate             # apply full migration
 ```
+
+Optional two-phase flags (mutually exclusive):
+- `doctrack migrate --harness-only`: migrates `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, hooks, and `.doctrack/.gitignore` without modifying `.doctrack/**/*.md` frontmatter (keeps outdated branches conflict-free).
+- `doctrack migrate --vault-only`: sweeps `doctrack/audience/claude` → `doctrack/audience/agent` and `doctrack_version` → `"4.0.0"` across `.doctrack/**/*.md` once active pre-v4 branches have merged.
+
+`doctrack coverage` (and `SessionStart` hooks) automatically detect unmigrated files or legacy `.mcp.json` / hook entries and surface a notice without modifying files.
 
 What `doctrack migrate` handles automatically:
 
@@ -33,6 +40,22 @@ What `doctrack migrate` handles automatically:
    - **True collision (both real files, no `@AGENTS.md`):** Updates `AGENTS.md`, strips any cleanly bounded `# Doctrack` block from `CLAUDE.md`, preserves 100% of custom rules, prepends `@AGENTS.md` so Claude Code reads both, and prints a manual review notice. (If a file mentions `doctrack` without clean heading boundaries, nothing is deleted.)
 4. **`.doctrack/` vault:** Appends `.cache/` to `.doctrack/.gitignore`, rewrites `doctrack/audience/claude` → `doctrack/audience/agent` strictly inside YAML frontmatter, updates `doctrack_version: "4.0.0"`, and validates the vault.
 5. **Cleanup hints:** Detects optional legacy artifacts (`doctrack-mcp` on `PATH`, `.agents/skills/obsidian`, `.claude/skills/doctrack`) without deleting external/global state silently.
+
+## Merging Outdated Branches & Vault Conflict Resolution
+
+1. **Migrate the outdated branch before merging `main`:** `doctrack migrate` is deterministic — running it on a pre-v4 branch produces identical frontmatter and instruction-file hunks so Git's 3-way merge auto-resolves them:
+   ```bash
+   git checkout old-feature-branch
+   doctrack migrate
+   git commit -am "Migrate branch to doctrack v4"
+   git merge main
+   ```
+2. **Two-phase rollout for busy repos:** Run `doctrack migrate --harness-only` on `main` first (`0` existing vault notes touched), then run `doctrack migrate --vault-only` after older feature branches drain.
+3. **Semantic Git merge driver:** Run `doctrack setup-hooks git` to configure `.doctrack/.gitattributes` (`*.md merge=doctrack`), `merge.doctrack.driver = doctrack merge-driver %O %A %B %P`, `pre-commit`, and `pre-merge-commit`. During merges, `doctrack merge-driver` automatically resolves frontmatter conflicts (`doctrack_version` max, `last_updated` newest date, `tags` union normalizing `claude → agent`, 3-way set merge on `files:`) while leaving genuine Markdown body conflicts cleanly marked for review.
+4. **Resolving divergent `.doctrack/` body prose:**
+   1. Resolve **code conflicts first** so the source tree is final.
+   2. Resolve `.doctrack/` body conflicts by verifying both conflicting paragraphs against the merged source code (never blindly blending contradictory claims).
+   3. Run `doctrack migrate` (if legacy notes came in from the merged branch), `doctrack validate --all --strict`, and `doctrack refresh` to catch broken `[[wikilinks]]`, stale refs, or missing symbols.
 
 ## Version Checking During Session Init
 

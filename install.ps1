@@ -136,6 +136,14 @@ try {
         }
     }
 
+    if (Test-Path ".doctrack") {
+        & (Join-Path $BinDir "doctrack.exe") migrate --check 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 1) {
+            Write-Output ""
+            Write-Output "Note: Legacy v2/v3 doctrack layout detected in this project. Preview with: doctrack migrate --dry-run"
+        }
+    }
+
     $NormalizedBinDir = [System.IO.Path]::GetFullPath($BinDir).TrimEnd('\')
     $InPath = ($env:Path -split ';') | Where-Object {
         -not [string]::IsNullOrWhiteSpace($_) -and
