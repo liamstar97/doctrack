@@ -19,7 +19,7 @@ tags:
 
 ## Context
 
-Doctrack v3 coupled its distribution and runtime instructions to one LLM and harness: `CLAUDE.md` only, `.claude/skills/`, `doctrack/audience/claude`, a 1,032-char `SKILL.md` description (exceeding the 1,024-char `agentskills.io` limit) with a 1,025-line body, and Claude Code-only `.claude/settings.json` hooks.
+Doctrack v3 coupled its distribution and runtime instructions to one LLM and harness: `CLAUDE.md` only, `.claude/skills/`, `doctrack/audience/claude`, a 1,032-char `SKILL.md` description (exceeding the 1,024-char `agentskills.io` limit) with a 1,025-line body, and Claude Code-only settings hooks under .claude/.
 
 ## Decision
 
