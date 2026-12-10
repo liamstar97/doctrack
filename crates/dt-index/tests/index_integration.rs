@@ -658,3 +658,61 @@ fn validate_note_checks_refs_wikilinks_tags_and_mermaid() {
     assert!(kinds.contains(&IssueKind::MermaidWikilink));
     assert!(kinds.contains(&IssueKind::MermaidHexColor));
 }
+
+#[test]
+fn flush_symbol_cache_persists_incremental_reindex_and_removal_and_clear_works() {
+    use dt_index::cache::SymbolCache;
+
+    let fx = Fixture::new("flush-clear-cache");
+    let code1 = fx.write("src/one.rs", "pub fn initial_one() {}\n");
+    let code2 = fx.write("src/two.rs", "pub fn keep_two() {}\n");
+    fx.note(
+        "features/one.md",
+        "---\ntype: feature\nfiles:\n  - src/one.rs\n  - src/two.rs\n---\n\n# One\n",
+    );
+
+    let idx = fx.index();
+    let status0 = SymbolCache::inspect(&fx.root, &fx.root.join(".doctrack"));
+    assert!(status0.exists && status0.valid);
+    assert_eq!(status0.cached_files, 2);
+    assert_eq!(status0.fresh_files, 2);
+    assert_eq!(status0.stale_files, 0);
+
+    // Edit code1, reindex incrementally, and flush cache
+    fs::write(&code1, "pub fn updated_one_after_edit() {}\n").unwrap();
+    idx.reindex_code_file(&code1).unwrap();
+    idx.flush_symbol_cache();
+
+    let status1 = SymbolCache::inspect(&fx.root, &fx.root.join(".doctrack"));
+    assert!(status1.valid);
+    assert_eq!(status1.fresh_files, 2);
+    assert_eq!(status1.stale_files, 0);
+    let loaded = SymbolCache::load(&fx.root.join(".doctrack"));
+    let one_entry = loaded.files.get("src/one.rs").unwrap();
+    assert!(
+        one_entry
+            .symbols
+            .iter()
+            .any(|s| s.name == "updated_one_after_edit")
+    );
+
+    // Delete code2, update index, and flush cache
+    fs::remove_file(&code2).unwrap();
+    idx.remove_code_file(&code2);
+    idx.flush_symbol_cache();
+
+    let status2 = SymbolCache::inspect(&fx.root, &fx.root.join(".doctrack"));
+    assert_eq!(status2.cached_files, 1);
+    let loaded2 = SymbolCache::load(&fx.root.join(".doctrack"));
+    assert!(!loaded2.files.contains_key("src/two.rs"));
+
+    // Clear cache
+    let cleared = SymbolCache::clear(&fx.root.join(".doctrack")).unwrap();
+    assert!(cleared.removed);
+    assert!(cleared.bytes_freed > 0);
+    assert!(!fx.root.join(".doctrack/.cache").exists());
+
+    let cleared_again = SymbolCache::clear(&fx.root.join(".doctrack")).unwrap();
+    assert!(!cleared_again.removed);
+    assert_eq!(cleared_again.bytes_freed, 0);
+}

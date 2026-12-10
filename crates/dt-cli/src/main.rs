@@ -4,8 +4,9 @@ use anyhow::Result;
 use serde::Serialize;
 
 use dt_cli::commands::{
-    self, UpdateOptions, format_backlinks, format_coverage, format_docs, format_impact,
-    format_refresh, format_resolve, format_search, format_stale, format_validate,
+    self, UpdateOptions, format_backlinks, format_cache_clear, format_cache_status,
+    format_coverage, format_docs, format_impact, format_refresh, format_resolve, format_search,
+    format_stale, format_validate,
 };
 use dt_cli::hooks::{self, HookTarget, format_setup_hooks};
 use dt_cli::install_skill::{self, InstallSkillOptions, format_install_skill};
@@ -213,6 +214,28 @@ fn main() -> Result<()> {
                 std::process::exit(1);
             }
         }
+        "cache" => {
+            let sub = match rest {
+                [] => "status",
+                [s] if !s.starts_with('-') => s.as_str(),
+                _ => fail_usage("`cache` accepts `status` (default) or `clear`"),
+            };
+            match sub {
+                "status" => {
+                    let report = commands::cache_status(&root)?;
+                    emit(&report, json, format_cache_status)?;
+                }
+                "clear" => {
+                    let report = commands::cache_clear(&root)?;
+                    emit(&report, json, format_cache_clear)?;
+                }
+                other => {
+                    fail_usage(&format!(
+                        "unknown `cache` subcommand `{other}` (expected: status, clear)"
+                    ));
+                }
+            }
+        }
         "install-skill" => {
             let mut opts = InstallSkillOptions::default();
             let mut idx = 0usize;
@@ -350,6 +373,7 @@ COMMANDS:
             [--harness-only|--vault-only] [--no-claude-shim]
     merge-driver <BASE> <OURS> <THEIRS> [PATH]
                                    Git 3-way semantic merge driver for .doctrack/*.md
+    cache [status | clear]         Inspect or clear the .doctrack/.cache/ symbol cache
     install-skill [-g|--global]    Install the embedded doctrack Agent Skill
             [--dir <DIR>] [--force]
     update [--no-lsp]              Update doctrack binaries from GitHub Releases

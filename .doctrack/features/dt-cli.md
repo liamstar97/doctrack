@@ -72,7 +72,7 @@ flowchart TD
 
 ## API Surface
 
-Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target]`, `migrate [--check|--dry-run] [--harness-only|--vault-only] [--no-claude-shim]`, `merge-driver <base> <ours> <theirs> [path]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
+Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target]`, `migrate [--check|--dry-run] [--harness-only|--vault-only] [--no-claude-shim]`, `merge-driver <base> <ours> <theirs> [path]`, `cache [status | clear]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
 
 ## Notes
 

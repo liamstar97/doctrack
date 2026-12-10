@@ -508,6 +508,34 @@ impl Index {
         self.relink_notes_for_file(path);
     }
 
+    /// Persist the current in-memory code symbols to `.doctrack/.cache/symbols-v1.json`.
+    pub fn flush_symbol_cache(&self) {
+        if self.vault_root.as_os_str().is_empty() || !self.vault_root.exists() {
+            return;
+        }
+        let mut cache = crate::cache::SymbolCache::new();
+        for entry in self.code_symbols.iter() {
+            let file = entry.key();
+            let rel_key = file
+                .strip_prefix(&self.root)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .replace('\\', "/");
+            if let Some((mtime_secs, mtime_nanos, size)) = crate::cache::file_stamp(file) {
+                cache.files.insert(
+                    rel_key,
+                    crate::cache::CachedFile {
+                        mtime_secs,
+                        mtime_nanos,
+                        size,
+                        symbols: entry.value().clone(),
+                    },
+                );
+            }
+        }
+        cache.save(&self.vault_root);
+    }
+
     /// Recompute links for the notes that reference `path`, either by file
     /// reference or by naming one of the symbols it defines.
     fn relink_notes_for_file(&self, path: &Path) {

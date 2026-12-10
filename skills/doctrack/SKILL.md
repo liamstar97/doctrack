@@ -109,6 +109,7 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack setup-hooks [TARGET]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
 | `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Fast vault-only | Check/apply v2/v3 → v4 upgrades (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Instant | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/` |
+| `doctrack cache [status \| clear]` | Instant | Inspect or clear the `.doctrack/.cache/` symbol cache |
 | `doctrack install-skill [-g\|--global]` | Instant | Install the embedded doctrack Agent Skill into `.agents/skills/doctrack/` |
 | `doctrack update [--no-lsp] [--from-source]` | Network | Update `doctrack` and `doctrack-lsp` from GitHub Releases (or source) |
 

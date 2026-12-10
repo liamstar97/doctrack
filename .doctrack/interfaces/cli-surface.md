@@ -33,6 +33,7 @@ classDiagram
         +setup_hooks(target) SetupHooksReport
         +migrate(dry_run, check, scope, no_claude_shim) MigrateReport
         +merge_driver(base, ours, theirs, path) MergeOutcome
+        +cache(status | clear) CacheReport
         +install_skill(global, dir, force) InstallSkillReport
         +update(no_lsp, from_source, version, bin_dir) Result
     }

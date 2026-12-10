@@ -788,6 +788,72 @@ fn real_git_merge_with_doctrack_merge_driver() {
     assert!(conflicted_auth.contains("Conflicting overview from branch."));
 }
 
+#[test]
+fn cache_status_and_clear_lifecycle() {
+    let fx = Fixture::new("cli-cache");
+    let today = today_utc();
+    let src = fx.write("src/mod.rs", "pub fn cache_probe() {}\n");
+    fx.write(
+        "AGENTS.md",
+        "<!-- doctrack:start -->\n## Doctrack\n<!-- doctrack:end -->\n",
+    );
+    fx.note(
+        "_project.md",
+        &format!(
+            "---\nproject: demo\ntype: index\ndoctrack_version: \"4.0.0\"\nlast_updated: \"{today}\"\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Demo\n\n- [[features/cache|Cache]]\n"
+        ),
+    );
+    fx.note(
+        "features/cache.md",
+        &format!(
+            "---\nfeature: cache\ntype: feature\ndoctrack_version: \"4.0.0\"\nfiles:\n  - src/mod.rs\nlast_updated: \"{today}\"\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Cache\n\nUses `cache_probe`.\n\nLink: [[_project|Demo]].\n"
+        ),
+    );
+
+    // Initially no cache exists
+    let st0 = fx.run(&["--json", "cache"]);
+    assert!(st0.status.success(), "{}", stderr(&st0));
+    let j0: serde_json::Value = serde_json::from_str(&stdout(&st0)).unwrap();
+    assert_eq!(j0["vault_exists"], true);
+    assert_eq!(j0["status"]["exists"], false);
+
+    // Populate cache via coverage
+    let cov = fx.run(&["coverage"]);
+    assert!(cov.status.success(), "{}", stderr(&cov));
+
+    let st1 = fx.run(&["--json", "cache", "status"]);
+    assert!(st1.status.success(), "{}", stderr(&st1));
+    let j1: serde_json::Value = serde_json::from_str(&stdout(&st1)).unwrap();
+    assert_eq!(j1["status"]["exists"], true);
+    assert_eq!(j1["status"]["valid"], true);
+    assert_eq!(j1["status"]["cached_files"], 1);
+    assert_eq!(j1["status"]["fresh_files"], 1);
+    assert_eq!(j1["status"]["stale_files"], 0);
+    assert!(j1["status"]["size_bytes"].as_u64().unwrap() > 0);
+
+    // Modify source file -> status detects staleness without parsing
+    fs::write(&src, "pub fn cache_probe_modified() {}\n").unwrap();
+    let st2 = fx.run(&["--json", "cache", "status"]);
+    let j2: serde_json::Value = serde_json::from_str(&stdout(&st2)).unwrap();
+    assert_eq!(j2["status"]["stale_files"], 1);
+    assert_eq!(j2["status"]["fresh_files"], 0);
+
+    // Clear cache
+    let clr1 = fx.run(&["--json", "cache", "clear"]);
+    assert!(clr1.status.success(), "{}", stderr(&clr1));
+    let c1: serde_json::Value = serde_json::from_str(&stdout(&clr1)).unwrap();
+    assert_eq!(c1["result"]["removed"], true);
+    assert!(c1["result"]["bytes_freed"].as_u64().unwrap() > 0);
+    assert!(!fx.root.join(".doctrack/.cache").exists());
+
+    // Second clear is idempotent
+    let clr2 = fx.run(&["--json", "cache", "clear"]);
+    assert!(clr2.status.success());
+    let c2: serde_json::Value = serde_json::from_str(&stdout(&clr2)).unwrap();
+    assert_eq!(c2["result"]["removed"], false);
+    assert_eq!(c2["result"]["bytes_freed"], 0);
+}
+
 trait ReadExt {
     fn read_to_string(&self) -> std::io::Result<String>;
 }

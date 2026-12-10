@@ -90,6 +90,10 @@ impl LanguageServer for DoctrackServer {
 
     async fn shutdown(&self) -> Result<()> {
         info!("doctrack-lsp shutting down");
+        let idx = Arc::clone(&arc_swap::Guard::into_inner(self.index.load()));
+        if !idx.vault_root.as_os_str().is_empty() {
+            let _ = tokio::task::spawn_blocking(move || idx.flush_symbol_cache()).await;
+        }
         Ok(())
     }
 
@@ -130,8 +134,9 @@ impl LanguageServer for DoctrackServer {
             let _ = index.reindex_note(&path);
             let diags = diagnostics::check_note(&index, &path);
             self.client.publish_diagnostics(uri, diags, None).await;
-        } else {
-            let _ = index.reindex_code_file(&path);
+        } else if index.reindex_code_file(&path).is_ok() {
+            let idx = Arc::clone(&arc_swap::Guard::into_inner(index));
+            let _ = tokio::task::spawn_blocking(move || idx.flush_symbol_cache()).await;
         }
     }
 }
@@ -154,31 +159,60 @@ async fn run_watcher(
     match watcher.start().await {
         Ok(mut rx) => {
             info!("file watcher started");
-            while let Some(event) = rx.recv().await {
-                let idx = index.load();
-                match &event {
-                    WatchEvent::VaultNoteChanged(path) => {
-                        info!("vault note changed: {}", path.display());
-                        if let Ok(uri) = Url::from_file_path(path) {
-                            let diags = diagnostics::check_note(&idx, path);
-                            client.publish_diagnostics(uri, diags, None).await;
+            let mut cache_dirty = false;
+            let flush_sleep = tokio::time::sleep(std::time::Duration::from_secs(1));
+            tokio::pin!(flush_sleep);
+
+            loop {
+                tokio::select! {
+                    maybe_event = rx.recv() => {
+                        let Some(event) = maybe_event else {
+                            break;
+                        };
+                        let idx = index.load();
+                        match &event {
+                            WatchEvent::VaultNoteChanged(path) => {
+                                info!("vault note changed: {}", path.display());
+                                if let Ok(uri) = Url::from_file_path(path) {
+                                    let diags = diagnostics::check_note(&idx, path);
+                                    client.publish_diagnostics(uri, diags, None).await;
+                                }
+                            }
+                            WatchEvent::VaultNoteRemoved(path) => {
+                                info!("vault note removed: {}", path.display());
+                                idx.remove_note(path);
+                                if let Ok(uri) = Url::from_file_path(path) {
+                                    client.publish_diagnostics(uri, vec![], None).await;
+                                }
+                            }
+                            WatchEvent::CodeFileChanged(path) => {
+                                info!("code file changed: {}", path.display());
+                                cache_dirty = true;
+                                flush_sleep
+                                    .as_mut()
+                                    .reset(tokio::time::Instant::now() + std::time::Duration::from_secs(1));
+                            }
+                            WatchEvent::CodeFileRemoved(path) => {
+                                info!("code file removed: {}", path.display());
+                                idx.remove_code_file(path);
+                                cache_dirty = true;
+                                flush_sleep
+                                    .as_mut()
+                                    .reset(tokio::time::Instant::now() + std::time::Duration::from_secs(1));
+                            }
                         }
                     }
-                    WatchEvent::VaultNoteRemoved(path) => {
-                        info!("vault note removed: {}", path.display());
-                        idx.remove_note(path);
-                        if let Ok(uri) = Url::from_file_path(path) {
-                            client.publish_diagnostics(uri, vec![], None).await;
-                        }
-                    }
-                    WatchEvent::CodeFileChanged(path) => {
-                        info!("code file changed: {}", path.display());
-                    }
-                    WatchEvent::CodeFileRemoved(path) => {
-                        info!("code file removed: {}", path.display());
-                        idx.remove_code_file(path);
+                    () = &mut flush_sleep, if cache_dirty => {
+                        cache_dirty = false;
+                        let idx = Arc::clone(&arc_swap::Guard::into_inner(index.load()));
+                        let _ = tokio::task::spawn_blocking(move || idx.flush_symbol_cache()).await;
                     }
                 }
+            }
+
+            if cache_dirty {
+                let idx = Arc::clone(&arc_swap::Guard::into_inner(index.load()));
+                let _ = tokio::task::spawn_blocking(move || idx.flush_symbol_cache()).await;
             }
         }
         Err(e) => {

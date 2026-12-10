@@ -6,7 +6,7 @@ files:
   - crates/dt-lsp/src/main.rs
   - crates/dt-lsp/src/server.rs
   - crates/dt-lsp/src/capabilities.rs
-last_updated: "2026-12-01"
+last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/component
@@ -21,7 +21,7 @@ Hosts the `tower-lsp` `DoctrackServer`, manages atomic index swapping via `ArcSw
 
 ## Internal Logic
 
-`main` handles `--check` (`run_check`) and `--version`, or launches `LspService` with `DoctrackServer::new`. On `initialize`, `DoctrackServer` converts the workspace folder URI via `to_file_path()` (handling percent-encoded paths), builds the `Index`, swaps it into `ArcSwap`, and spawns `run_watcher` to publish `check_note` diagnostics as vault notes change or are removed. `server_capabilities` advertises hover, go-to-definition, and `TextDocumentSyncKind::NONE` with open/close/save notifications.
+`main` handles `--check` (`run_check`) and `--version`, or launches `LspService` with `DoctrackServer::new`. On `initialize`, `DoctrackServer` converts the workspace folder URI via `to_file_path()` (handling percent-encoded paths), builds the `Index`, swaps it into `ArcSwap`, and spawns `run_watcher` to publish `check_note` diagnostics as vault notes change or are removed. Incremental code changes persist back to `.doctrack/.cache/` (`symbols-v1.json`) via `Index::flush_symbol_cache` inside `tokio::task::spawn_blocking`: debounced 1s in `run_watcher` on `CodeFileChanged`/`CodeFileRemoved`, immediate on `did_save` for code files, and flushed cleanly on `shutdown`. `server_capabilities` advertises hover, go-to-definition, and `TextDocumentSyncKind::NONE` with open/close/save notifications.
 
 ```mermaid
 flowchart TD

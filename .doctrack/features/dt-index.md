@@ -46,13 +46,13 @@ flowchart TD
 - [[components/dt-index/vault-parser|Vault Parser]] — Frontmatter, registry table, inline backtick path/identifier, and `normalize_wikilink_target` extraction.
 - [[components/dt-index/symbol-extractor|Symbol Extractor]] — Tree-sitter AST queries for Rust, Python, JS, TS, Go, Java, C, and C++.
 - [[components/dt-index/doc-matcher|Doc Matcher]] — Three-tier linking (`Exact`, `Strong`, `Fuzzy`) with fan-out caps and nucleo scoring.
-- [[components/dt-index/index-integration-tests|Index Integration Tests]] — 21 fixture-based end-to-end tests covering full builds, `build_vault_only`, wikilinks, cache invalidation, validation, and incremental relinking.
+- [[components/dt-index/index-integration-tests|Index Integration Tests]] — 22 fixture-based end-to-end tests covering full builds, `build_vault_only`, wikilinks, cache invalidation/flush/clear, validation, and incremental relinking.
 
 ## Key Files
 
 - `crates/dt-index/src/lib.rs` — Crate root re-exporting `Index` and submodules `cache`, `validate`, `index`, `matching`, `symbols`, `vault`.
-- `crates/dt-index/src/index.rs` — `Index`, `SymbolId`, `DocLink`, `SymbolRef`, `MatchConfidence`, `WikilinkResolution`.
-- `crates/dt-index/src/cache.rs` — `SymbolCache` (`Default::default`, `load`, `get`, `save`), `CachedFile`, `CACHE_SCHEMA_VERSION`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`, `file_stamp`.
+- `crates/dt-index/src/index.rs` — `Index` (incl. `flush_symbol_cache`), `SymbolId`, `DocLink`, `SymbolRef`, `MatchConfidence`, `WikilinkResolution`.
+- `crates/dt-index/src/cache.rs` — `SymbolCache` (`Default::default`, `load`, `get`, `save`, `inspect`, `clear`), `CacheStatus`, `CacheClearResult`, `cache_dir`, `cache_file_path`, `CachedFile`, `CACHE_SCHEMA_VERSION`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`, `file_stamp`.
 - `crates/dt-index/src/validate.rs` — `IssueSeverity`, `IssueKind`, `ValidationIssue`, `NoteValidation` (`has_errors`, `has_issues`), `validate_note`, `validate_vault`, `check_tags`, `check_mermaid`, `contains_hex_color`.
 - `crates/dt-index/src/vault.rs` — `VaultNote`, `FileRef`, `FileRefSource`, `Frontmatter`, `normalize_wikilink_target`.
 - `crates/dt-index/src/symbols.rs` — `CodeSymbol`, `SymbolKind`, `extract_symbols`, `SUPPORTED_EXTENSIONS`.
@@ -69,7 +69,7 @@ flowchart TD
 
 ## API Surface
 
-`Index::new`, `Index::build`, `Index::build_vault_only`, `Index::reindex_note`, `Index::remove_note`, `Index::reindex_code_file`, `Index::remove_code_file`, `Index::resolve_file_ref`, `Index::resolve_abbreviated_path`, `Index::resolve_wikilink`, `Index::backlinks_for_note`, `Index::collect_code_files`, `Index::set_symbols`, `Index::unlink_note`, `Index::relink_notes_for_file`, `Index::docs_for_symbol`, `Index::verified_docs_for_symbol`, `Index::definitions_of`, `Index::symbols_for_note`, `MatchConfidence::is_verified`, `Display::fmt`.
+`Index::new`, `Index::build`, `Index::build_vault_only`, `Index::reindex_note`, `Index::remove_note`, `Index::reindex_code_file`, `Index::remove_code_file`, `Index::flush_symbol_cache`, `Index::resolve_file_ref`, `Index::resolve_abbreviated_path`, `Index::resolve_wikilink`, `Index::backlinks_for_note`, `Index::collect_code_files`, `Index::set_symbols`, `Index::unlink_note`, `Index::relink_notes_for_file`, `Index::docs_for_symbol`, `Index::verified_docs_for_symbol`, `Index::definitions_of`, `Index::symbols_for_note`, `MatchConfidence::is_verified`, `Display::fmt`.
 
 ## Notes
 

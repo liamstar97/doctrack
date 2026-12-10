@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,44 @@ pub const CACHE_SCHEMA_VERSION: u32 = 1;
 
 const CACHE_DIR_NAME: &str = ".cache";
 const CACHE_FILE_NAME: &str = "symbols-v1.json";
+
+/// Return `.doctrack/.cache/`.
+pub fn cache_dir(vault_root: &Path) -> PathBuf {
+    vault_root.join(CACHE_DIR_NAME)
+}
+
+/// Return `.doctrack/.cache/symbols-v1.json`.
+pub fn cache_file_path(vault_root: &Path) -> PathBuf {
+    cache_dir(vault_root).join(CACHE_FILE_NAME)
+}
+
+/// Diagnostic inspection report for `.doctrack/.cache/symbols-v1.json`.
+#[derive(Debug, Clone, Serialize)]
+pub struct CacheStatus {
+    pub path: String,
+    pub exists: bool,
+    pub valid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invalid_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema_version: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_doctrack_version: Option<String>,
+    pub current_doctrack_version: String,
+    pub size_bytes: u64,
+    pub cached_files: usize,
+    pub cached_symbols: usize,
+    pub fresh_files: usize,
+    pub stale_files: usize,
+}
+
+/// Result returned by clearing `.doctrack/.cache/`.
+#[derive(Debug, Clone, Serialize)]
+pub struct CacheClearResult {
+    pub path: String,
+    pub removed: bool,
+    pub bytes_freed: u64,
+}
 
 /// Persistent mtime/size-keyed tree-sitter symbol cache stored in `.doctrack/.cache/`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,6 +162,169 @@ impl SymbolCache {
             warn!("failed to atomically replace symbol cache: {e}");
             let _ = std::fs::remove_file(&tmp_path);
         }
+    }
+
+    /// Inspect cache health, cached symbol counts, and per-file freshness without parsing.
+    pub fn inspect(project_root: &Path, vault_root: &Path) -> CacheStatus {
+        let path = cache_file_path(vault_root);
+        let display_path = path
+            .strip_prefix(project_root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let current_version = env!("CARGO_PKG_VERSION").to_string();
+
+        let Ok(meta) = std::fs::metadata(&path) else {
+            return CacheStatus {
+                path: display_path,
+                exists: false,
+                valid: false,
+                invalid_reason: None,
+                schema_version: None,
+                cached_doctrack_version: None,
+                current_doctrack_version: current_version,
+                size_bytes: 0,
+                cached_files: 0,
+                cached_symbols: 0,
+                fresh_files: 0,
+                stale_files: 0,
+            };
+        };
+
+        let size_bytes = meta.len();
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) => {
+                return CacheStatus {
+                    path: display_path,
+                    exists: true,
+                    valid: false,
+                    invalid_reason: Some(format!("unreadable: {e}")),
+                    schema_version: None,
+                    cached_doctrack_version: None,
+                    current_doctrack_version: current_version,
+                    size_bytes,
+                    cached_files: 0,
+                    cached_symbols: 0,
+                    fresh_files: 0,
+                    stale_files: 0,
+                };
+            }
+        };
+
+        let Ok(parsed) = serde_json::from_str::<Self>(&raw) else {
+            return CacheStatus {
+                path: display_path,
+                exists: true,
+                valid: false,
+                invalid_reason: Some("corrupt JSON".to_string()),
+                schema_version: None,
+                cached_doctrack_version: None,
+                current_doctrack_version: current_version,
+                size_bytes,
+                cached_files: 0,
+                cached_symbols: 0,
+                fresh_files: 0,
+                stale_files: 0,
+            };
+        };
+
+        if parsed.schema_version != CACHE_SCHEMA_VERSION
+            || parsed.doctrack_version != current_version
+        {
+            let reason = if parsed.schema_version != CACHE_SCHEMA_VERSION {
+                format!(
+                    "schema mismatch (cached={}, expected={CACHE_SCHEMA_VERSION})",
+                    parsed.schema_version
+                )
+            } else {
+                format!(
+                    "version mismatch (cached={}, current={current_version})",
+                    parsed.doctrack_version
+                )
+            };
+            return CacheStatus {
+                path: display_path,
+                exists: true,
+                valid: false,
+                invalid_reason: Some(reason),
+                schema_version: Some(parsed.schema_version),
+                cached_doctrack_version: Some(parsed.doctrack_version),
+                current_doctrack_version: current_version,
+                size_bytes,
+                cached_files: 0,
+                cached_symbols: 0,
+                fresh_files: 0,
+                stale_files: 0,
+            };
+        }
+
+        let cached_files = parsed.files.len();
+        let mut cached_symbols = 0usize;
+        let mut fresh_files = 0usize;
+        let mut stale_files = 0usize;
+
+        for (rel_path, entry) in &parsed.files {
+            cached_symbols += entry.symbols.len();
+            if let Some((sec, nano, sz)) = file_stamp(&project_root.join(rel_path))
+                && sec == entry.mtime_secs
+                && nano == entry.mtime_nanos
+                && sz == entry.size
+            {
+                fresh_files += 1;
+            } else {
+                stale_files += 1;
+            }
+        }
+
+        CacheStatus {
+            path: display_path,
+            exists: true,
+            valid: true,
+            invalid_reason: None,
+            schema_version: Some(parsed.schema_version),
+            cached_doctrack_version: Some(parsed.doctrack_version),
+            current_doctrack_version: current_version,
+            size_bytes,
+            cached_files,
+            cached_symbols,
+            fresh_files,
+            stale_files,
+        }
+    }
+
+    /// Remove `.doctrack/.cache/` and return the number of bytes freed.
+    pub fn clear(vault_root: &Path) -> std::io::Result<CacheClearResult> {
+        let dir = cache_dir(vault_root);
+        let display_path = vault_root
+            .parent()
+            .and_then(|root| dir.strip_prefix(root).ok())
+            .unwrap_or(&dir)
+            .to_string_lossy()
+            .replace('\\', "/");
+
+        if !dir.exists() {
+            return Ok(CacheClearResult {
+                path: display_path,
+                removed: false,
+                bytes_freed: 0,
+            });
+        }
+
+        let mut bytes_freed = 0u64;
+        for entry in std::fs::read_dir(&dir)? {
+            let entry = entry?;
+            if let Ok(meta) = entry.metadata() {
+                bytes_freed += meta.len();
+            }
+        }
+
+        std::fs::remove_dir_all(&dir)?;
+        Ok(CacheClearResult {
+            path: display_path,
+            removed: true,
+            bytes_freed,
+        })
     }
 }
 

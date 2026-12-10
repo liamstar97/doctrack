@@ -160,6 +160,22 @@ pub struct BacklinksReport {
     pub backlinks: Vec<BacklinkHit>,
 }
 
+/// Result returned by `doctrack cache status`.
+#[derive(Debug, Clone, Serialize)]
+pub struct CacheStatusReport {
+    pub vault_exists: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<dt_index::cache::CacheStatus>,
+}
+
+/// Result returned by `doctrack cache clear`.
+#[derive(Debug, Clone, Serialize)]
+pub struct CacheClearReport {
+    pub vault_exists: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<dt_index::cache::CacheClearResult>,
+}
+
 /// Normalize a user-supplied note path to a path inside `vault_root`.
 pub fn resolve_note_path(vault_root: &Path, input: &str) -> PathBuf {
     let trimmed = input
@@ -1853,4 +1869,93 @@ pub fn format_backlinks(r: &BacklinksReport) -> String {
         out.push_str(&format!("- `{}` via [[{}]]\n", b.source_note, b.wikilink));
     }
     out
+}
+
+/// `doctrack cache status`
+pub fn cache_status(root: &Path) -> Result<CacheStatusReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        return Ok(CacheStatusReport {
+            vault_exists: false,
+            status: None,
+        });
+    }
+    Ok(CacheStatusReport {
+        vault_exists: true,
+        status: Some(dt_index::cache::SymbolCache::inspect(root, &vault_root)),
+    })
+}
+
+/// `doctrack cache clear`
+pub fn cache_clear(root: &Path) -> Result<CacheClearReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        return Ok(CacheClearReport {
+            vault_exists: false,
+            result: None,
+        });
+    }
+    let result =
+        dt_index::cache::SymbolCache::clear(&vault_root).context("clearing .doctrack/.cache/")?;
+    Ok(CacheClearReport {
+        vault_exists: true,
+        result: Some(result),
+    })
+}
+
+fn format_bytes(bytes: u64) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{:.2} MB", bytes as f64 / (1024.0 * 1024.0))
+    }
+}
+
+pub fn format_cache_status(r: &CacheStatusReport) -> String {
+    let Some(s) = &r.status else {
+        return "No .doctrack/ vault found in this directory.".to_string();
+    };
+    if !s.exists {
+        return format!(
+            "Symbol cache: not yet created ({}).\nRun `doctrack coverage` or `doctrack refresh` to populate it.",
+            s.path
+        );
+    }
+    if !s.valid {
+        let reason = s.invalid_reason.as_deref().unwrap_or("invalid");
+        return format!(
+            "Symbol cache ({}) — invalid ({reason}), {}\nWill rebuild cleanly on the next indexed command.",
+            s.path,
+            format_bytes(s.size_bytes)
+        );
+    }
+    let schema = s.schema_version.unwrap_or(0);
+    let ver = s.cached_doctrack_version.as_deref().unwrap_or("unknown");
+    format!(
+        "Symbol cache: {} (v{}, schema {schema}, {})\n  Files: {} cached ({} fresh, {} stale)\n  Symbols: {}",
+        s.path,
+        ver,
+        format_bytes(s.size_bytes),
+        s.cached_files,
+        s.fresh_files,
+        s.stale_files,
+        s.cached_symbols,
+    )
+}
+
+pub fn format_cache_clear(r: &CacheClearReport) -> String {
+    let Some(res) = &r.result else {
+        return "No .doctrack/ vault found in this directory.".to_string();
+    };
+    if res.removed {
+        format!(
+            "Cleared symbol cache at {} (freed {}).",
+            res.path,
+            format_bytes(res.bytes_freed)
+        )
+    } else {
+        format!("No symbol cache present at {}.", res.path)
+    }
 }

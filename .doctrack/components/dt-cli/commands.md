@@ -31,10 +31,10 @@ flowchart TD
 
 ## Key Symbols
 
-- Report and option structs: `CoverageReport`, `ValidateReport` (`should_fail`), `ImpactEntry`, `ImpactReport`, `DocsForFileReport`, `SymbolLocation`, `ResolveSymbolReport`, `StaleEntry`, `StaleReport`, `RefreshNotePlan`, `RefreshReport`, `SearchHit`, `SearchReport`, `BacklinkHit`, `BacklinksReport`, `UpdateOptions`, `TempDirGuard` (`Drop::drop`).
-- Handlers: `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `run_update`.
+- Report and option structs: `CoverageReport`, `ValidateReport` (`should_fail`), `ImpactEntry`, `ImpactReport`, `DocsForFileReport`, `SymbolLocation`, `ResolveSymbolReport`, `StaleEntry`, `StaleReport`, `RefreshNotePlan`, `RefreshReport`, `SearchHit`, `SearchReport`, `BacklinkHit`, `BacklinksReport`, `CacheStatusReport`, `CacheClearReport`, `UpdateOptions`, `TempDirGuard` (`Drop::drop`).
+- Handlers: `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `cache_status`, `cache_clear`, `run_update`.
 - Update helpers: `current_release_target`, `is_cargo_target_dir`, `default_local_bin_dir`, `resolve_update_bin_dir`, `normalize_release_tag`, `expected_sha256_for_archive`, `run_cargo_update`, `resolve_latest_tag_unix`, `curl_download`, `sha256_file_unix`, `atomic_install_unix`, `run_prebuilt_update`.
-- Query/text helpers: `resolve_note_path`, `rel_to_vault`, `rel_to_root`, `find_unimported_docs`, `truncate_excerpt`, `multi_token_score`, `format_coverage`, `format_validate`, `format_impact`, `format_docs`, `format_resolve`, `format_stale`, `format_refresh`, `format_search`, `format_backlinks`.
+- Query/text helpers: `resolve_note_path`, `rel_to_vault`, `rel_to_root`, `find_unimported_docs`, `truncate_excerpt`, `multi_token_score`, `format_bytes`, `format_coverage`, `format_validate`, `format_impact`, `format_docs`, `format_resolve`, `format_stale`, `format_refresh`, `format_search`, `format_backlinks`, `format_cache_status`, `format_cache_clear`.
 
 ## Relationships
 

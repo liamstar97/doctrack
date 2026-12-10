@@ -32,6 +32,7 @@ classDiagram
         +remove_note(path)
         +reindex_code_file(path) Result
         +remove_code_file(path)
+        +flush_symbol_cache()
         +resolve_file_ref(file_ref) Vec
         +resolve_wikilink(link) WikilinkResolution
         +backlinks_for_note(target) Vec

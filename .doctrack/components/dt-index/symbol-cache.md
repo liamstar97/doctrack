@@ -18,7 +18,7 @@ Persists tree-sitter symbol extraction results per source file in `.doctrack/.ca
 
 ## Internal Logic
 
-`SymbolCache::load` reads `symbols-v1.json` from `.doctrack/.cache/` and rejects missing, corrupt, `CACHE_SCHEMA_VERSION`-mismatched, or `doctrack_version`-mismatched files by returning an empty `SymbolCache` (`Default::default`). During `Index::build()`, `file_stamp` reads each file's nanosecond mtime and byte length; hits populate `Index` immediately via `set_symbols`, while misses trigger tree-sitter extraction and an atomic temp-file + `rename` write in `SymbolCache::save`.
+`SymbolCache::load` reads `symbols-v1.json` from `.doctrack/.cache/` and rejects missing, corrupt, `CACHE_SCHEMA_VERSION`-mismatched, or `doctrack_version`-mismatched files by returning an empty `SymbolCache` (`Default::default`). During `Index::build()`, `file_stamp` reads each file's nanosecond mtime and byte length; hits populate `Index` immediately via `set_symbols`, while misses trigger tree-sitter extraction and an atomic temp-file + `rename` write in `SymbolCache::save`. `SymbolCache::inspect` checks schema/version validity and per-file `fresh_files` vs `stale_files` counts without parsing source files, and `SymbolCache::clear` removes `.doctrack/.cache/` while reporting freed bytes.
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
 
 ## Key Symbols
 
-- `SymbolCache` (`new`, `load`, `get`, `save`), `CachedFile`, `CACHE_SCHEMA_VERSION`, `file_stamp`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`.
+- `SymbolCache` (`new`, `load`, `get`, `save`, `inspect`, `clear`), `CacheStatus`, `CacheClearResult`, `cache_dir`, `cache_file_path`, `CachedFile`, `CACHE_SCHEMA_VERSION`, `file_stamp`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`.
 
 ## Relationships
 

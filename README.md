@@ -88,6 +88,7 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack setup-hooks [TARGET]` | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
 | `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Check or upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/*.md` |
+| `doctrack cache [status \| clear]` | Inspect or clear the `.doctrack/.cache/` symbol cache |
 | `doctrack install-skill [-g\|--global]` | Install the embedded Agent Skill into `.agents/skills/doctrack/` |
 | `doctrack update [--no-lsp] [--from-source]` | Update `doctrack` and `doctrack-lsp` from GitHub Releases |
 
