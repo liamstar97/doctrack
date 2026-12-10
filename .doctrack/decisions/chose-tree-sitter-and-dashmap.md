@@ -11,7 +11,7 @@ last_updated: "2026-12-01"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # Decision: Chose Tree-sitter and DashMap
 

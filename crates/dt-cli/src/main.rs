@@ -1,0 +1,273 @@
+use std::path::PathBuf;
+
+use anyhow::Result;
+use serde::Serialize;
+
+use dt_cli::commands::{
+    self, format_backlinks, format_coverage, format_docs, format_impact, format_refresh,
+    format_resolve, format_search, format_stale, format_validate,
+};
+use dt_cli::hooks::{self, HookTarget, format_setup_hooks};
+use dt_cli::migrate::{self, MigrateOptions, format_migrate};
+use dt_cli::mv::{self, format_move};
+
+fn main() -> Result<()> {
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+
+    let mut json = false;
+    let mut root_override: Option<PathBuf> = None;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 0usize;
+    while i < raw_args.len() {
+        let arg = &raw_args[i];
+        match arg.as_str() {
+            "--json" => {
+                json = true;
+                i += 1;
+            }
+            "--root" => {
+                let Some(val) = raw_args.get(i + 1) else {
+                    eprintln!("doctrack: `--root` requires a directory path\n");
+                    print_help();
+                    std::process::exit(2);
+                };
+                root_override = Some(PathBuf::from(val));
+                i += 2;
+            }
+            "-V" | "--version" => {
+                println!("{}", version_string());
+                return Ok(());
+            }
+            "-h" | "--help" => {
+                print_help();
+                return Ok(());
+            }
+            _ => {
+                positional.push(arg.clone());
+                i += 1;
+            }
+        }
+    }
+
+    if positional.is_empty() {
+        print_help();
+        return Ok(());
+    }
+
+    let root = root_override.unwrap_or_else(default_project_root);
+    let cmd = positional[0].as_str();
+    let rest = &positional[1..];
+
+    match cmd {
+        "coverage" | "--coverage" => {
+            reject_extra_args(cmd, rest)?;
+            let report = commands::coverage(&root)?;
+            emit(&report, json, format_coverage)?;
+        }
+        "validate" | "--validate-note" => {
+            let mut strict = false;
+            let mut note: Option<String> = None;
+            let mut all = false;
+            for arg in rest {
+                match arg.as_str() {
+                    "--strict" => strict = true,
+                    "--all" => all = true,
+                    other if other.starts_with('-') => {
+                        fail_usage(&format!("unknown option `{other}` for `validate`"));
+                    }
+                    other => {
+                        if note.is_some() {
+                            fail_usage("`validate` accepts at most one note path");
+                        }
+                        note = Some(other.to_string());
+                    }
+                }
+            }
+            if cmd == "--validate-note" && note.is_none() && !all {
+                fail_usage("`--validate-note` requires a note path");
+            }
+            let target_note = if all { None } else { note.as_deref() };
+            let report = commands::validate(&root, target_note)?;
+            let should_fail = report.should_fail(strict);
+            emit(&report, json, format_validate)?;
+            if should_fail {
+                std::process::exit(1);
+            }
+        }
+        "impact" | "--check-impact" => {
+            let file = require_single_arg(cmd, rest)?;
+            let report = commands::impact(&root, file)?;
+            emit(&report, json, format_impact)?;
+        }
+        "docs" => {
+            let file = require_single_arg(cmd, rest)?;
+            let report = commands::docs_for_file(&root, file)?;
+            emit(&report, json, format_docs)?;
+        }
+        "resolve" => {
+            let symbol = require_single_arg(cmd, rest)?;
+            let report = commands::resolve_symbol(&root, symbol)?;
+            emit(&report, json, format_resolve)?;
+        }
+        "stale" => {
+            reject_extra_args(cmd, rest)?;
+            let report = commands::stale(&root)?;
+            emit(&report, json, format_stale)?;
+        }
+        "refresh" => {
+            reject_extra_args(cmd, rest)?;
+            let report = commands::refresh(&root)?;
+            emit(&report, json, format_refresh)?;
+        }
+        "search" => {
+            if rest.is_empty() || rest.iter().any(|a| a.starts_with('-')) {
+                fail_usage("`search` requires a query string");
+            }
+            let query = rest.join(" ");
+            let report = commands::search(&root, &query)?;
+            emit(&report, json, format_search)?;
+        }
+        "mv" => {
+            let mut dry_run = false;
+            let mut paths = Vec::new();
+            for arg in rest {
+                match arg.as_str() {
+                    "--dry-run" => dry_run = true,
+                    other if other.starts_with('-') => {
+                        fail_usage(&format!("unknown option `{other}` for `mv`"));
+                    }
+                    other => paths.push(other),
+                }
+            }
+            if paths.len() != 2 {
+                fail_usage("`mv` requires `<old-note>` and `<new-note>`");
+            }
+            let report = mv::move_note(&root, paths[0], paths[1], dry_run)?;
+            emit(&report, json, format_move)?;
+        }
+        "backlinks" => {
+            let note = require_single_arg(cmd, rest)?;
+            let report = commands::backlinks(&root, note)?;
+            emit(&report, json, format_backlinks)?;
+        }
+        "setup-hooks" | "--setup-hooks" => {
+            let target = match rest {
+                [] => HookTarget::Auto,
+                [t] if !t.starts_with('-') => HookTarget::parse(t).unwrap_or_else(|e| {
+                    fail_usage(&e.to_string());
+                }),
+                _ => fail_usage("`setup-hooks` accepts at most one target name"),
+            };
+            let report = hooks::setup_hooks(&root, target)?;
+            emit(&report, json, format_setup_hooks)?;
+        }
+        "migrate" => {
+            let mut opts = MigrateOptions::default();
+            for arg in rest {
+                match arg.as_str() {
+                    "--dry-run" => opts.dry_run = true,
+                    "--no-claude-shim" => opts.no_claude_shim = true,
+                    other => fail_usage(&format!("unknown option `{other}` for `migrate`")),
+                }
+            }
+            let report = migrate::migrate(&root, opts)?;
+            emit(&report, json, format_migrate)?;
+        }
+        "update" | "--update" => {
+            reject_extra_args(cmd, rest)?;
+            commands::run_update(&version_string())?;
+        }
+        other => {
+            fail_usage(&format!("unrecognised command `{other}`"));
+        }
+    }
+
+    Ok(())
+}
+
+fn default_project_root() -> PathBuf {
+    std::env::var("DOCTRACK_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default())
+}
+
+fn version_string() -> String {
+    format!(
+        "doctrack {} ({})",
+        env!("CARGO_PKG_VERSION"),
+        env!("GIT_HASH")
+    )
+}
+
+fn emit<T: Serialize>(value: &T, json: bool, text_fmt: fn(&T) -> String) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string_pretty(value)?);
+    } else {
+        println!("{}", text_fmt(value));
+    }
+    Ok(())
+}
+
+fn require_single_arg<'a>(cmd: &str, rest: &'a [String]) -> Result<&'a str> {
+    match rest {
+        [v] if !v.starts_with('-') => Ok(v.as_str()),
+        _ => fail_usage(&format!("`{cmd}` requires a single argument")),
+    }
+}
+
+fn reject_extra_args(cmd: &str, rest: &[String]) -> Result<()> {
+    if !rest.is_empty() {
+        fail_usage(&format!("`{cmd}` does not accept extra arguments"));
+    }
+    Ok(())
+}
+
+fn fail_usage(msg: &str) -> ! {
+    eprintln!("doctrack: {msg}\n");
+    print_help();
+    std::process::exit(2);
+}
+
+fn print_help() {
+    println!(
+        "{}
+
+{}
+
+USAGE:
+    doctrack [--json] [--root <DIR>] <COMMAND> [ARGS]
+
+COMMANDS:
+    coverage                       Vault coverage summary and undocumented files
+    validate [NOTE | --all]        Validate file refs, wikilinks, tags, and Mermaid
+                                   Pass --strict to exit 1 on warnings too
+    impact <FILE>                  Notes affected by changes to FILE
+    docs <FILE>                    Notes documenting FILE
+    resolve <SYMBOL>               Where SYMBOL is defined and which notes document it
+    stale                          List stale file refs and broken/ambiguous wikilinks
+    refresh                        Prioritized plan of stale docs and undocumented code
+    search <QUERY>                 Fuzzy search vault notes (incl. body) and symbols
+    mv <OLD> <NEW> [--dry-run]     Move/rename a note and rewrite incoming wikilinks
+    backlinks <NOTE>               List notes whose wikilinks resolve to NOTE
+    setup-hooks [TARGET]           Install hooks for auto|claude|gemini|cursor|codex|copilot|git
+    migrate [--dry-run]            Upgrade v2/v3 repo (AGENTS.md, tags, hooks, .mcp.json)
+            [--no-claude-shim]
+    update                         Reinstall doctrack and doctrack-lsp from GitHub main
+
+OPTIONS:
+    --json                         Emit machine-readable JSON output
+    --root <DIR>                   Project root (overrides DOCTRACK_ROOT and CWD)
+    -V, --version                  Print version and git hash
+    -h, --help                     Print this help
+
+LEGACY FLAG ALIASES:
+    --coverage, --validate-note <NOTE>, --check-impact <FILE>, --setup-hooks, --update
+
+ENVIRONMENT:
+    DOCTRACK_ROOT                  Project root (defaults to current directory)
+    DOCTRACK_MAX_INDEXED_FILES     Cap on parsed source files (default: 20000)",
+        version_string(),
+        env!("CARGO_PKG_DESCRIPTION"),
+    );
+}

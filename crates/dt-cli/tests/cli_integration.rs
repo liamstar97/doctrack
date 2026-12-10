@@ -1,0 +1,463 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+struct Fixture {
+    root: PathBuf,
+    _guard: TempDir,
+}
+
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Fixture {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "doctrack-cli-test-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join(".doctrack")).unwrap();
+        Self {
+            _guard: TempDir(root.clone()),
+            root,
+        }
+    }
+
+    fn write(&self, rel: &str, contents: &str) -> PathBuf {
+        let path = self.root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(&path, contents).unwrap();
+        path
+    }
+
+    fn note(&self, rel: &str, contents: &str) -> PathBuf {
+        self.write(&format!(".doctrack/{rel}"), contents)
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_doctrack"))
+            .args(args)
+            .current_dir(&self.root)
+            .env("DOCTRACK_ROOT", &self.root)
+            .output()
+            .unwrap()
+    }
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).to_string()
+}
+
+fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).to_string()
+}
+
+fn today_utc() -> String {
+    chrono::Utc::now().format("%Y-%m-%d").to_string()
+}
+
+#[test]
+fn cli_query_commands_and_json_parity() {
+    let fx = Fixture::new("queries");
+    let today = today_utc();
+    fx.write(
+        "src/auth.rs",
+        "pub struct SessionManager;\npub fn authenticate() -> bool { true }\n",
+    );
+    fx.write(
+        "AGENTS.md",
+        "<!-- doctrack:start -->\n## Doctrack\n<!-- doctrack:end -->\n",
+    );
+    fx.write("CLAUDE.md", "@AGENTS.md\n");
+    fx.write("GEMINI.md", "@AGENTS.md\n");
+
+    fx.note(
+        "_project.md",
+        &format!(
+            "---\nproject: demo\ntype: index\nlast_updated: \"{today}\"\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Demo\n\n- [[features/auth|Auth]]\n"
+        ),
+    );
+    fx.note(
+        "features/auth.md",
+        &format!(
+            "---\nfeature: auth\ntype: feature\nfiles:\n  - src/auth.rs\nlast_updated: \"{today}\"\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Authentication\n\nManages `SessionManager` and `authenticate`. UniqueBodyTokenHere.\n\nLink to [[_project|Demo]].\n"
+        ),
+    );
+
+    // coverage --json
+    let cov = fx.run(&["--json", "coverage"]);
+    assert!(cov.status.success(), "{}", stderr(&cov));
+    let cov_json: serde_json::Value = serde_json::from_str(&stdout(&cov)).unwrap();
+    assert_eq!(cov_json["total_notes"], 2);
+    assert_eq!(cov_json["code_files"], 1);
+    assert_eq!(cov_json["stale_references"], 0);
+
+    // docs + impact + resolve
+    let docs = fx.run(&["docs", "src/auth.rs", "--json"]);
+    assert!(docs.status.success());
+    let docs_json: serde_json::Value = serde_json::from_str(&stdout(&docs)).unwrap();
+    assert_eq!(docs_json["found"], true);
+    assert!(!docs_json["verified"].as_array().unwrap().is_empty());
+
+    let impact = fx.run(&["impact", "src/auth.rs", "--json"]);
+    assert!(impact.status.success());
+    let impact_json: serde_json::Value = serde_json::from_str(&stdout(&impact)).unwrap();
+    assert!(!impact_json["impacted"].as_array().unwrap().is_empty());
+
+    let resolve = fx.run(&["resolve", "SessionManager", "--json"]);
+    assert!(resolve.status.success());
+    let resolve_json: serde_json::Value = serde_json::from_str(&stdout(&resolve)).unwrap();
+    assert_eq!(resolve_json["locations"].as_array().unwrap().len(), 1);
+
+    // stale + validate --all --strict
+    let stale = fx.run(&["stale"]);
+    assert!(stale.status.success());
+    assert!(stdout(&stale).contains("No stale references"));
+
+    let val = fx.run(&["validate", "--all", "--strict"]);
+    assert!(val.status.success(), "{}", stdout(&val));
+
+    // refresh ignores AGENTS.md / CLAUDE.md / GEMINI.md and reports clean
+    let ref_out = fx.run(&["refresh"]);
+    assert!(ref_out.status.success());
+    assert_eq!(
+        stdout(&ref_out).trim(),
+        "All documentation is up to date. No refresh needed."
+    );
+
+    // search finds note body-only tokens too
+    let srch = fx.run(&["search", "UniqueBodyTokenHere", "--json"]);
+    assert!(srch.status.success());
+    let srch_json: serde_json::Value = serde_json::from_str(&stdout(&srch)).unwrap();
+    assert!(!srch_json["hits"].as_array().unwrap().is_empty());
+
+    // legacy flags still work; unknown flags exit 2
+    let leg_cov = fx.run(&["--coverage"]);
+    assert!(leg_cov.status.success());
+
+    let bad = fx.run(&["--bogus-flag"]);
+    assert_eq!(bad.status.code(), Some(2));
+}
+
+#[test]
+fn validate_exit_codes_and_schema_checks() {
+    let fx = Fixture::new("validate-exit");
+    fx.write("src/real.rs", "pub fn real() {}\n");
+    fx.note(
+        "features/warn-only.md",
+        "---\ntype: feature\nfiles:\n  - src/real.rs\ntags:\n  - doctrack/type/feature\n---\n# Warn Only\n",
+    );
+    fx.note(
+        "features/error.md",
+        "---\ntype: feature\nfiles:\n  - src/missing.rs\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Error\n",
+    );
+
+    // Warning-only note passes non-strict, fails --strict
+    let non_strict = fx.run(&["validate", "features/warn-only.md"]);
+    assert!(non_strict.status.success());
+    let strict = fx.run(&["validate", "features/warn-only.md", "--strict"]);
+    assert_eq!(strict.status.code(), Some(1));
+
+    // Error note fails non-strict
+    let err = fx.run(&["validate", "features/error.md"]);
+    assert_eq!(err.status.code(), Some(1));
+}
+
+#[test]
+fn mv_and_backlinks_rewrite_preserving_anchors_and_aliases() {
+    let fx = Fixture::new("mv");
+    fx.note(
+        "features/old-auth.md",
+        "---\ntype: feature\nstatus: active\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Old Auth\n",
+    );
+    let caller = fx.note(
+        "concepts/security.md",
+        "---\ntype: concept\nstatus: active\ntags:\n  - doctrack/type/concept\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Security\n\n\
+         - Path: [[features/old-auth]]\n\
+         - Anchor + alias: [[features/old-auth#Flow|Auth Flow]]\n\
+         - Stem + block: [[old-auth#^b1]]\n\
+         - Inline code untouched: `[[features/old-auth]]`\n\n\
+         ```markdown\n[[features/old-auth]]\n```\n",
+    );
+
+    let bl = fx.run(&["backlinks", "features/old-auth.md", "--json"]);
+    assert!(bl.status.success());
+    let bl_json: serde_json::Value = serde_json::from_str(&stdout(&bl)).unwrap();
+    // Deduplicated by (source_note, normalized_target): "features/old-auth" and "old-auth"
+    assert_eq!(bl_json["backlinks"].as_array().unwrap().len(), 2);
+
+    // dry-run leaves everything untouched
+    let dry = fx.run(&[
+        "mv",
+        "features/old-auth.md",
+        "features/new-auth.md",
+        "--dry-run",
+    ]);
+    assert!(dry.status.success());
+    assert!(fx.root.join(".doctrack/features/old-auth.md").exists());
+    assert!(!fx.root.join(".doctrack/features/new-auth.md").exists());
+
+    // real move rewrites prose links and leaves code/fenced spans untouched
+    let mv_out = fx.run(&[
+        "mv",
+        "features/old-auth.md",
+        "features/new-auth.md",
+        "--json",
+    ]);
+    assert!(mv_out.status.success(), "{}", stderr(&mv_out));
+    let mv_json: serde_json::Value = serde_json::from_str(&stdout(&mv_out)).unwrap();
+    assert_eq!(mv_json["links_rewritten"], 3);
+    assert!(!fx.root.join(".doctrack/features/old-auth.md").exists());
+    assert!(fx.root.join(".doctrack/features/new-auth.md").exists());
+
+    let updated = fs::read_to_string(&caller).unwrap();
+    assert!(updated.contains("- Path: [[features/new-auth]]"));
+    assert!(updated.contains("- Anchor + alias: [[features/new-auth#Flow|Auth Flow]]"));
+    assert!(updated.contains("- Stem + block: [[features/new-auth#^b1]]"));
+    assert!(updated.contains("`[[features/old-auth]]`"));
+    assert!(updated.contains("```markdown\n[[features/old-auth]]\n```"));
+}
+
+#[test]
+fn setup_hooks_supports_all_harnesses_and_git_idempotently() {
+    let fx = Fixture::new("hooks");
+    fs::create_dir_all(fx.root.join(".git/hooks")).unwrap();
+    fx.write(".git/hooks/pre-commit", "#!/bin/sh\necho custom-check\n");
+    fx.write(
+        ".claude/settings.json",
+        r#"{
+  "permissions": { "allow": ["Bash(cargo *)"] },
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "doctrack-mcp --coverage" }] }],
+    "PostToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo keep-me" }] },
+      { "matcher": "mcp__obsidian__write_note", "hooks": [{ "type": "command", "command": "doctrack-mcp --validate-note" }] }
+    ]
+  }
+}"#,
+    );
+
+    for target in ["claude", "gemini", "cursor", "codex", "copilot", "git"] {
+        let out = fx.run(&["setup-hooks", target]);
+        assert!(out.status.success(), "{target}: {}", stderr(&out));
+    }
+
+    // Claude keeps custom permissions + Bash hook, replaces legacy doctrack-mcp / mcp__obsidian__
+    let claude = fs::read_to_string(fx.root.join(".claude/settings.json")).unwrap();
+    assert!(claude.contains("Bash(cargo *)"));
+    assert!(claude.contains("echo keep-me"));
+    assert!(!claude.contains("doctrack-mcp"));
+    assert!(!claude.contains("mcp__obsidian__"));
+    assert!(claude.contains("doctrack coverage"));
+    assert!(claude.contains("Write|Edit|MultiEdit"));
+
+    assert!(fx.root.join(".gemini/settings.json").exists());
+    assert!(fx.root.join(".cursor/hooks.json").exists());
+    assert!(fx.root.join(".codex/hooks.json").exists());
+    assert!(fx.root.join(".github/hooks/doctrack.json").exists());
+
+    // Git pre-commit preserves custom hook and is idempotent on second run
+    let pre = fs::read_to_string(fx.root.join(".git/hooks/pre-commit")).unwrap();
+    assert!(pre.contains("echo custom-check"));
+    assert!(pre.contains("doctrack validate --all"));
+
+    let out2 = fx.run(&["setup-hooks", "git"]);
+    assert!(out2.status.success());
+    let pre2 = fs::read_to_string(fx.root.join(".git/hooks/pre-commit")).unwrap();
+    assert_eq!(pre2.matches("doctrack pre-commit >>>").count(), 1);
+}
+
+#[test]
+fn migrate_handles_all_instruction_collision_cases_and_vault_upgrades() {
+    // Case 1: Neither AGENTS.md nor CLAUDE.md exists
+    {
+        let fx = Fixture::new("mig-case1");
+        let dry = fx.run(&["migrate", "--dry-run"]);
+        assert!(dry.status.success());
+        assert!(!fx.root.join("AGENTS.md").exists());
+
+        let out = fx.run(&["migrate", "--json"]);
+        assert!(out.status.success());
+        let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+        assert_eq!(j["instruction_case"], "neither_exists");
+        assert!(
+            fx.root
+                .join("AGENTS.md")
+                .read_to_string()
+                .unwrap()
+                .contains("<!-- doctrack:start -->")
+        );
+        assert_eq!(
+            fs::read_to_string(fx.root.join("CLAUDE.md")).unwrap(),
+            "@AGENTS.md\n"
+        );
+    }
+
+    // Case 2: Only AGENTS.md exists
+    {
+        let fx = Fixture::new("mig-case2");
+        fx.write("AGENTS.md", "# Build\n\nRun `cargo test`.\n");
+        let out = fx.run(&["migrate", "--json"]);
+        assert!(out.status.success());
+        let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+        assert_eq!(j["instruction_case"], "only_agents_md");
+        let agents = fs::read_to_string(fx.root.join("AGENTS.md")).unwrap();
+        assert!(agents.contains("Run `cargo test`."));
+        assert!(agents.contains("<!-- doctrack:start -->"));
+        assert_eq!(
+            fs::read_to_string(fx.root.join("CLAUDE.md")).unwrap(),
+            "@AGENTS.md\n"
+        );
+    }
+
+    // Case 3a: Only CLAUDE.md exists (Doctrack-only)
+    {
+        let fx = Fixture::new("mig-case3a");
+        fx.write(
+            "CLAUDE.md",
+            "# Doctrack\n\nOld instructions.\n## Vault connection\nOld mcp.\n",
+        );
+        let out = fx.run(&["migrate", "--json"]);
+        assert!(out.status.success());
+        let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+        assert_eq!(j["instruction_case"], "only_claude_md_doctrack_only");
+        assert_eq!(
+            fs::read_to_string(fx.root.join("CLAUDE.md")).unwrap(),
+            "@AGENTS.md\n"
+        );
+    }
+
+    // Case 3b: Only CLAUDE.md exists (Doctrack + custom project rules)
+    {
+        let fx = Fixture::new("mig-case3b");
+        fx.write(
+            "CLAUDE.md",
+            "# Doctrack\n\nLegacy block.\n\n# Custom Rules\n\nKeep me intact.\n",
+        );
+        let out = fx.run(&["migrate", "--json"]);
+        assert!(out.status.success());
+        let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+        assert_eq!(j["instruction_case"], "only_claude_md_with_custom");
+        let claude = fs::read_to_string(fx.root.join("CLAUDE.md")).unwrap();
+        assert!(claude.starts_with("@AGENTS.md\n"));
+        assert!(claude.contains("# Custom Rules"));
+        assert!(claude.contains("Keep me intact."));
+        assert!(!claude.contains("Legacy block."));
+    }
+
+    // Case 4: Symlink pair CLAUDE.md -> AGENTS.md
+    #[cfg(unix)]
+    {
+        let fx = Fixture::new("mig-case4");
+        fx.write("AGENTS.md", "# Custom\n\nStay here.\n");
+        std::os::unix::fs::symlink("AGENTS.md", fx.root.join("CLAUDE.md")).unwrap();
+        let out = fx.run(&["migrate", "--json"]);
+        assert!(out.status.success());
+        let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+        assert_eq!(j["instruction_case"], "symlink_pair");
+        assert!(
+            fs::symlink_metadata(fx.root.join("CLAUDE.md"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        let agents = fs::read_to_string(fx.root.join("AGENTS.md")).unwrap();
+        assert!(agents.contains("Stay here."));
+        assert!(agents.contains("<!-- doctrack:start -->"));
+    }
+
+    // Case 5: Both exist and CLAUDE.md already imports @AGENTS.md (plus duplicate legacy # Doctrack)
+    {
+        let fx = Fixture::new("mig-case5");
+        fx.write("AGENTS.md", "# Project\n");
+        fx.write(
+            "CLAUDE.md",
+            "@AGENTS.md\n\n# Doctrack\n\nDuplicate legacy.\n\n# Claude Specific\n\nKeep.\n",
+        );
+        let out = fx.run(&["migrate", "--json"]);
+        assert!(out.status.success());
+        let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+        assert_eq!(j["instruction_case"], "both_with_import");
+        let claude = fs::read_to_string(fx.root.join("CLAUDE.md")).unwrap();
+        assert!(claude.contains("@AGENTS.md"));
+        assert!(claude.contains("# Claude Specific"));
+        assert!(!claude.contains("Duplicate legacy."));
+    }
+
+    // Case 6: True collision + ambiguous mention + .mcp.json partial preservation + vault upgrade
+    {
+        let fx = Fixture::new("mig-case6");
+        fx.write("AGENTS.md", "# Agent Guide\n\nExisting rules.\n");
+        fx.write(
+            "CLAUDE.md",
+            "# Team Rules\n\nAlso remember doctrack vault conventions when editing.\n",
+        );
+        fx.write(
+            ".mcp.json",
+            r#"{
+  "mcpServers": {
+    "obsidian": { "command": "npx", "args": ["@bitbonsai/mcpvault@latest", ".doctrack"] },
+    "doctrack": { "command": "doctrack-mcp" },
+    "linear": { "command": "npx", "args": ["linear-mcp"] }
+  }
+}"#,
+        );
+        fx.note(".gitignore", ".obsidian/workspace.json\n");
+        fx.note(
+            "_project.md",
+            "---\nproject: demo\ntype: index\ndoctrack_version: \"3.0.0\"\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/claude\n---\n# Demo\n\nProse mentions doctrack/audience/claude explicitly.\n",
+        );
+
+        let out = fx.run(&["migrate", "--json"]);
+        assert!(out.status.success(), "{}", stderr(&out));
+        let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+        assert_eq!(j["instruction_case"], "true_collision");
+        assert!(!j["warnings"].as_array().unwrap().is_empty());
+
+        // Ambiguous mention in CLAUDE.md must NOT be deleted; @AGENTS.md prepended
+        let claude = fs::read_to_string(fx.root.join("CLAUDE.md")).unwrap();
+        assert!(claude.starts_with("@AGENTS.md\n"));
+        assert!(claude.contains("Also remember doctrack vault conventions"));
+
+        // .mcp.json preserves `linear` while removing `obsidian` & `doctrack`
+        let mcp = fs::read_to_string(fx.root.join(".mcp.json")).unwrap();
+        assert!(mcp.contains("linear"));
+        assert!(!mcp.contains("mcpvault"));
+        assert!(!mcp.contains("doctrack-mcp"));
+
+        // .doctrack/.gitignore gets `.cache/`
+        let gi = fs::read_to_string(fx.root.join(".doctrack/.gitignore")).unwrap();
+        assert!(gi.lines().any(|l| l.trim() == ".cache/"));
+
+        // Frontmatter tag and version updated, prose left untouched
+        let proj = fs::read_to_string(fx.root.join(".doctrack/_project.md")).unwrap();
+        assert!(proj.contains("doctrack_version: \"4.0.0\""));
+        assert!(proj.contains("- doctrack/audience/agent"));
+        assert!(proj.contains("Prose mentions doctrack/audience/claude explicitly."));
+
+        // Idempotent second run
+        let out2 = fx.run(&["migrate", "--json"]);
+        assert!(out2.status.success());
+        let j2: serde_json::Value = serde_json::from_str(&stdout(&out2)).unwrap();
+        assert_eq!(j2["instruction_case"], "both_with_import");
+    }
+}
+
+trait ReadExt {
+    fn read_to_string(&self) -> std::io::Result<String>;
+}
+
+impl ReadExt for Path {
+    fn read_to_string(&self) -> std::io::Result<String> {
+        fs::read_to_string(self)
+    }
+}

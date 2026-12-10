@@ -1,0 +1,1414 @@
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use serde::Serialize;
+
+use dt_index::Index;
+use dt_index::index::WikilinkResolution;
+use dt_index::validate::{IssueSeverity, NoteValidation, validate_note, validate_vault};
+
+/// Summary returned by `doctrack coverage`.
+#[derive(Debug, Clone, Serialize)]
+pub struct CoverageReport {
+    pub vault_exists: bool,
+    pub total_notes: usize,
+    pub code_files: usize,
+    pub verified_links: usize,
+    pub fuzzy_links: usize,
+    pub linked_notes: usize,
+    pub link_coverage_pct: u32,
+    pub stale_references: usize,
+    pub undocumented_files: Vec<String>,
+}
+
+/// Result returned by `doctrack validate`.
+#[derive(Debug, Clone, Serialize)]
+pub struct ValidateReport {
+    pub vault_exists: bool,
+    pub notes_checked: usize,
+    pub error_count: usize,
+    pub warning_count: usize,
+    pub results: Vec<NoteValidation>,
+}
+
+impl ValidateReport {
+    /// True when the exit code should be non-zero under `strict` mode.
+    pub fn should_fail(&self, strict: bool) -> bool {
+        if self.error_count > 0 {
+            return true;
+        }
+        strict && self.warning_count > 0
+    }
+}
+
+/// Entry describing a note affected by changes to a source file.
+#[derive(Debug, Clone, Serialize)]
+pub struct ImpactEntry {
+    pub note_title: String,
+    pub note_path: String,
+    pub note_type: String,
+    pub reason: String,
+    pub confidence: String,
+}
+
+/// Result returned by `doctrack impact <file>`.
+#[derive(Debug, Clone, Serialize)]
+pub struct ImpactReport {
+    pub file: String,
+    pub symbols_found: bool,
+    pub impacted: Vec<ImpactEntry>,
+}
+
+/// Result returned by `doctrack docs <file>`.
+#[derive(Debug, Clone, Serialize)]
+pub struct DocsForFileReport {
+    pub file: String,
+    pub found: bool,
+    pub verified: Vec<ImpactEntry>,
+    pub fuzzy: Vec<ImpactEntry>,
+}
+
+/// Definition site returned by `doctrack resolve <symbol>`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SymbolLocation {
+    pub kind: String,
+    pub name: String,
+    pub file: String,
+    pub start_line: Option<u32>,
+    pub end_line: Option<u32>,
+    pub documented_in: Vec<String>,
+    pub indexed: bool,
+}
+
+/// Result returned by `doctrack resolve <symbol>`.
+#[derive(Debug, Clone, Serialize)]
+pub struct ResolveSymbolReport {
+    pub symbol: String,
+    pub locations: Vec<SymbolLocation>,
+}
+
+/// Stale file reference or broken/ambiguous wikilink entry.
+#[derive(Debug, Clone, Serialize)]
+pub struct StaleEntry {
+    pub note_title: String,
+    pub note_path: String,
+    pub kind: String,
+    pub detail: String,
+}
+
+/// Result returned by `doctrack stale`.
+#[derive(Debug, Clone, Serialize)]
+pub struct StaleReport {
+    pub vault_exists: bool,
+    pub stale_files: Vec<StaleEntry>,
+    pub broken_wikilinks: Vec<StaleEntry>,
+    pub ambiguous_wikilinks: Vec<StaleEntry>,
+}
+
+/// Prioritized stale note in `doctrack refresh`.
+#[derive(Debug, Clone, Serialize)]
+pub struct RefreshNotePlan {
+    pub note_path: String,
+    pub note_title: String,
+    pub note_type: String,
+    pub priority: u32,
+    pub priority_label: String,
+    pub reasons: Vec<String>,
+}
+
+/// Result returned by `doctrack refresh`.
+#[derive(Debug, Clone, Serialize)]
+pub struct RefreshReport {
+    pub vault_exists: bool,
+    pub stale_notes: Vec<RefreshNotePlan>,
+    pub undocumented_files: Vec<String>,
+    pub new_docs: Vec<String>,
+}
+
+/// Search hit returned by `doctrack search <query>`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchHit {
+    pub kind: String,
+    pub score: u32,
+    pub title: String,
+    pub detail: String,
+    pub path: String,
+    pub line: Option<u32>,
+}
+
+/// Result returned by `doctrack search <query>`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchReport {
+    pub query: String,
+    pub hits: Vec<SearchHit>,
+}
+
+/// Backlink entry returned by `doctrack backlinks <note>`.
+#[derive(Debug, Clone, Serialize)]
+pub struct BacklinkHit {
+    pub source_note: String,
+    pub wikilink: String,
+}
+
+/// Result returned by `doctrack backlinks <note>`.
+#[derive(Debug, Clone, Serialize)]
+pub struct BacklinksReport {
+    pub target: String,
+    pub backlinks: Vec<BacklinkHit>,
+}
+
+/// Normalize a user-supplied note path to a path inside `vault_root`.
+pub fn resolve_note_path(vault_root: &Path, input: &str) -> PathBuf {
+    let trimmed = input
+        .trim()
+        .trim_start_matches("./")
+        .trim_start_matches(".doctrack/")
+        .trim_start_matches('/');
+    let direct = vault_root.join(trimmed);
+    if direct.exists() || trimmed.ends_with(".md") {
+        direct
+    } else {
+        vault_root.join(format!("{trimmed}.md"))
+    }
+}
+
+fn rel_to_vault(vault_root: &Path, path: &Path) -> String {
+    path.strip_prefix(vault_root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+fn rel_to_root(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// `doctrack coverage`
+pub fn coverage(root: &Path) -> Result<CoverageReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        return Ok(CoverageReport {
+            vault_exists: false,
+            total_notes: 0,
+            code_files: 0,
+            verified_links: 0,
+            fuzzy_links: 0,
+            linked_notes: 0,
+            link_coverage_pct: 0,
+            stale_references: 0,
+            undocumented_files: Vec::new(),
+        });
+    }
+
+    let index = Index::new(root.to_path_buf(), vault_root);
+    index.build()?;
+
+    let total_notes = index.vault_notes.len();
+    let code_files = index.code_symbols.len();
+    let linked_notes = index
+        .doc_to_syms
+        .iter()
+        .filter(|e| e.value().iter().any(|r| r.confidence.is_verified()))
+        .count();
+    let verified_links: usize = index
+        .sym_to_docs
+        .iter()
+        .map(|e| {
+            e.value()
+                .iter()
+                .filter(|d| d.confidence.is_verified())
+                .count()
+        })
+        .sum();
+    let fuzzy_links: usize = index
+        .sym_to_docs
+        .iter()
+        .map(|e| {
+            e.value()
+                .iter()
+                .filter(|d| !d.confidence.is_verified())
+                .count()
+        })
+        .sum();
+
+    let mut undocumented_files = Vec::new();
+    for entry in index.code_symbols.iter() {
+        let file = entry.key();
+        let has_docs = entry
+            .value()
+            .iter()
+            .any(|sym| !index.verified_docs_for_symbol(file, &sym.name).is_empty());
+        if !has_docs {
+            undocumented_files.push(rel_to_root(root, file));
+        }
+    }
+    undocumented_files.sort();
+
+    let mut stale_references = 0;
+    for entry in index.vault_notes.iter() {
+        for file_ref in &entry.value().file_refs {
+            if index.resolve_file_ref(file_ref).is_empty() {
+                stale_references += 1;
+            }
+        }
+    }
+
+    let link_coverage_pct = if total_notes > 0 {
+        (linked_notes as f64 / total_notes as f64 * 100.0) as u32
+    } else {
+        0
+    };
+
+    Ok(CoverageReport {
+        vault_exists: true,
+        total_notes,
+        code_files,
+        verified_links,
+        fuzzy_links,
+        linked_notes,
+        link_coverage_pct,
+        stale_references,
+        undocumented_files,
+    })
+}
+
+/// `doctrack validate [<note> | --all]`
+pub fn validate(root: &Path, note: Option<&str>) -> Result<ValidateReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        return Ok(ValidateReport {
+            vault_exists: false,
+            notes_checked: 0,
+            error_count: 0,
+            warning_count: 0,
+            results: Vec::new(),
+        });
+    }
+
+    let index = Index::new(root.to_path_buf(), vault_root.clone());
+    index.build_vault_only()?;
+
+    let results = if let Some(note_arg) = note {
+        let note_path = resolve_note_path(&vault_root, note_arg);
+        let _ = index.reindex_note(&note_path);
+        match validate_note(&index, &note_path) {
+            Some(v) => vec![v],
+            None => bail!("Note not found in vault: {note_arg}"),
+        }
+    } else {
+        validate_vault(&index)
+    };
+
+    let mut error_count = 0usize;
+    let mut warning_count = 0usize;
+    for res in &results {
+        for issue in &res.issues {
+            match issue.severity {
+                IssueSeverity::Error => error_count += 1,
+                IssueSeverity::Warning => warning_count += 1,
+            }
+        }
+    }
+
+    Ok(ValidateReport {
+        vault_exists: true,
+        notes_checked: results.len(),
+        error_count,
+        warning_count,
+        results,
+    })
+}
+
+/// `doctrack impact <file>`
+pub fn impact(root: &Path, file: &str) -> Result<ImpactReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        return Ok(ImpactReport {
+            file: file.to_string(),
+            symbols_found: false,
+            impacted: Vec::new(),
+        });
+    }
+
+    let index = Index::new(root.to_path_buf(), vault_root.clone());
+    index.build()?;
+
+    let abs_path = root.join(file);
+    let _ = index.reindex_code_file(&abs_path);
+
+    let symbols_found = index.code_symbols.contains_key(&abs_path);
+    let mut impacted: Vec<ImpactEntry> = Vec::new();
+    let mut seen = HashSet::new();
+
+    if let Some(symbols) = index.code_symbols.get(&abs_path) {
+        for sym in symbols.value() {
+            for doc in index.verified_docs_for_symbol(&abs_path, &sym.name) {
+                let note_path = rel_to_vault(&vault_root, &doc.note_path);
+                let reason = format!("references `{}`", sym.name);
+                if seen.insert((note_path.clone(), reason.clone())) {
+                    impacted.push(ImpactEntry {
+                        note_title: doc.note_title,
+                        note_path,
+                        note_type: doc.note_type,
+                        reason,
+                        confidence: doc.confidence.to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    for entry in index.vault_notes.iter() {
+        let note = entry.value();
+        for file_ref in &note.file_refs {
+            if !dt_index::vault::ref_matches_path(&file_ref.path, &abs_path) {
+                continue;
+            }
+            let note_path = rel_to_vault(&vault_root, &note.path);
+            let reason = format!("has file reference to `{}`", file_ref.path.display());
+            if seen.insert((note_path.clone(), reason.clone())) {
+                impacted.push(ImpactEntry {
+                    note_title: note.title.clone(),
+                    note_path,
+                    note_type: note.note_type.clone(),
+                    reason,
+                    confidence: "exact".to_string(),
+                });
+            }
+        }
+    }
+
+    Ok(ImpactReport {
+        file: file.to_string(),
+        symbols_found,
+        impacted,
+    })
+}
+
+/// `doctrack docs <file>`
+pub fn docs_for_file(root: &Path, file: &str) -> Result<DocsForFileReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        return Ok(DocsForFileReport {
+            file: file.to_string(),
+            found: false,
+            verified: Vec::new(),
+            fuzzy: Vec::new(),
+        });
+    }
+
+    let index = Index::new(root.to_path_buf(), vault_root.clone());
+    index.build()?;
+
+    let abs_path = root.join(file);
+    let resolved_paths = if abs_path.exists() {
+        vec![abs_path]
+    } else {
+        let filename = Path::new(file)
+            .file_name()
+            .map(|f| f.to_string_lossy().to_string())
+            .unwrap_or_default();
+        index
+            .file_lookup
+            .get(&filename)
+            .map(|p| p.value().clone())
+            .unwrap_or_default()
+    };
+
+    if resolved_paths.is_empty() {
+        return Ok(DocsForFileReport {
+            file: file.to_string(),
+            found: false,
+            verified: Vec::new(),
+            fuzzy: Vec::new(),
+        });
+    }
+
+    let mut verified = Vec::new();
+    let mut fuzzy = Vec::new();
+    let mut seen_titles = HashSet::new();
+
+    for path in &resolved_paths {
+        let _ = index.reindex_code_file(path);
+        if let Some(symbols) = index.code_symbols.get(path) {
+            for sym in symbols.value() {
+                for doc in index.docs_for_symbol(path, &sym.name) {
+                    if !seen_titles.insert(doc.note_title.clone()) {
+                        continue;
+                    }
+                    let entry = ImpactEntry {
+                        note_title: doc.note_title,
+                        note_path: rel_to_vault(&vault_root, &doc.note_path),
+                        note_type: doc.note_type,
+                        reason: format!("documents `{}` ({}): {}", sym.name, sym.kind, doc.context),
+                        confidence: doc.confidence.to_string(),
+                    };
+                    if doc.confidence.is_verified() {
+                        verified.push(entry);
+                    } else {
+                        fuzzy.push(entry);
+                    }
+                }
+            }
+        }
+
+        for entry in index.vault_notes.iter() {
+            let note = entry.value();
+            for file_ref in &note.file_refs {
+                if dt_index::vault::ref_matches_path(&file_ref.path, path)
+                    && seen_titles.insert(note.title.clone())
+                {
+                    verified.push(ImpactEntry {
+                        note_title: note.title.clone(),
+                        note_path: rel_to_vault(&vault_root, &note.path),
+                        note_type: note.note_type.clone(),
+                        reason: "references this file directly".to_string(),
+                        confidence: "exact".to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    let display_rel = resolved_paths
+        .first()
+        .map(|p| rel_to_root(root, p))
+        .unwrap_or_else(|| file.to_string());
+
+    Ok(DocsForFileReport {
+        file: display_rel,
+        found: true,
+        verified,
+        fuzzy,
+    })
+}
+
+/// `doctrack resolve <symbol>`
+pub fn resolve_symbol(root: &Path, name: &str) -> Result<ResolveSymbolReport> {
+    let vault_root = root.join(".doctrack");
+    let index = Index::new(root.to_path_buf(), vault_root);
+    index.build()?;
+
+    let mut locations = Vec::new();
+    for id in index.definitions_of(name) {
+        let Some(symbols) = index.code_symbols.get(&id.file) else {
+            continue;
+        };
+        let rel_path = rel_to_root(root, &id.file);
+        for sym in symbols.value().iter().filter(|s| s.name == name) {
+            let documented_in: Vec<String> = index
+                .verified_docs_for_symbol(&id.file, &sym.name)
+                .into_iter()
+                .map(|d| d.note_title)
+                .collect();
+            locations.push(SymbolLocation {
+                kind: sym.kind.to_string(),
+                name: sym.name.clone(),
+                file: rel_path.clone(),
+                start_line: Some(sym.start_line + 1),
+                end_line: Some(sym.end_line + 1),
+                documented_in,
+                indexed: true,
+            });
+        }
+    }
+
+    for entry in index.file_lookup.iter() {
+        let stem = Path::new(entry.key())
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if stem != name {
+            continue;
+        }
+        for path in entry.value() {
+            if index.code_symbols.contains_key(path) {
+                continue;
+            }
+            locations.push(SymbolLocation {
+                kind: "file".to_string(),
+                name: name.to_string(),
+                file: rel_to_root(root, path),
+                start_line: None,
+                end_line: None,
+                documented_in: Vec::new(),
+                indexed: false,
+            });
+        }
+    }
+
+    locations.sort_by(|a, b| a.file.cmp(&b.file).then(a.start_line.cmp(&b.start_line)));
+
+    Ok(ResolveSymbolReport {
+        symbol: name.to_string(),
+        locations,
+    })
+}
+
+/// `doctrack stale`
+pub fn stale(root: &Path) -> Result<StaleReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        return Ok(StaleReport {
+            vault_exists: false,
+            stale_files: Vec::new(),
+            broken_wikilinks: Vec::new(),
+            ambiguous_wikilinks: Vec::new(),
+        });
+    }
+
+    let index = Index::new(root.to_path_buf(), vault_root.clone());
+    index.build_vault_only()?;
+
+    let mut stale_files = Vec::new();
+    let mut broken_wikilinks = Vec::new();
+    let mut ambiguous_wikilinks = Vec::new();
+
+    for entry in index.vault_notes.iter() {
+        let note = entry.value();
+        let note_path = rel_to_vault(&vault_root, &note.path);
+
+        for file_ref in &note.file_refs {
+            let resolved = index.resolve_file_ref(file_ref);
+            if resolved.is_empty() {
+                stale_files.push(StaleEntry {
+                    note_title: note.title.clone(),
+                    note_path: note_path.clone(),
+                    kind: "stale_file_ref".to_string(),
+                    detail: format!("`{}` not found", file_ref.path.display()),
+                });
+            } else if let Some(line) = file_ref.line {
+                for abs in &resolved {
+                    if let Ok(content) = std::fs::read_to_string(abs) {
+                        let line_count = content.lines().count() as u32;
+                        if line > line_count {
+                            stale_files.push(StaleEntry {
+                                note_title: note.title.clone(),
+                                note_path: note_path.clone(),
+                                kind: "stale_line_ref".to_string(),
+                                detail: format!(
+                                    "`{}:{}` exceeds {} lines",
+                                    file_ref.path.display(),
+                                    line,
+                                    line_count
+                                ),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        for link in &note.wikilinks {
+            match index.resolve_wikilink(link) {
+                WikilinkResolution::Resolved(_) => {}
+                WikilinkResolution::Ambiguous(paths) => {
+                    ambiguous_wikilinks.push(StaleEntry {
+                        note_title: note.title.clone(),
+                        note_path: note_path.clone(),
+                        kind: "ambiguous_wikilink".to_string(),
+                        detail: format!("[[{link}]] resolves to {} notes", paths.len()),
+                    });
+                }
+                WikilinkResolution::Broken => {
+                    broken_wikilinks.push(StaleEntry {
+                        note_title: note.title.clone(),
+                        note_path: note_path.clone(),
+                        kind: "broken_wikilink".to_string(),
+                        detail: format!("[[{link}]] not found"),
+                    });
+                }
+            }
+        }
+    }
+
+    stale_files.sort_by(|a, b| a.note_path.cmp(&b.note_path).then(a.detail.cmp(&b.detail)));
+    broken_wikilinks.sort_by(|a, b| a.note_path.cmp(&b.note_path).then(a.detail.cmp(&b.detail)));
+    ambiguous_wikilinks.sort_by(|a, b| a.note_path.cmp(&b.note_path).then(a.detail.cmp(&b.detail)));
+
+    Ok(StaleReport {
+        vault_exists: true,
+        stale_files,
+        broken_wikilinks,
+        ambiguous_wikilinks,
+    })
+}
+
+/// `doctrack refresh`
+pub fn refresh(root: &Path) -> Result<RefreshReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        return Ok(RefreshReport {
+            vault_exists: false,
+            stale_notes: Vec::new(),
+            undocumented_files: Vec::new(),
+            new_docs: Vec::new(),
+        });
+    }
+
+    let index = Index::new(root.to_path_buf(), vault_root.clone());
+    index.build()?;
+
+    let mut stale_notes = Vec::new();
+    let mut undocumented_files = Vec::new();
+
+    for entry in index.vault_notes.iter() {
+        let note = entry.value();
+        let mut reasons = Vec::new();
+        let mut priority = 0u32;
+        let note_rel = rel_to_vault(&vault_root, &note.path);
+
+        let note_updated = note
+            .frontmatter
+            .last_updated
+            .as_ref()
+            .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+
+        for file_ref in &note.file_refs {
+            let resolved = index.resolve_file_ref(file_ref);
+            if resolved.is_empty() {
+                reasons.push(format!(
+                    "Broken ref: `{}` not found",
+                    file_ref.path.display()
+                ));
+                priority += 3;
+                continue;
+            }
+
+            for abs_path in &resolved {
+                if let (Some(note_date), Ok(metadata)) = (note_updated, std::fs::metadata(abs_path))
+                    && let Ok(modified) = metadata.modified()
+                {
+                    let file_date = chrono::DateTime::<chrono::Utc>::from(modified).date_naive();
+                    if file_date > note_date {
+                        let days_stale = (file_date - note_date).num_days();
+                        let rel = rel_to_root(root, abs_path);
+                        reasons.push(format!(
+                            "Code newer: `{rel}` modified {days_stale} day(s) after note was last updated"
+                        ));
+                        priority += if days_stale > 30 {
+                            3
+                        } else if days_stale > 7 {
+                            2
+                        } else {
+                            1
+                        };
+                    }
+                }
+
+                if let Some(symbols) = index.code_symbols.get(abs_path) {
+                    let mut missing_symbols = Vec::new();
+                    for sym in symbols.value() {
+                        if !dt_index::vault::mentions_identifier(&note.body, &sym.name) {
+                            missing_symbols.push(format!("`{}`", sym.name));
+                        }
+                    }
+                    if !missing_symbols.is_empty() && missing_symbols.len() <= 10 {
+                        let rel = rel_to_root(root, abs_path);
+                        reasons.push(format!(
+                            "Undocumented symbols in `{rel}`: {}",
+                            missing_symbols.join(", ")
+                        ));
+                        priority += 1;
+                    }
+                }
+            }
+        }
+
+        for link in &note.wikilinks {
+            match index.resolve_wikilink(link) {
+                WikilinkResolution::Resolved(_) => {}
+                WikilinkResolution::Ambiguous(paths) => {
+                    reasons.push(format!(
+                        "Ambiguous wikilink: [[{link}]] ({} matches)",
+                        paths.len()
+                    ));
+                    priority += 1;
+                }
+                WikilinkResolution::Broken => {
+                    reasons.push(format!("Broken wikilink: [[{link}]]"));
+                    priority += 1;
+                }
+            }
+        }
+
+        if note.frontmatter.last_updated.is_none() && !note.file_refs.is_empty() {
+            reasons.push("Missing `last_updated` frontmatter — can't track staleness".to_string());
+            priority += 1;
+        }
+
+        if !reasons.is_empty() {
+            let priority_label = match priority {
+                0..=2 => "LOW",
+                3..=4 => "MEDIUM",
+                _ => "HIGH",
+            }
+            .to_string();
+            stale_notes.push(RefreshNotePlan {
+                note_path: note_rel,
+                note_title: note.title.clone(),
+                note_type: note.note_type.clone(),
+                priority,
+                priority_label,
+                reasons,
+            });
+        }
+    }
+
+    for entry in index.code_symbols.iter() {
+        let file = entry.key();
+        let has_docs = entry
+            .value()
+            .iter()
+            .any(|sym| !index.verified_docs_for_symbol(file, &sym.name).is_empty());
+        if !has_docs {
+            undocumented_files.push(rel_to_root(root, file));
+        }
+    }
+    undocumented_files.sort();
+
+    let new_docs = find_unimported_docs(root, &index);
+    stale_notes.sort_by_key(|n| std::cmp::Reverse(n.priority));
+
+    Ok(RefreshReport {
+        vault_exists: true,
+        stale_notes,
+        undocumented_files,
+        new_docs,
+    })
+}
+
+fn find_unimported_docs(root: &Path, index: &Index) -> Vec<String> {
+    let mut imported_paths = HashSet::new();
+    for entry in index.vault_notes.iter() {
+        let note = entry.value();
+        for file_ref in &note.file_refs {
+            imported_paths.insert(file_ref.path.to_string_lossy().replace('\\', "/"));
+        }
+        for line in note.body.lines() {
+            let trimmed = line.trim();
+            if let Some(path) = trimmed.strip_prefix("original_path:") {
+                imported_paths.insert(path.trim().to_string());
+            }
+        }
+        // Check raw file frontmatter for `original_path:` as well, because
+        // `note.body` omits YAML frontmatter.
+        if let Ok(raw) = std::fs::read_to_string(&note.path) {
+            for line in raw.lines() {
+                let trimmed = line.trim();
+                if let Some(path) = trimmed.strip_prefix("original_path:") {
+                    imported_paths
+                        .insert(path.trim().trim_matches('"').trim_matches('\'').to_string());
+                }
+            }
+        }
+    }
+
+    let skip_dirs = [
+        "target",
+        "node_modules",
+        ".git",
+        ".doctrack",
+        ".idea",
+        ".vscode",
+        "build",
+        "dist",
+        "out",
+        "__pycache__",
+        ".gradle",
+        "vendor",
+        ".next",
+        ".claude",
+        ".agents",
+        ".gemini",
+        ".cursor",
+        ".codex",
+        ".github",
+    ];
+
+    let mut new_docs = Vec::new();
+    for entry in walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_entry(|e| {
+            let name = e.file_name().to_string_lossy();
+            if e.file_type().is_dir() {
+                return !skip_dirs.contains(&name.as_ref()) && !name.starts_with('.');
+            }
+            true
+        })
+        .filter_map(|e| e.ok())
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let filename = path
+            .file_name()
+            .map(|f| f.to_string_lossy().to_string())
+            .unwrap_or_default();
+
+        // Standard agent instruction files are managed by harness config / init,
+        // not imported as reference material.
+        if matches!(
+            filename.to_ascii_uppercase().as_str(),
+            "AGENTS.MD" | "CLAUDE.MD" | "GEMINI.MD"
+        ) {
+            continue;
+        }
+
+        let is_doc = ext == "md"
+            || filename.eq_ignore_ascii_case("README")
+            || filename.eq_ignore_ascii_case("CHANGELOG")
+            || filename.eq_ignore_ascii_case("CONTRIBUTING");
+
+        if !is_doc {
+            continue;
+        }
+
+        let rel = rel_to_root(root, path);
+        if imported_paths.contains(&rel) || imported_paths.contains(&filename) {
+            continue;
+        }
+
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let already_in_vault = index.vault_notes.iter().any(|e| {
+            let title = &e.value().title;
+            title.eq_ignore_ascii_case(&stem) || title.eq_ignore_ascii_case(&filename)
+        });
+        if already_in_vault {
+            continue;
+        }
+
+        new_docs.push(rel);
+    }
+    new_docs.sort();
+    new_docs
+}
+
+/// `doctrack search <query>` — searches note titles, summaries, tags, body lines, and code symbols.
+pub fn search(root: &Path, query: &str) -> Result<SearchReport> {
+    use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
+    use nucleo_matcher::{Config, Matcher};
+
+    let vault_root = root.join(".doctrack");
+    let index = Index::new(root.to_path_buf(), vault_root.clone());
+    index.build()?;
+
+    let mut matcher = Matcher::new(Config::DEFAULT);
+    let tokens: Vec<&str> = query.split_whitespace().collect();
+    let patterns: Vec<Pattern> = tokens
+        .iter()
+        .map(|t| Pattern::parse(t, CaseMatching::Ignore, Normalization::Smart))
+        .collect();
+    let combined = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
+
+    let mut hits = Vec::new();
+
+    for entry in index.vault_notes.iter() {
+        let note = entry.value();
+        let meta_haystack = format!(
+            "{} {} {}",
+            note.title,
+            note.summary,
+            note.frontmatter.tags.join(" ")
+        );
+        let meta_score = multi_token_score(&meta_haystack, &patterns, &combined, &mut matcher);
+
+        // Also scan full note body lines so body-only terms are searchable without mcpvault.
+        let mut best_line_score = 0u32;
+        let mut best_line: Option<(u32, String)> = None;
+        for (idx, line) in note.body.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let s = multi_token_score(trimmed, &patterns, &combined, &mut matcher);
+            if s > best_line_score {
+                best_line_score = s;
+                best_line = Some(((idx + 1) as u32, truncate_excerpt(trimmed, 120)));
+            }
+        }
+
+        let score = meta_score.max(best_line_score);
+        if score > 0 {
+            let note_rel = rel_to_vault(&vault_root, &note.path);
+            let detail = if best_line_score > meta_score
+                && let Some((ln, excerpt)) = best_line
+            {
+                format!("[{}] L{}: {}", note.note_type, ln, excerpt)
+            } else {
+                format!("[{}] {}", note.note_type, note.summary)
+            };
+            hits.push(SearchHit {
+                kind: "note".to_string(),
+                score,
+                title: note.title.clone(),
+                detail,
+                path: note_rel,
+                line: None,
+            });
+        }
+    }
+
+    for entry in index.code_symbols.iter() {
+        let file = entry.key();
+        let rel = rel_to_root(root, file);
+        for sym in entry.value() {
+            let searchable = format!("{} {}", sym.name, rel);
+            let score = multi_token_score(&searchable, &patterns, &combined, &mut matcher);
+            if score > 0 {
+                hits.push(SearchHit {
+                    kind: "symbol".to_string(),
+                    score,
+                    title: sym.name.clone(),
+                    detail: format!("{} in `{}` L{}", sym.kind, rel, sym.start_line + 1),
+                    path: rel.clone(),
+                    line: Some(sym.start_line + 1),
+                });
+            }
+        }
+    }
+
+    hits.sort_by_key(|h| std::cmp::Reverse(h.score));
+    hits.truncate(20);
+
+    Ok(SearchReport {
+        query: query.to_string(),
+        hits,
+    })
+}
+
+/// `doctrack backlinks <note>`
+pub fn backlinks(root: &Path, target_arg: &str) -> Result<BacklinksReport> {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.exists() {
+        bail!("No .doctrack/ vault found at {}", vault_root.display());
+    }
+
+    let index = Index::new(root.to_path_buf(), vault_root.clone());
+    index.build_vault_only()?;
+
+    let target_path = resolve_note_path(&vault_root, target_arg);
+    if !index.vault_notes.contains_key(&target_path) {
+        bail!("Note not found in vault: {target_arg}");
+    }
+
+    let raw = index.backlinks_for_note(&target_path);
+    let mut grouped: HashMap<String, Vec<String>> = HashMap::new();
+    for (src, link) in raw {
+        grouped
+            .entry(rel_to_vault(&vault_root, &src))
+            .or_default()
+            .push(link);
+    }
+
+    let mut items: Vec<BacklinkHit> = grouped
+        .into_iter()
+        .flat_map(|(source_note, links)| {
+            links.into_iter().map(move |wikilink| BacklinkHit {
+                source_note: source_note.clone(),
+                wikilink,
+            })
+        })
+        .collect();
+    items.sort_by(|a, b| {
+        a.source_note
+            .cmp(&b.source_note)
+            .then(a.wikilink.cmp(&b.wikilink))
+    });
+
+    Ok(BacklinksReport {
+        target: rel_to_vault(&vault_root, &target_path),
+        backlinks: items,
+    })
+}
+
+/// `doctrack update`
+pub fn run_update(version_banner: &str) -> Result<()> {
+    println!("{version_banner}");
+    println!("Updating doctrack binaries from GitHub...\n");
+
+    let repo = "https://github.com/liamstar97/doctrack.git";
+
+    println!("Installing doctrack (dt-cli)...");
+    let cli_status = std::process::Command::new("cargo")
+        .args(["install", "--git", repo, "doctrack", "--force"])
+        .status()
+        .context("running cargo install for doctrack")?;
+
+    println!("\nInstalling doctrack-lsp (dt-lsp)...");
+    let lsp_status = std::process::Command::new("cargo")
+        .args(["install", "--git", repo, "dt-lsp", "--force"])
+        .status()
+        .context("running cargo install for dt-lsp")?;
+
+    println!();
+    if cli_status.success() && lsp_status.success() {
+        println!("Both binaries updated successfully.");
+        println!("Restart your editor for doctrack-lsp changes to take effect.");
+        Ok(())
+    } else {
+        bail!("One or more binary installations failed — check output above.")
+    }
+}
+
+fn truncate_excerpt(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_string()
+    } else {
+        let prefix: String = s.chars().take(max_chars.saturating_sub(3)).collect();
+        format!("{prefix}...")
+    }
+}
+
+fn multi_token_score(
+    haystack: &str,
+    token_patterns: &[nucleo_matcher::pattern::Pattern],
+    combined: &nucleo_matcher::pattern::Pattern,
+    matcher: &mut nucleo_matcher::Matcher,
+) -> u32 {
+    let threshold = 20u32;
+
+    let mut buf = Vec::new();
+    let combined_score = combined
+        .score(nucleo_matcher::Utf32Str::new(haystack, &mut buf), matcher)
+        .unwrap_or(0);
+
+    if token_patterns.len() <= 1 {
+        return if combined_score > threshold {
+            combined_score
+        } else {
+            0
+        };
+    }
+
+    let mut total = 0u32;
+    let mut all_matched = true;
+    for pattern in token_patterns {
+        let mut buf = Vec::new();
+        if let Some(score) =
+            pattern.score(nucleo_matcher::Utf32Str::new(haystack, &mut buf), matcher)
+        {
+            if score > threshold {
+                total = total.saturating_add(score);
+            } else {
+                all_matched = false;
+                break;
+            }
+        } else {
+            all_matched = false;
+            break;
+        }
+    }
+
+    let multi_score = if all_matched { total } else { 0 };
+
+    multi_score.max(if combined_score > threshold {
+        combined_score
+    } else {
+        0
+    })
+}
+
+// --- Human-readable formatting ---
+
+pub fn format_coverage(r: &CoverageReport) -> String {
+    if !r.vault_exists {
+        return "No .doctrack/ vault found in this directory.".to_string();
+    }
+    let mut out = format!(
+        "Doctrack: {} notes, {} code files, {} links ({} fuzzy), {}% coverage, {} stale ref(s)",
+        r.total_notes,
+        r.code_files,
+        r.verified_links,
+        r.fuzzy_links,
+        r.link_coverage_pct,
+        r.stale_references
+    );
+    if !r.undocumented_files.is_empty() {
+        out.push_str(&format!(
+            "\n\nUndocumented code files ({}):\n",
+            r.undocumented_files.len()
+        ));
+        for (i, f) in r.undocumented_files.iter().take(20).enumerate() {
+            out.push_str(&format!("  {}. `{}`\n", i + 1, f));
+        }
+        if r.undocumented_files.len() > 20 {
+            out.push_str(&format!(
+                "  ... and {} more\n",
+                r.undocumented_files.len() - 20
+            ));
+        }
+    }
+    out
+}
+
+pub fn format_validate(r: &ValidateReport) -> String {
+    if !r.vault_exists {
+        return "No .doctrack/ vault found in this directory.".to_string();
+    }
+    let mut lines = Vec::new();
+    for res in &r.results {
+        if res.issues.is_empty() {
+            continue;
+        }
+        lines.push(format!(
+            "Doctrack: {} has {} issue(s):",
+            res.note,
+            res.issues.len()
+        ));
+        for issue in &res.issues {
+            let sev = match issue.severity {
+                IssueSeverity::Error => "error",
+                IssueSeverity::Warning => "warn",
+            };
+            lines.push(format!("  - [{sev}] {}", issue.message));
+        }
+    }
+    if lines.is_empty() {
+        format!(
+            "OK: {} note(s) checked — 0 errors, 0 warnings.",
+            r.notes_checked
+        )
+    } else {
+        lines.push(format!(
+            "\nSummary: {} note(s) checked, {} error(s), {} warning(s).",
+            r.notes_checked, r.error_count, r.warning_count
+        ));
+        lines.join("\n")
+    }
+}
+
+pub fn format_impact(r: &ImpactReport) -> String {
+    if r.impacted.is_empty() {
+        if !r.symbols_found {
+            return format!(
+                "No indexed symbols or vault references found for `{}`.",
+                r.file
+            );
+        }
+        return format!(
+            "No vault notes reference `{}` — no documentation impact.",
+            r.file
+        );
+    }
+    let mut out = format!(
+        "Doctrack: changes to `{}` may affect {} vault note(s):\n",
+        r.file,
+        r.impacted.len()
+    );
+    for entry in &r.impacted {
+        out.push_str(&format!(
+            "  - {} [{}] ({}) {}\n",
+            entry.note_title, entry.note_type, entry.note_path, entry.reason
+        ));
+    }
+    out
+}
+
+pub fn format_docs(r: &DocsForFileReport) -> String {
+    if !r.found {
+        return format!("File `{}` not found in project.", r.file);
+    }
+    let mut out = if r.verified.is_empty() {
+        format!(
+            "No documentation found for `{}`. Consider creating a vault note for it.",
+            r.file
+        )
+    } else {
+        let mut s = format!("Documentation for `{}`:\n\n", r.file);
+        for item in &r.verified {
+            s.push_str(&format!(
+                "- **{}** [{}] (`{}`) — {}\n",
+                item.note_title, item.note_type, item.note_path, item.reason
+            ));
+        }
+        s
+    };
+
+    if !r.fuzzy.is_empty() {
+        out.push_str(
+            "\nPossibly related (fuzzy title match — verify before relying on these):\n\n",
+        );
+        for item in &r.fuzzy {
+            out.push_str(&format!(
+                "- **{}** [{}] (`{}`) — {}\n",
+                item.note_title, item.note_type, item.note_path, item.reason
+            ));
+        }
+    }
+    out
+}
+
+pub fn format_resolve(r: &ResolveSymbolReport) -> String {
+    if r.locations.is_empty() {
+        return format!("Symbol `{}` not found in indexed code files.", r.symbol);
+    }
+    let mut out = format!("Found `{}`:\n\n", r.symbol);
+    for loc in &r.locations {
+        if let (Some(s), Some(e)) = (loc.start_line, loc.end_line) {
+            let doc_info = if loc.documented_in.is_empty() {
+                "no documentation".to_string()
+            } else {
+                format!("documented in: {}", loc.documented_in.join(", "))
+            };
+            out.push_str(&format!(
+                "- {} `{}` at `{}` (L{}-L{}) — {}\n",
+                loc.kind, loc.name, loc.file, s, e, doc_info
+            ));
+        } else {
+            out.push_str(&format!("- file `{}` (not yet symbol-indexed)\n", loc.file));
+        }
+    }
+    out
+}
+
+pub fn format_stale(r: &StaleReport) -> String {
+    if !r.vault_exists {
+        return "No .doctrack/ vault found in this directory.".to_string();
+    }
+    if r.stale_files.is_empty() && r.broken_wikilinks.is_empty() && r.ambiguous_wikilinks.is_empty()
+    {
+        return "No stale references or broken wikilinks found.".to_string();
+    }
+    let mut out = String::new();
+    if !r.stale_files.is_empty() {
+        out.push_str(&format!(
+            "### Stale file references ({})\n\n",
+            r.stale_files.len()
+        ));
+        for e in &r.stale_files {
+            out.push_str(&format!(
+                "- **{}** (`{}`): {}\n",
+                e.note_title, e.note_path, e.detail
+            ));
+        }
+    }
+    if !r.broken_wikilinks.is_empty() {
+        out.push_str(&format!(
+            "\n### Broken wikilinks ({})\n\n",
+            r.broken_wikilinks.len()
+        ));
+        for e in &r.broken_wikilinks {
+            out.push_str(&format!(
+                "- **{}** (`{}`): {}\n",
+                e.note_title, e.note_path, e.detail
+            ));
+        }
+    }
+    if !r.ambiguous_wikilinks.is_empty() {
+        out.push_str(&format!(
+            "\n### Ambiguous wikilinks ({})\n\n",
+            r.ambiguous_wikilinks.len()
+        ));
+        for e in &r.ambiguous_wikilinks {
+            out.push_str(&format!(
+                "- **{}** (`{}`): {}\n",
+                e.note_title, e.note_path, e.detail
+            ));
+        }
+    }
+    out
+}
+
+pub fn format_refresh(r: &RefreshReport) -> String {
+    if !r.vault_exists {
+        return "No .doctrack/ vault found in this directory.".to_string();
+    }
+    if r.stale_notes.is_empty() && r.undocumented_files.is_empty() && r.new_docs.is_empty() {
+        return "All documentation is up to date. No refresh needed.".to_string();
+    }
+
+    let mut out = String::from("## Documentation Refresh Plan\n\n");
+    if !r.stale_notes.is_empty() {
+        out.push_str(&format!(
+            "### Stale notes ({} need updating)\n\n",
+            r.stale_notes.len()
+        ));
+        for (i, note) in r.stale_notes.iter().enumerate() {
+            out.push_str(&format!(
+                "**{}. {} [{}]** — `{}` (priority: {})\n",
+                i + 1,
+                note.note_title,
+                note.note_type,
+                note.note_path,
+                note.priority_label
+            ));
+            for reason in &note.reasons {
+                out.push_str(&format!("   - {reason}\n"));
+            }
+            out.push('\n');
+        }
+    }
+
+    if !r.undocumented_files.is_empty() {
+        out.push_str(&format!(
+            "### Undocumented code files ({})\n\n",
+            r.undocumented_files.len()
+        ));
+        for (i, file) in r.undocumented_files.iter().take(20).enumerate() {
+            out.push_str(&format!("{}. `{}`\n", i + 1, file));
+        }
+        if r.undocumented_files.len() > 20 {
+            out.push_str(&format!(
+                "... and {} more\n",
+                r.undocumented_files.len() - 20
+            ));
+        }
+    }
+
+    if !r.new_docs.is_empty() {
+        out.push_str(&format!(
+            "\n### New docs not yet imported ({})\n\n",
+            r.new_docs.len()
+        ));
+        for (i, file) in r.new_docs.iter().take(20).enumerate() {
+            out.push_str(&format!("{}. `{}`\n", i + 1, file));
+        }
+        if r.new_docs.len() > 20 {
+            out.push_str(&format!("... and {} more\n", r.new_docs.len() - 20));
+        }
+    }
+
+    out.push_str(
+        "\n---\nRun `doctrack refresh` again after updating to verify all issues are resolved.",
+    );
+    out
+}
+
+pub fn format_search(r: &SearchReport) -> String {
+    if r.hits.is_empty() {
+        return format!("No results found for `{}`.", r.query);
+    }
+    let mut out = format!("Search results for `{}`:\n\n", r.query);
+    for hit in &r.hits {
+        out.push_str(&format!(
+            "- **{}**: `{}` ({}) — {} (score: {})\n",
+            hit.kind, hit.title, hit.path, hit.detail, hit.score
+        ));
+    }
+    out
+}
+
+pub fn format_backlinks(r: &BacklinksReport) -> String {
+    if r.backlinks.is_empty() {
+        return format!("No notes link to `{}`.", r.target);
+    }
+    let mut out = format!(
+        "Notes linking to `{}` ({}):\n\n",
+        r.target,
+        r.backlinks.len()
+    );
+    for b in &r.backlinks {
+        out.push_str(&format!("- `{}` via [[{}]]\n", b.source_note, b.wikilink));
+    }
+    out
+}

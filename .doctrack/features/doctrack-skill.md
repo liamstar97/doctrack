@@ -1,49 +1,58 @@
 ---
 feature: doctrack-skill
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - skills/doctrack/SKILL.md
-last_updated: "2026-12-01"
+  - skills/doctrack/references/templates.md
+  - skills/doctrack/references/init-workflow.md
+  - skills/doctrack/references/migrations.md
+  - skills/doctrack/references/harness-integration.md
+last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # doctrack-skill
 
 ## Purpose
 
-`skills/doctrack/SKILL.md` is the behavioral specification for Claude Code. It defines the `.doctrack/` knowledge graph schema, controlled `doctrack/` tag taxonomy, Mermaid diagram conventions, resumable 4-phase project initialization workflow, session-start orientation, and incremental `doctrack refresh` workflow.
+`skills/doctrack/SKILL.md` and `skills/doctrack/references/` implement the [Agent Skills](https://agentskills.io)-compliant behavioral specification for coding agents. It defines the `.doctrack/` knowledge graph schema, controlled `doctrack/` tag taxonomy (`doctrack/audience/agent` + legacy `claude`), Mermaid conventions, resumable 4-phase initialization, session-start orientation, and `doctrack` CLI workflows using native file tools (zero `mcpvault` dependency).
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    Init[Session Init] --> Check[Verify mcpvault and dt-mcp]
-    Check --> Orient[Read _project.md]
-    Orient --> Refresh[dt-mcp refresh_docs]
-    Refresh --> Write[Delegate I/O to mcpvault]
-    class Refresh,Check internal-link;
+    Init[Session Start] --> Orient[Read _project.md]
+    Orient --> Version{v4.0.0?}
+    Version -->|no| Migrate[doctrack migrate]
+    Version -->|yes| CLI[doctrack coverage / refresh]
+    CLI --> Write[Native File Tools + doctrack mv / validate]
+    class Migrate,CLI,Write internal-link;
 ```
 
 ## Key Files
 
-- `skills/doctrack/SKILL.md` — Complete skill prompt (`metadata.version: "3.0.0"`), note templates, tag taxonomy, MCP integration instructions, and v1/v2 → v3 migration guides.
+- `skills/doctrack/SKILL.md` — Lean entrypoint (<150 lines, `metadata.version: "4.0.0"`) with core schema, tag rules, session/edit/refresh loops, and CLI reference.
+- `skills/doctrack/references/templates.md` — Note frontmatter/body templates and Mermaid/file-path rules.
+- `skills/doctrack/references/init-workflow.md` — Resumable 4-phase depth-first init and monorepo workflow.
+- `skills/doctrack/references/migrations.md` — Version history and v1/v2/v3 → v4 migration guides.
+- `skills/doctrack/references/harness-integration.md` — `skills.sh` install, `AGENTS.md` + `@AGENTS.md`, `setup-hooks`, and `doctrack-lsp`.
 
 ## Dependencies
 
-- **Internal**: Integrates with [[features/dt-mcp|dt-mcp]] (`mcp__doctrack__*` tools) and [[features/vault-evaluator|vault-evaluator]] (which scores adherence to the skill rules).
+- **Internal**: Integrates with [[features/dt-cli|dt-cli]] (`doctrack` CLI) and [[features/vault-evaluator|vault-evaluator]].
 - **Concepts**: [[concepts/two-half-architecture|Two-Half Architecture]], [[concepts/knowledge-graph-schema|Knowledge Graph Schema]].
-- **Decisions**: [[decisions/delegated-vault-io-to-mcpvault|Delegated Vault I/O to mcpvault]], [[decisions/unfreeze-standalone-doctrack|Unfreeze Standalone Doctrack]].
-- **Interfaces**: [[interfaces/mcp-tool-surface|MCP Tool Surface]].
+- **Decisions**: [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]], [[decisions/unfreeze-standalone-doctrack|Unfreeze Standalone Doctrack]].
+- **Interfaces**: [[interfaces/cli-surface|CLI Surface]].
 - **Guides**: [[guides/benchmarking|Benchmarking Guide]].
 
 ## API Surface
 
-User triggers: `"doctrack init"`, `"doctrack refresh"`, `"refresh docs"`, `"update docs"`, `"sync docs"`, `"initialize docs"`, and proactive post-edit updates.
+Triggers: `"doctrack init"`, `"doctrack refresh"`, `"doctrack migrate"`, `"refresh docs"`, `"sync docs"`, `"document this project"`, and proactive post-edit updates.
 
 ## Notes
 
-`SKILL.md` performs no direct I/O; vault mutations are delegated to the companion `obsidian` skill (`bitbonsai/mcpvault`), while code↔doc verification uses `doctrack-mcp`.
+Follows progressive disclosure (`SKILL.md` under 500 lines / `description` under 1,024 chars) so any compatible harness loads minimal metadata at startup and reads `references/*.md` on demand.

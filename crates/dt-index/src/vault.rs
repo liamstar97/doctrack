@@ -60,7 +60,7 @@ pub struct Frontmatter {
 }
 
 /// Vault subdirectories that hold Obsidian's own state rather than notes.
-const VAULT_SKIP_DIRS: &[&str] = &[".obsidian", ".trash", ".git", ".smart-env"];
+const VAULT_SKIP_DIRS: &[&str] = &[".obsidian", ".trash", ".git", ".smart-env", ".cache"];
 
 /// True if this path lives inside a directory the vault walk should ignore.
 pub fn is_vault_internal(path: &Path) -> bool {
@@ -371,6 +371,22 @@ fn looks_like_path(s: &str) -> bool {
     CODE_EXTENSIONS.iter().any(|ext| s.ends_with(ext))
 }
 
+/// Normalize an Obsidian wikilink target by stripping `|alias`, `#heading`/`#^block`,
+/// leading `./` or `/`, and an explicit `.md` extension.
+pub fn normalize_wikilink_target(raw: &str) -> &str {
+    let without_alias = raw.split('|').next().unwrap_or(raw);
+    let without_anchor = without_alias.split('#').next().unwrap_or(without_alias);
+    let trimmed = without_anchor
+        .trim()
+        .trim_start_matches("./")
+        .trim_start_matches('/');
+    trimmed
+        .strip_suffix(".md")
+        .or_else(|| trimmed.strip_suffix(".MD"))
+        .unwrap_or(trimmed)
+        .trim()
+}
+
 /// Extract [[wikilinks]] from markdown body, skipping code blocks and inline code.
 fn extract_wikilinks(body: &str) -> Vec<String> {
     // First, strip fenced code blocks and inline code to avoid false positives
@@ -383,11 +399,11 @@ fn extract_wikilinks(body: &str) -> Vec<String> {
         rest = &rest[start + 2..];
         if let Some(end) = rest.find("]]") {
             let link = &rest[..end];
-            // Handle [[link|alias]] format
-            let name = link.split('|').next().unwrap_or(link).trim();
+            // Strip |alias, #heading/#^block, and .md suffix; skip pure same-note anchors
+            let target = normalize_wikilink_target(link);
             // Reject things that look like variable interpolation or code
-            if !name.is_empty() && !name.starts_with('$') && !name.contains('(') {
-                links.push(name.to_string());
+            if !target.is_empty() && !target.starts_with('$') && !target.contains('(') {
+                links.push(target.to_string());
             }
             rest = &rest[end + 2..];
         } else {
@@ -715,11 +731,25 @@ fn bogus_symbol() {}
     }
 
     #[test]
+    fn test_extract_wikilinks_strips_anchors_and_md_suffix() {
+        let body = "See [[features/auth#Architecture|Auth]], [[features/auth#^blk1]], \
+                    [[features/auth.md]], and local [[#Section]] or [[#^here]].";
+        let links = extract_wikilinks(body);
+        assert_eq!(
+            links,
+            vec!["features/auth", "features/auth", "features/auth"]
+        );
+    }
+
+    #[test]
     fn test_is_vault_internal() {
         assert!(is_vault_internal(Path::new(
             "/v/.doctrack/.obsidian/plugins/x.md"
         )));
         assert!(is_vault_internal(Path::new("/v/.doctrack/.trash/old.md")));
+        assert!(is_vault_internal(Path::new(
+            "/v/.doctrack/.cache/symbols-v1.json"
+        )));
         assert!(!is_vault_internal(Path::new(
             "/v/.doctrack/features/auth.md"
         )));

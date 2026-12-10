@@ -1,0 +1,43 @@
+---
+feature: dt-cli
+type: component
+files:
+  - crates/dt-cli/src/commands.rs
+last_updated: "2026-12-10"
+status: active
+tags:
+  - doctrack/type/component
+  - doctrack/status/active
+  - doctrack/audience/agent
+---
+# CLI Commands
+
+## Responsibility
+
+Implements all read-only query, validation, search, refresh-planning, and self-update subcommands (`coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `run_update`) along with their JSON-serializable report structs and text formatters.
+
+## Internal Logic
+
+`FileWatcher`-free vault commands (`validate`, `stale`, `backlinks`) call `Index::build_vault_only()` via `resolve_note_path`, while symbol-aware commands (`coverage`, `impact`, `docs_for_file`, `resolve_symbol`, `refresh`, `search`) call `Index::build()` (which leverages `.doctrack/.cache/` `symbols-v1.json`). `search` scans note metadata *and* every note body line via `multi_token_score` and `truncate_excerpt`. `refresh` runs `find_unimported_docs`, skipping root agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`).
+
+```mermaid
+flowchart TD
+    Query[CLI Command] --> Fast{Vault-only?}
+    Fast -->|yes| VaultOnly[validate / stale / backlinks]
+    Fast -->|no| Full[coverage / impact / docs / resolve / refresh / search]
+    Full --> Cache[SymbolCache + dt-index]
+    VaultOnly --> Index[dt-index]
+```
+
+## Key Symbols
+
+- Report structs: `CoverageReport`, `ValidateReport` (`should_fail`), `ImpactEntry`, `ImpactReport`, `DocsForFileReport`, `SymbolLocation`, `ResolveSymbolReport`, `StaleEntry`, `StaleReport`, `RefreshNotePlan`, `RefreshReport`, `SearchHit`, `SearchReport`, `BacklinkHit`, `BacklinksReport`.
+- Handlers: `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `run_update`.
+- Helpers & formatters: `resolve_note_path`, `rel_to_vault`, `rel_to_root`, `find_unimported_docs`, `truncate_excerpt`, `multi_token_score`, `format_coverage`, `format_validate`, `format_impact`, `format_docs`, `format_resolve`, `format_stale`, `format_refresh`, `format_search`, `format_backlinks`.
+
+## Relationships
+
+- **Parent feature**: [[features/dt-cli|dt-cli]]
+- **Called by**: [[components/dt-cli/cli-entrypoint|CLI Entrypoint]]
+- **Uses**: [[components/dt-index/index-store|Index Store]], [[components/dt-index/vault-validator|Vault Validator]], [[components/dt-index/symbol-cache|Symbol Cache]]
+- **Interfaces**: [[interfaces/cli-surface|CLI Surface]], [[interfaces/dt-index-api|dt-index API]]

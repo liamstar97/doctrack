@@ -73,7 +73,7 @@ def load_notes(vault: Path) -> list[dict]:
     """Load all markdown notes from the vault."""
     notes = []
     for md in vault.rglob("*.md"):
-        if ".obsidian" in md.parts:
+        if ".obsidian" in md.parts or ".cache" in md.parts:
             continue
         rel = md.relative_to(vault)
         content = md.read_text(encoding="utf-8", errors="replace")

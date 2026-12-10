@@ -1,11 +1,12 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
+use serde::{Deserialize, Serialize};
 use streaming_iterator::StreamingIterator;
 use tracing::debug;
 
 /// A code symbol extracted via tree-sitter.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CodeSymbol {
     pub name: String,
     pub kind: SymbolKind,
@@ -13,7 +14,7 @@ pub struct CodeSymbol {
     pub end_line: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SymbolKind {
     Function,
     Class,

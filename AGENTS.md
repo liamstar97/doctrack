@@ -1,0 +1,40 @@
+# Development
+
+- **Workspace layout**: Rust 2024 workspace (`dt-index ← dt-watch ← dt-lsp` and `dt-index ← dt-cli`), the [Agent Skills](https://agentskills.io)-compliant skill in `skills/doctrack/SKILL.md` (+ `skills/doctrack/references/`), and the vault evaluator in `scripts/evaluate_vault.py`.
+- **`direnv` environment**: Run `direnv allow` once per checkout. `.envrc` prepends `target/release` and `target/debug` to `PATH`, sets `DOCTRACK_ROOT="$PWD"`, and sources optional gitignored `.envrc.local` overrides.
+- **CI checks** (run before committing Rust changes):
+  ```bash
+  cargo fmt --all --check
+  cargo clippy --workspace --all-targets -- -D warnings
+  cargo test --workspace
+  cargo build --workspace --release --bins
+  ```
+- **Vault checks**:
+  ```bash
+  direnv exec . doctrack validate --all --strict
+  direnv exec . doctrack coverage
+  direnv exec . doctrack refresh
+  direnv exec . doctrack-lsp --check .
+  uv run --with pyyaml python3 scripts/evaluate_vault.py . --print --source crates scripts
+  ```
+
+<!-- doctrack:start -->
+## Doctrack
+
+This project maintains a codebase knowledge graph in `.doctrack/` (Obsidian vault).
+
+### Before writing code
+1. Read `.doctrack/_project.md` for project layout and feature/component map.
+2. Run `doctrack docs <file>` or `doctrack search <query>` to load relevant feature/component notes.
+3. Check `.doctrack/concepts/` and `.doctrack/decisions/` for cross-cutting patterns and rejected alternatives.
+
+### After modifying code
+1. Run `doctrack impact <file>` to identify affected vault notes.
+2. Update impacted feature/component notes, interfaces, or decision records and refresh `last_updated`.
+3. Rename notes safely with `doctrack mv <old> <new>` and verify with `doctrack validate --all`.
+
+### CLI
+- `doctrack coverage` — vault stats and undocumented files
+- `doctrack refresh` — prioritized stale-doc plan
+- `doctrack validate --all` — check file refs, wikilinks, tags, and Mermaid
+<!-- doctrack:end -->

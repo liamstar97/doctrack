@@ -1,6 +1,6 @@
 ---
 type: guide
-last_updated: "2026-12-01"
+last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/guide
@@ -16,29 +16,30 @@ Procedural workflow for scoring a `.doctrack/` vault and comparing runs using [[
 Use `uv` (with `pyyaml`) or a Python environment with `pyyaml` installed:
 
 ```bash
-uv run --with pyyaml python3 scripts/evaluate_vault.py . --print --source crates/ --source scripts/
+uv run --with pyyaml python3 scripts/evaluate_vault.py . --print --source crates scripts
 ```
 
 To save a report into `benchmarks/local/` (gitignored for scratch runs) or `benchmarks/` (for committed baseline runs):
 
 ```bash
-uv run --with pyyaml python3 scripts/evaluate_vault.py . -o benchmarks/local/self-run1.json --source crates/ --source scripts/
+uv run --with pyyaml python3 scripts/evaluate_vault.py . -o benchmarks/local/self-run1.json --source crates scripts
 ```
 
 ## 2. Compare before and after skill changes
 
 ```bash
-uv run --with pyyaml python3 scripts/evaluate_vault.py /path/to/project --compare benchmarks/goose-opus.json
+uv run --with pyyaml python3 scripts/evaluate_vault.py /path/to/project --compare benchmarks/dojo-parent-run2.json
 ```
 
 The report compares note counts, feature/component/concept/decision/interface coverage, wikilink density, orphan counts, stray tags, and overall score.
 
-## 3. Combine with `doctrack-mcp` checks
+## 3. Combine with `doctrack` CLI checks
 
-`scripts/evaluate_vault.py` scores structural graph quality, while `doctrack-mcp` checks code↔doc symbol alignment:
+`scripts/evaluate_vault.py` scores structural graph quality, while `doctrack` checks code↔doc symbol alignment and strict schema rules:
 
 ```bash
-direnv exec . doctrack-mcp --coverage
+direnv exec . doctrack coverage
+direnv exec . doctrack validate --all --strict
 ```
 
 See [[features/vault-evaluator|vault-evaluator]], [[concepts/knowledge-graph-schema|Knowledge Graph Schema]], and [[guides/development|Development Guide]].

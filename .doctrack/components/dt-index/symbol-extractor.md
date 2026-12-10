@@ -3,12 +3,12 @@ feature: dt-index
 type: component
 files:
   - crates/dt-index/src/symbols.rs
-last_updated: "2026-12-01"
+last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # Symbol Extractor
 

@@ -1,7 +1,7 @@
 ---
 feature: dt-watch
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - crates/dt-watch/src/lib.rs
   - crates/dt-watch/src/watcher.rs
@@ -10,7 +10,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # dt-watch
 
@@ -41,7 +41,7 @@ flowchart LR
 
 ## Dependencies
 
-- **Internal**: [[features/dt-index|dt-index]]; consumed by [[features/dt-mcp|dt-mcp]] and [[features/dt-lsp|dt-lsp]].
+- **Internal**: [[features/dt-index|dt-index]]; consumed by [[features/dt-cli|dt-mcp]] and [[features/dt-lsp|dt-lsp]].
 - **Concepts**: [[concepts/incremental-reindexing|Incremental Reindexing]].
 - **External**: `notify`, `notify-debouncer-mini`, `tokio`, `dashmap`, `tracing`.
 

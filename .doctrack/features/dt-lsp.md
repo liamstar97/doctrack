@@ -1,7 +1,7 @@
 ---
 feature: dt-lsp
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - crates/dt-lsp/build.rs
   - crates/dt-lsp/src/main.rs
@@ -10,18 +10,18 @@ files:
   - crates/dt-lsp/src/hover.rs
   - crates/dt-lsp/src/definition.rs
   - crates/dt-lsp/src/diagnostics.rs
-last_updated: "2026-12-01"
+last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # dt-lsp
 
 ## Purpose
 
-`dt-lsp` compiles the `doctrack-lsp` binary, implementing an LSP server via `tower-lsp` so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and `.doctrack/` notes, and live stale-reference/broken-wikilink diagnostics on vault notes.
+`dt-lsp` compiles the `doctrack-lsp` binary, implementing an LSP server via `tower-lsp` so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and `.doctrack/` notes, and live stale-reference and Obsidian-accurate wikilink diagnostics on vault notes.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ flowchart TD
 
 - [[components/dt-lsp/lsp-server|LSP Server]] — `DoctrackServer`, `server_capabilities`, `ArcSwap<Index>` lifecycle, percent-decoded `to_file_path()` handling, and `--check` diagnostic CLI dump.
 - [[components/dt-lsp/hover-and-definition|Hover and Definition]] — `handle_hover` and `handle_goto_definition` mapping cursor positions between source symbols and `.doctrack/` notes.
-- [[components/dt-lsp/vault-diagnostics|Vault Diagnostics]] — `check_note` emitting `WARNING` diagnostics for stale file/line refs and `HINT` diagnostics for broken wikilinks.
+- [[components/dt-lsp/vault-diagnostics|Vault Diagnostics]] — `check_note` emitting `WARNING` diagnostics for stale file/line refs and `HINT` diagnostics for broken/ambiguous wikilinks via `resolve_wikilink`.
 
 ## Key Files
 
@@ -65,4 +65,4 @@ LSP requests/notifications: `initialize`, `initialized`, `shutdown`, `textDocume
 
 ## Notes
 
-Uses `ArcSwap<Index>` so `initialize` can swap in the built index atomically and `run_watcher` shares the live `Arc<Index>` via `DashMap` interior mutability.
+Shares `.doctrack/.cache/` (`symbols-v1.json`) with [[features/dt-cli|dt-cli]] via `Index::build()` and uses `ArcSwap<Index>` for atomic initialization swaps.

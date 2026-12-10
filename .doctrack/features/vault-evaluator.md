@@ -1,21 +1,21 @@
 ---
 feature: vault-evaluator
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - scripts/evaluate_vault.py
-last_updated: "2026-12-01"
+last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # vault-evaluator
 
 ## Purpose
 
-`scripts/evaluate_vault.py` is an 815-line standalone Python benchmark tool that evaluates any `.doctrack/` vault across node coverage, graph density, content depth, Mermaid compliance, tag taxonomy, frontmatter completeness, file-registry coverage, component depth, and staleness.
+`scripts/evaluate_vault.py` is a standalone Python benchmark tool that evaluates any `.doctrack/` vault across node coverage, graph density, content depth, Mermaid compliance, tag taxonomy, frontmatter completeness, file-registry coverage, component depth, and staleness.
 
 ## Architecture
 
@@ -37,11 +37,11 @@ flowchart TD
 
 ## Key Files
 
-- `scripts/evaluate_vault.py` — Implements `parse_frontmatter`, `find_vault`, `find_project_root`, `load_notes`, `classify_note`, `extract_wikilinks`, `normalize_link_target`, `analyze_graph`, `analyze_content_quality`, `analyze_tags`, `analyze_frontmatter`, `analyze_file_registry`, `analyze_component_depth`, `analyze_staleness`, `compute_scores`, `compare_reports` (using `delta`), `evaluate`, `print_summary`, and `main`.
+- `scripts/evaluate_vault.py` — Implements `parse_frontmatter`, `find_vault`, `find_project_root`, `load_notes` (skipping `.obsidian` and `.cache`), `classify_note`, `extract_wikilinks`, `normalize_link_target`, `analyze_graph`, `analyze_content_quality`, `analyze_tags`, `analyze_frontmatter`, `analyze_file_registry`, `analyze_component_depth`, `analyze_staleness`, `compute_scores`, `compare_reports` (using `delta`), `evaluate`, `print_summary`, and `main`.
 
 ## Dependencies
 
-- **Internal**: Evaluates vaults structured by [[features/doctrack-skill|doctrack-skill]] and complements [[features/dt-mcp|dt-mcp]] coverage checks.
+- **Internal**: Evaluates vaults structured by [[features/doctrack-skill|doctrack-skill]] and complements [[features/dt-cli|dt-cli]] validation checks.
 - **Concepts**: [[concepts/knowledge-graph-schema|Knowledge Graph Schema]].
 - **Guides**: [[guides/benchmarking|Benchmarking Guide]], [[guides/development|Development Guide]].
 - **External**: Python 3 standard library + `pyyaml`.

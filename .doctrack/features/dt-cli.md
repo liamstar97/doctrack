@@ -1,0 +1,73 @@
+---
+feature: dt-cli
+type: feature
+doctrack_version: "4.0.0"
+files:
+  - crates/dt-cli/build.rs
+  - crates/dt-cli/src/lib.rs
+  - crates/dt-cli/src/main.rs
+  - crates/dt-cli/src/commands.rs
+  - crates/dt-cli/src/mv.rs
+  - crates/dt-cli/src/hooks.rs
+  - crates/dt-cli/src/migrate.rs
+  - crates/dt-cli/tests/cli_integration.rs
+last_updated: "2026-12-10"
+status: active
+tags:
+  - doctrack/type/feature
+  - doctrack/status/active
+  - doctrack/audience/agent
+---
+# dt-cli
+
+## Purpose
+
+`dt-cli` (package `doctrack`) compiles the standalone `doctrack` CLI binary, replacing the legacy `dt-mcp` server with a fast, zero-daemon, harness-agnostic command-line interface supporting `--json` output, full code↔doc queries, safe note moves (`mv`), multi-harness hook installation (`setup-hooks`), and v2/v3 → v4 migration (`migrate`).
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Main[CLI Entrypoint] --> Cmds[CLI Commands]
+    Main --> Mover[Note Mover]
+    Main --> Hooks[Hooks and Migrate]
+    Cmds --> Index[dt-index]
+    Mover --> Index
+    Hooks --> Index
+    class Main,Cmds,Mover,Hooks,Index internal-link;
+```
+
+## Components
+
+- [[components/dt-cli/cli-entrypoint|CLI Entrypoint]] — Argument parsing (`--json`, `--root`, legacy flag aliases), `version_string`, `emit`, `print_help`, and `GIT_HASH` build script.
+- [[components/dt-cli/commands|CLI Commands]] — `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, and `run_update`.
+- [[components/dt-cli/note-mover|Note Mover]] — `move_note` and `rewrite_wikilinks_in_markdown` preserving `#anchor` and `|alias` suffixes while skipping code spans.
+- [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] — Multi-harness `setup_hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git`) and 6-case collision-safe `migrate` plus `cli_integration.rs`.
+
+## Key Files
+
+- `crates/dt-cli/build.rs` — Embeds `GIT_HASH` at compile time.
+- `crates/dt-cli/src/lib.rs` — Re-exports `commands`, `hooks`, `migrate`, `mv`.
+- `crates/dt-cli/src/main.rs` — Binary entrypoint and subcommand dispatch.
+- `crates/dt-cli/src/commands.rs` — Core query and refresh handlers + text formatters.
+- `crates/dt-cli/src/mv.rs` — Vault note move and backlink rewrite logic.
+- `crates/dt-cli/src/hooks.rs` — Multi-harness and git `pre-commit` hook installers.
+- `crates/dt-cli/src/migrate.rs` — v2/v3 → v4 repository migrator.
+- `crates/dt-cli/tests/cli_integration.rs` — End-to-end binary integration tests.
+
+## Dependencies
+
+- **Internal**: [[features/dt-index|dt-index]].
+- **Concepts**: [[concepts/two-half-architecture|Two-Half Architecture]], [[concepts/tiered-confidence-matching|Tiered Confidence Matching]], [[concepts/knowledge-graph-schema|Knowledge Graph Schema]].
+- **Decisions**: [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]].
+- **Interfaces**: [[interfaces/cli-surface|CLI Surface]], [[interfaces/dt-index-api|dt-index API]].
+- **Guides**: [[guides/development|Development Guide]].
+- **External**: `serde`, `serde_json`, `chrono`, `nucleo-matcher`, `walkdir`, `anyhow`, `tracing`.
+
+## API Surface
+
+Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target]`, `migrate [--dry-run] [--no-claude-shim]`, `update`.
+
+## Notes
+
+`validate`, `stale`, `backlinks`, and `mv` use `Index::build_vault_only()` to avoid tree-sitter parsing overhead, while full-index commands reuse `.doctrack/.cache/` (`symbols-v1.json`). Core entrypoint helpers (`default_project_root`, `require_single_arg`, `reject_extra_args`, `fail_usage`) and move helpers (`UpdatedBacklinkFile`, `MoveReport`, `format_move`, `replace_wikilink_target`) are kept modular in `dt-cli`.

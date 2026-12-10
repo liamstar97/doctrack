@@ -46,6 +46,17 @@ pub struct SymbolRef {
     pub confidence: MatchConfidence,
 }
 
+/// Result of resolving an Obsidian wikilink against the vault.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WikilinkResolution {
+    /// Unambiguously resolves to a single vault note path.
+    Resolved(PathBuf),
+    /// Bare stem or title matched multiple notes.
+    Ambiguous(Vec<PathBuf>),
+    /// No note in the vault matched.
+    Broken,
+}
+
 /// Ordered strongest-first: `Exact < Strong < Fuzzy`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MatchConfidence {
@@ -113,6 +124,23 @@ impl Index {
         }
     }
 
+    /// Vault-only index build — walks project files for path resolution and
+    /// parses all vault notes, skipping tree-sitter symbol extraction and linking.
+    pub fn build_vault_only(&self) -> Result<()> {
+        info!("building vault-only index from: {:?}", self.vault_root);
+
+        self.build_file_lookup();
+        info!("file lookup: {} unique filenames", self.file_lookup.len());
+
+        let notes = crate::vault::parse_vault(&self.vault_root)?;
+        for note in &notes {
+            self.vault_notes.insert(note.path.clone(), note.clone());
+        }
+        info!("indexed {} vault notes", self.vault_notes.len());
+
+        Ok(())
+    }
+
     /// Full index build — parse all vault notes + code symbols, then link them.
     pub fn build(&self) -> Result<()> {
         info!("building index from vault: {:?}", self.vault_root);
@@ -128,18 +156,57 @@ impl Index {
         }
         info!("indexed {} vault notes", self.vault_notes.len());
 
-        // Phase 3: Extract code symbols.
-        //
-        // Every parseable source file in the project is indexed, not only the
-        // ones notes already point at. Indexing just the referenced set makes
-        // "which files are undocumented?" unanswerable by construction, and
-        // leaves symbol lookups blind to anything not yet written up.
+        // Phase 3: Extract code symbols, reusing `.doctrack/.cache/symbols-v1.json`
+        // when `(mtime, size)` matches so warm CLI/LSP builds avoid re-parsing
+        // unchanged files.
         let code_files = self.collect_code_files();
+        let prev_cache = crate::cache::SymbolCache::load(&self.vault_root);
+        let mut next_cache = crate::cache::SymbolCache::new();
+        let mut cache_hits = 0usize;
+        let mut cache_misses = 0usize;
         let mut skipped = 0usize;
+
         for file in &code_files {
+            let rel_key = file
+                .strip_prefix(&self.root)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let stamp = crate::cache::file_stamp(file);
+
+            if let Some((mtime_secs, mtime_nanos, size)) = stamp
+                && let Some(cached) = prev_cache.get(&rel_key, mtime_secs, mtime_nanos, size)
+            {
+                let symbols = cached.to_vec();
+                self.set_symbols(file, symbols.clone());
+                next_cache.files.insert(
+                    rel_key,
+                    crate::cache::CachedFile {
+                        mtime_secs,
+                        mtime_nanos,
+                        size,
+                        symbols,
+                    },
+                );
+                cache_hits += 1;
+                continue;
+            }
+
+            cache_misses += 1;
             match crate::symbols::extract_symbols(file) {
                 Ok(symbols) => {
-                    self.set_symbols(file, symbols);
+                    self.set_symbols(file, symbols.clone());
+                    if let Some((mtime_secs, mtime_nanos, size)) = stamp {
+                        next_cache.files.insert(
+                            rel_key,
+                            crate::cache::CachedFile {
+                                mtime_secs,
+                                mtime_nanos,
+                                size,
+                                symbols,
+                            },
+                        );
+                    }
                 }
                 Err(e) => {
                     skipped += 1;
@@ -147,8 +214,14 @@ impl Index {
                 }
             }
         }
+
+        let pruned = prev_cache.files.len() != next_cache.files.len();
+        if (cache_misses > 0 || pruned) && !next_cache.files.is_empty() {
+            next_cache.save(&self.vault_root);
+        }
+
         info!(
-            "indexed symbols from {} code files ({skipped} skipped)",
+            "indexed symbols from {} code files ({cache_hits} cached, {cache_misses} parsed, {skipped} skipped)",
             self.code_symbols.len()
         );
 
@@ -508,5 +581,104 @@ impl Index {
             .get(note_path)
             .map(|v| v.value().clone())
             .unwrap_or_default()
+    }
+
+    /// Resolve an Obsidian wikilink (`[[target#anchor|alias]]` or raw target)
+    /// against the vault using relative paths, bare stems, and note titles.
+    pub fn resolve_wikilink(&self, link: &str) -> WikilinkResolution {
+        let target = crate::vault::normalize_wikilink_target(link);
+        if target.is_empty() {
+            return WikilinkResolution::Broken;
+        }
+
+        // 1. Exact vault-relative path
+        let exact_path = self.vault_root.join(format!("{target}.md"));
+        if self.vault_notes.contains_key(&exact_path) || exact_path.exists() {
+            return WikilinkResolution::Resolved(exact_path);
+        }
+
+        let target_norm = target.replace('\\', "/");
+
+        // 2. Case-insensitive vault-relative path match
+        let mut rel_ci_matches = Vec::new();
+        for entry in self.vault_notes.iter() {
+            let note_path = entry.key();
+            if let Ok(rel) = note_path.strip_prefix(&self.vault_root) {
+                let rel_no_ext = rel.with_extension("").to_string_lossy().replace('\\', "/");
+                if rel_no_ext.eq_ignore_ascii_case(&target_norm) {
+                    rel_ci_matches.push(note_path.clone());
+                }
+            }
+        }
+        if rel_ci_matches.len() == 1 {
+            return WikilinkResolution::Resolved(rel_ci_matches.into_iter().next().unwrap());
+        } else if rel_ci_matches.len() > 1 {
+            rel_ci_matches.sort();
+            return WikilinkResolution::Ambiguous(rel_ci_matches);
+        }
+
+        // 3. Component-suffix or bare filename stem match (Obsidian shortest-path rule)
+        let target_components: Vec<&str> = target_norm.split('/').collect();
+        let mut stem_matches = Vec::new();
+        for entry in self.vault_notes.iter() {
+            let note_path = entry.key();
+            if let Ok(rel) = note_path.strip_prefix(&self.vault_root) {
+                let rel_no_ext = rel.with_extension("").to_string_lossy().replace('\\', "/");
+                let note_components: Vec<&str> = rel_no_ext.split('/').collect();
+                if target_components.len() <= note_components.len() {
+                    let tail = &note_components[note_components.len() - target_components.len()..];
+                    let all_eq = tail
+                        .iter()
+                        .zip(target_components.iter())
+                        .all(|(a, b)| a.eq_ignore_ascii_case(b));
+                    if all_eq {
+                        stem_matches.push(note_path.clone());
+                    }
+                }
+            }
+        }
+        if stem_matches.len() == 1 {
+            return WikilinkResolution::Resolved(stem_matches.into_iter().next().unwrap());
+        } else if stem_matches.len() > 1 {
+            stem_matches.sort();
+            return WikilinkResolution::Ambiguous(stem_matches);
+        }
+
+        // 4. Case-insensitive H1 / frontmatter title match
+        let mut title_matches = Vec::new();
+        for entry in self.vault_notes.iter() {
+            if entry.value().title.eq_ignore_ascii_case(&target_norm) {
+                title_matches.push(entry.key().clone());
+            }
+        }
+        if title_matches.len() == 1 {
+            return WikilinkResolution::Resolved(title_matches.into_iter().next().unwrap());
+        } else if title_matches.len() > 1 {
+            title_matches.sort();
+            return WikilinkResolution::Ambiguous(title_matches);
+        }
+
+        WikilinkResolution::Broken
+    }
+
+    /// Return all `(source_note_path, wikilink_target)` pairs that resolve to `target_note`.
+    pub fn backlinks_for_note(&self, target_note: &Path) -> Vec<(PathBuf, String)> {
+        let mut backlinks = Vec::new();
+        for entry in self.vault_notes.iter() {
+            let src_path = entry.key();
+            if src_path == target_note {
+                continue;
+            }
+            for link in &entry.value().wikilinks {
+                if let WikilinkResolution::Resolved(resolved) = self.resolve_wikilink(link)
+                    && resolved == target_note
+                {
+                    backlinks.push((src_path.clone(), link.clone()));
+                }
+            }
+        }
+        backlinks.sort();
+        backlinks.dedup();
+        backlinks
     }
 }

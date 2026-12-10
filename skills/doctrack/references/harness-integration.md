@@ -1,0 +1,57 @@
+# Cross-Harness Setup, Hooks & LSP
+
+## Installing the Skill (`skills.sh` / `agentskills.io`)
+
+Install into `.agents/skills/doctrack/` (project-local, discovered by Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, Antigravity, Windsurf, Amp, and Cline):
+
+```bash
+npx skills add liamstar97/doctrack
+```
+
+Or globally across all projects:
+
+```bash
+npx skills add liamstar97/doctrack -g
+```
+
+## Installing the Binaries
+
+Requires Rust (`https://rustup.rs`):
+
+```bash
+cargo install --git https://github.com/liamstar97/doctrack doctrack   # CLI indexer + validator
+cargo install --git https://github.com/liamstar97/doctrack dt-lsp     # Optional editor LSP
+```
+
+## `AGENTS.md` + `CLAUDE.md` Pattern
+
+Maintain `AGENTS.md` as the single source of truth (wrapped in `<!-- doctrack:start -->` / `<!-- doctrack:end -->` markers). For Claude Code compatibility across macOS, Linux, and Windows without duplicating rules or relying on Git symlinks, keep a 1-line `CLAUDE.md`:
+
+```markdown
+@AGENTS.md
+```
+
+## Lifecycle Hooks (`doctrack setup-hooks`)
+
+Run `doctrack setup-hooks auto` (detects existing harness dirs, falling back to `git`) or pick a target explicitly:
+
+| Target | Config Written | Behavior |
+|--------|----------------|----------|
+| `claude` | `.claude/settings.json` | `SessionStart` (`doctrack coverage`) + `PostToolUse` on `Write\|Edit\|MultiEdit` (`doctrack validate`) |
+| `gemini` | `.gemini/settings.json` | `SessionStart` + `AfterTool` on `write_file\|replace` |
+| `cursor` | `.cursor/hooks.json` | `afterFileEdit` validating `.doctrack/*.md` edits |
+| `codex` | `.codex/hooks.json` | `SessionStart` + `PostToolUse` on `apply_patch\|write_file` |
+| `copilot` | `.github/hooks/doctrack.json` | `SessionStart` + `PostToolUse` on `edit\|create` |
+| `git` | `.git/hooks/pre-commit` | Portable `pre-commit` guard running `doctrack validate --all` whenever `.doctrack/` files are staged |
+
+Use `git` hooks alongside any agent harness to catch multi-agent slug drift or broken backlinks before commits land.
+
+## Editor Integration (`doctrack-lsp`)
+
+`doctrack-lsp` speaks LSP over stdio (`hover` doc summaries on symbols, bidirectional `goto_definition` between code and vault notes, and live `publishDiagnostics` for stale refs and broken/ambiguous wikilinks).
+
+Run a terminal index diagnostic dump anytime with:
+
+```bash
+doctrack-lsp --check .
+```

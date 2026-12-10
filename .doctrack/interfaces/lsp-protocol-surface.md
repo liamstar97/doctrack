@@ -9,7 +9,7 @@ status: active
 tags:
   - doctrack/type/interface
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # Interface: LSP Protocol Surface
 
@@ -36,7 +36,7 @@ classDiagram
 ## Consumers
 
 - Editor LSP clients (Neovim, VS Code, Zed, Helix) consuming `doctrack-lsp`, plus developers invoking `doctrack-lsp --check <PROJECT>` via [[guides/development|Development Guide]].
-- Shares the underlying model with [[features/dt-mcp|dt-mcp]] through [[interfaces/dt-index-api|dt-index API]].
+- Shares the underlying model with [[features/dt-cli|dt-mcp]] through [[interfaces/dt-index-api|dt-index API]].
 
 ## Validation rules
 

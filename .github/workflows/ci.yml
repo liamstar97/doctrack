@@ -36,6 +36,9 @@ jobs:
       - name: Build release binaries
         run: cargo build --workspace --release --bins
 
+      - name: Validate self-tracked vault
+        run: ./target/release/doctrack validate --all --strict
+
   vault-evaluator:
     name: evaluate_vault.py
     runs-on: ubuntu-latest

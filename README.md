@@ -1,10 +1,10 @@
 # Doctrack
 
-A codebase knowledge graph for Claude. Doctrack builds and maintains a structured Obsidian vault (`.doctrack/`) that serves as persistent memory across sessions — read before working, write after changing.
+A codebase knowledge graph for AI coding agents. Doctrack builds and maintains a structured Obsidian vault (`.doctrack/`) that travels with your code in git — serving as persistent memory across sessions, models, and agent harnesses.
 
 ## What it does
 
-Doctrack creates a **knowledge graph** in a local Obsidian vault that travels with your code in git:
+Doctrack creates a **knowledge graph** in a local Obsidian vault:
 
 - **Features** — What the system does. High-level functional overviews.
 - **Components** — How pieces work internally. Dense implementation details.
@@ -17,64 +17,67 @@ Notes are connected via `[[wikilinks]]` and visualized in Obsidian's graph view.
 
 ### Key capabilities
 
+- **Harness & LLM agnostic** — Follows the open [Agent Skills](https://agentskills.io) and `AGENTS.md` standards; works with native file read/write tools and the `doctrack` CLI across Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, Antigravity, Windsurf, and more
 - **Proactive documentation** — Automatically updates docs after code changes
-- **Knowledge graph** — Features, components, concepts, decisions, and interfaces form a navigable web of project knowledge
-- **Local vault** — `.doctrack/` lives in your project directory and gets committed to git
+- **Code↔doc index** — Tree-sitter symbol extraction across 8 languages, graded confidence tiers, and an atomic `.doctrack/.cache/` for fast warm CLI and LSP queries
+- **Link integrity** — Obsidian-accurate wikilink resolution (`#heading`, `#^block`, stems), `doctrack mv` with automatic backlink rewriting, and schema/Mermaid validation
 - **Monorepo support** — Per-package documentation with cross-package concepts and interfaces
 - **Decision tracking** — Records why decisions were made AND why alternatives were rejected
-- **Incremental updates** — Surgical doc updates scoped to what actually changed
-- **Team support** — Vault shared via git with advisory locking for concurrent access
 
 ## Installation
 
 Doctrack has two parts. The **skill** is required; the **binaries** are optional
-but unlock the code↔doc index, editor integration, and the `doctrack refresh`
-workflow.
+but unlock the code↔doc index, validation, safe note moves, `doctrack refresh`,
+and editor LSP integration.
 
-### 1. The skill
+### 1. The skill (`skills.sh` / `.agents/skills/`)
 
-Project-local (recommended — shared with your team via git):
+Project-local (recommended — discovered by all compatible coding agents via `.agents/skills/`):
 
 ```bash
-# From your project root
-mkdir -p .claude/skills
-git clone --depth 1 https://github.com/liamstar97/doctrack /tmp/doctrack \
-  && cp -r /tmp/doctrack/skills/doctrack .claude/skills/ \
-  && rm -rf /tmp/doctrack
+npx skills add liamstar97/doctrack
 ```
 
-Commit `.claude/skills/doctrack/` to your repo. Claude Code discovers
-project-local skills automatically. For all your projects instead, copy into
-`~/.claude/skills/` and don't commit anything.
+Or install globally across all your projects:
 
-### 2. The binaries (optional)
+```bash
+npx skills add liamstar97/doctrack -g
+```
+
+Manual fallback: copy `skills/doctrack/` into `.agents/skills/doctrack/` (or your harness's skill directory).
+
+### 2. The CLI & LSP binaries (optional)
 
 Requires [Rust](https://rustup.rs).
 
 ```bash
-cargo install --git https://github.com/liamstar97/doctrack dt-mcp   # doctrack-mcp
-cargo install --git https://github.com/liamstar97/doctrack dt-lsp   # doctrack-lsp
+cargo install --git https://github.com/liamstar97/doctrack doctrack   # doctrack CLI
+cargo install --git https://github.com/liamstar97/doctrack dt-lsp     # doctrack-lsp (optional editor LSP)
 ```
 
-`doctrack init` installs `doctrack-mcp` for you when `cargo` is on PATH, so you
-can skip this. `doctrack-mcp --update` reinstalls both from `main`.
+`doctrack update` reinstalls both binaries from `main`.
 
-## The code↔doc index
+## The `doctrack` CLI & code↔doc index
 
-`doctrack-mcp` maintains a bidirectional index between your source symbols
-(parsed with tree-sitter) and your vault notes, and exposes it to Claude Code as
-MCP tools:
+`doctrack` maintains a bidirectional index between source symbols (parsed with
+tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 
-| Tool | Purpose |
-|------|---------|
-| `docs_for_file` | Which notes document a given source file |
-| `check_impact` | After changing a file, which notes may need updating |
-| `resolve_symbol` | Where a symbol is defined, and what documents it |
-| `validate_note` | Stale file refs, ambiguous paths, broken wikilinks |
-| `refresh_docs` | Prioritized plan of documentation that has drifted |
-| `coverage_report` | Vault health: notes, links, stale refs, undocumented files |
-| `stale_report` | Every broken reference across the vault |
-| `search_index` | Fuzzy search across notes, symbols, and paths |
+| Command | Purpose |
+|---------|---------|
+| `doctrack coverage` | Vault health: notes, links, stale refs, undocumented files |
+| `doctrack validate [NOTE \| --all] [--strict]` | Validate file refs, line bounds, wikilinks, tags, and Mermaid blocks |
+| `doctrack impact <FILE>` | After changing a file, which notes may need updating |
+| `doctrack docs <FILE>` | Which notes document a given source file |
+| `doctrack resolve <SYMBOL>` | Where a symbol is defined, and what documents it |
+| `doctrack stale` | Every broken file reference and broken/ambiguous wikilink |
+| `doctrack refresh` | Prioritized plan of documentation that has drifted |
+| `doctrack search <QUERY>` | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
+| `doctrack mv <OLD> <NEW> [--dry-run]` | Move/rename a note and rewrite incoming `[[wikilinks]]` |
+| `doctrack backlinks <NOTE>` | List notes whose wikilinks resolve to `<NOTE>` |
+| `doctrack setup-hooks [TARGET]` | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
+| `doctrack migrate [--dry-run]` | Upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
+
+All query and mutation commands support `--json` and `--root <DIR>`.
 
 Links are graded by confidence. `Exact` comes from a file reference that
 resolves, `Strong` from a backtick identifier matching a parsed symbol, and
@@ -83,57 +86,57 @@ the first two — a fuzzy guess is shown as a hint, never as documentation.
 
 Supported languages: Rust, TypeScript, JavaScript, Python, Go, Java, C, C++.
 
-The same commands are available one-shot from the terminal:
-
-```bash
-doctrack-mcp --coverage
-doctrack-mcp --check-impact src/auth/session.rs
-doctrack-mcp --validate-note features/auth.md
-doctrack-mcp --setup-hooks     # SessionStart + PostToolUse hooks for Claude Code
-doctrack-mcp --help
-```
-
 `DOCTRACK_ROOT` overrides the project root (defaults to the working directory).
 `DOCTRACK_MAX_INDEXED_FILES` caps how many source files a build will parse.
 
-### Editor integration
+### Multi-harness hooks & instructions
+
+Doctrack writes project instructions into canonical `AGENTS.md` (with a 1-line
+`@AGENTS.md` `CLAUDE.md` shim for Claude Code compatibility) and can install
+proactive coverage + note-validation hooks:
+
+```bash
+doctrack setup-hooks auto    # detects .claude, .gemini, .cursor, .codex, .github/hooks, or .git
+doctrack setup-hooks git     # portable git pre-commit validation on .doctrack/ changes
+```
+
+### Editor integration (`doctrack-lsp`)
 
 `doctrack-lsp` is a language server that surfaces the same index in your editor:
-hover over a symbol to see the notes documenting it, and go-to-definition to jump
-between code and docs. Point your editor's LSP client at the `doctrack-lsp`
-binary. `doctrack-lsp --check /path/to/project` dumps the whole index, which is
-the fastest way to see what doctrack thinks your vault says.
+hover over a symbol to see the notes documenting it, go-to-definition to jump
+between code and docs, and get live diagnostics on vault notes. Point your
+editor's LSP client at `doctrack-lsp`. `doctrack-lsp --check .` dumps the whole
+index for debugging.
 
 ## Getting started
 
 ### 1. Initialize your project
 
+Ask your coding agent:
+
 ```
 > doctrack init
 ```
 
-On first run, doctrack will:
+During `doctrack init`, your agent will:
 
-1. **Install dependencies** — Installs the [obsidian skill](https://github.com/bitbonsai/mcpvault) (MCP server for vault operations) if not present
-2. **Configure MCP** — Creates `.mcp.json` with the mcpvault server pointed at `.doctrack/`
-3. **Create the vault** — Sets up `.doctrack/` with Obsidian config and `.gitignore`
-4. **Analyze your codebase** — Reads config files, maps directory structure, identifies features
-5. **Build the knowledge graph** — Creates feature, component, concept, decision, and interface notes
-6. **Write project files** — `README.md`, `CLAUDE.md`, and procedural guides
+1. **Create the vault** — Sets up `.doctrack/` with Obsidian config and `.gitignore`
+2. **Analyze your codebase** — Reads build configs, maps directory structure, identifies modules
+3. **Build the knowledge graph** — Creates feature, component, concept, decision, and interface notes
+4. **Wire project instructions** — Updates `AGENTS.md` (and `@AGENTS.md` in `CLAUDE.md`), `README.md`, and procedural guides
 
-> **Note**: After the first init, you may need to restart Claude Code for the MCP connection to activate. Run `doctrack init` again after restart to complete initialization.
+### 2. Migrating from v2/v3
 
-### 2. Open in Obsidian (optional)
+If an existing repo still uses `CLAUDE.md`, `.mcp.json`, `doctrack-mcp`, or `doctrack/audience/claude`:
+
+```bash
+doctrack migrate --dry-run   # preview changes safely (handles AGENTS.md/CLAUDE.md collisions)
+doctrack migrate             # apply upgrade and validate vault
+```
+
+### 3. Open in Obsidian (optional)
 
 Open `.doctrack/` as a vault in Obsidian to browse the knowledge graph visually. The graph view shows how features, concepts, decisions, and interfaces connect.
-
-### 3. Work normally
-
-After initialization, doctrack activates automatically:
-
-- **Session start** — Reads the vault to orient itself from previous sessions
-- **After code changes** — Updates relevant features, components, and creates decision notes for non-trivial choices
-- **Incremental** — Only touches docs for code that actually changed
 
 ## Vault structure
 
@@ -149,9 +152,9 @@ project/
 │   ├── guides/                     # Procedural docs (build, deploy, test)
 │   ├── specs/                      # OpenAPI, schemas
 │   └── references/                 # Imported pre-existing docs
-├── .mcp.json                       # MCP server config (auto-generated)
-├── README.md
-└── CLAUDE.md                       # Wires up future sessions
+├── AGENTS.md                       # Canonical agent orientation
+├── CLAUDE.md                       # `@AGENTS.md` compatibility shim
+└── README.md
 ```
 
 ### Monorepos
@@ -168,33 +171,6 @@ project/
 ├── decisions/                      # Monorepo-wide decisions
 └── interfaces/                     # Cross-package contracts
 ```
-
-## Dependencies
-
-Doctrack depends on the **obsidian skill** ([bitbonsai/mcpvault](https://github.com/bitbonsai/mcpvault)) for vault operations. This is installed automatically during `doctrack init`. It provides:
-
-- **MCP server** — Read/write/search/tag vault notes
-- **Obsidian CLI** — Open vaults, trigger plugins, daily notes
-- **Git sync** — Backup and sync vaults across devices
-
-## How it works
-
-Doctrack is two skills and an indexer working together:
-
-1. **Doctrack** (this skill) — Defines the knowledge graph schema: what notes to create, what frontmatter, what wikilinks, what tags. It's the brain that decides what to document.
-2. **Obsidian skill** (mcpvault) — Handles the mechanics of reading and writing to the Obsidian vault via MCP tools. It's the hands that do the I/O.
-3. **`doctrack-mcp`** (optional) — Parses your source with tree-sitter and keeps a bidirectional index between code symbols and vault notes, so Claude can tell which docs a change affects instead of guessing.
-
-When Claude starts a session, doctrack detects `.doctrack/`, reads the project config, and loads relevant context. When code changes, doctrack decides which notes to update and delegates the writes to the obsidian skill.
-
-## For teams
-
-The `.doctrack/` vault is committed to git, so the knowledge graph is shared with your team. When multiple agents or team members work concurrently:
-
-- Each agent only updates notes for features it modifies
-- Project config uses append-only mode to avoid conflicts
-- Advisory locking via frontmatter prevents concurrent edits to the same note
-- Post-task reconciliation consolidates changes
 
 ## Contributing
 

@@ -3,30 +3,30 @@ type: reference
 original_path: README.md
 files:
   - README.md
-last_updated: "2026-12-01"
+last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # README Reference
 
-Imported reference summary of `README.md` (unfrozen as of 2026-11-30; see [[decisions/unfreeze-standalone-doctrack|Unfreeze Standalone Doctrack]]).
+Imported reference summary of `README.md` (updated for v4.0.0 CLI-first, harness-agnostic workflow).
 
 ## Overview
 
-`README.md` documents Doctrack's end-user capabilities, installation, and vault layout:
+`README.md` documents Doctrack's capabilities, installation, CLI subcommands, and vault layout:
 
-- **Skill installation**: Copy `skills/doctrack/` into project-local `.claude/skills/` (recommended) or `~/.claude/skills/`.
-- **Companion binaries**: Optional Rust binaries installed via Cargo (`dt-mcp` producing `doctrack-mcp`, and `dt-lsp` producing `doctrack-lsp`) providing tree-sitter indexing across Rust, TypeScript, JavaScript, Python, Go, Java, C, and C++.
-- **Knowledge graph node types**: Features, Components, Concepts, Decisions, Interfaces, Guides, Specs, and References stored in `.doctrack/` and connected via `[[wikilinks]]` and Mermaid diagrams.
-- **Dependencies**: Delegates Obsidian vault I/O to `bitbonsai/mcpvault` via `.mcp.json` and uses `doctrack-mcp` for bidirectional symbol↔note indexing.
+- **Skill installation**: `npx skills add liamstar97/doctrack` into `.agents/skills/` (or `-g` globally), following the open [Agent Skills](https://agentskills.io) standard.
+- **CLI & LSP binaries**: `doctrack` (`crates/dt-cli`) for coverage, validation (`validate`), impact analysis (`impact`), symbol resolution (`resolve`), `refresh`, full-body `search`, backlink-safe `mv`/`backlinks`, multi-harness `setup-hooks`, and v2/v3 → v4 `migrate`; plus optional `doctrack-lsp` (`crates/dt-lsp`) for editor hover, go-to-definition, and live diagnostics.
+- **Knowledge graph & caching**: Standard Obsidian vault in `.doctrack/` paired with atomic `.doctrack/.cache/` (`symbols-v1.json`) mtime/size symbol caching.
+- **Instructions**: Uses canonical `AGENTS.md` with a 1-line `@AGENTS.md` `CLAUDE.md` compatibility shim.
 
 ## Related notes
 
 - [[features/doctrack-skill|doctrack-skill]]
-- [[features/dt-mcp|dt-mcp]]
+- [[features/dt-cli|dt-cli]]
 - [[features/dt-lsp|dt-lsp]]
 - [[concepts/two-half-architecture|Two-Half Architecture]]
 - [[references/contributing|Contributing Guide]]

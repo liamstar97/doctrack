@@ -3,6 +3,7 @@ use std::path::Path;
 use tower_lsp::lsp_types::*;
 
 use dt_index::Index;
+use dt_index::index::WikilinkResolution;
 
 /// Check a vault note for stale references and return diagnostics.
 pub fn check_note(index: &Index, note_path: &Path) -> Vec<Diagnostic> {
@@ -57,15 +58,24 @@ pub fn check_note(index: &Index, note_path: &Path) -> Vec<Diagnostic> {
 
     // Check that wikilinked notes still exist in the vault
     for link in &note.wikilinks {
-        let linked_path = index.vault_root.join(format!("{link}.md"));
-        if !linked_path.exists() {
-            // Try case-insensitive search
-            let found = index
-                .vault_notes
-                .iter()
-                .any(|entry| entry.value().title.eq_ignore_ascii_case(link));
-
-            if !found {
+        match index.resolve_wikilink(link) {
+            WikilinkResolution::Resolved(_) => {}
+            WikilinkResolution::Ambiguous(paths) => {
+                diagnostics.push(Diagnostic {
+                    range: Range {
+                        start: Position::new(0, 0),
+                        end: Position::new(0, 0),
+                    },
+                    severity: Some(DiagnosticSeverity::HINT),
+                    source: Some("doctrack".to_string()),
+                    message: format!(
+                        "Ambiguous wikilink: [[{link}]] — resolves to {} notes",
+                        paths.len()
+                    ),
+                    ..Default::default()
+                });
+            }
+            WikilinkResolution::Broken => {
                 diagnostics.push(Diagnostic {
                     range: Range {
                         start: Position::new(0, 0),

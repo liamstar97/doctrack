@@ -1,0 +1,47 @@
+---
+feature: dt-cli
+type: component
+files:
+  - crates/dt-cli/src/hooks.rs
+  - crates/dt-cli/src/migrate.rs
+  - crates/dt-cli/tests/cli_integration.rs
+last_updated: "2026-12-10"
+status: active
+tags:
+  - doctrack/type/component
+  - doctrack/status/active
+  - doctrack/audience/agent
+---
+# Hooks and Migrate
+
+## Responsibility
+
+Implements multi-harness lifecycle hook installation (`setup_hooks` for `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git`, and `auto`) and deterministic v2/v3 → v4 repository migration (`migrate` with a 6-case `AGENTS.md`/`CLAUDE.md` collision state machine), verified by `crates/dt-cli/tests/cli_integration.rs`.
+
+## Internal Logic
+
+`setup_hooks` merges `doctrack coverage` and stdin-JSON `.doctrack/*.md` validation hooks into each harness's native config (`merge_json_hooks_file`, replacing any legacy `doctrack-mcp`/`mcp__obsidian__` entries identified by `is_doctrack_hook`) or installs a marker-guarded `pre-commit` script (`install_git_hook`). `migrate` cleans `doctrack`/`mcpvault` entries from `.mcp.json`, upgrades legacy hooks, reconciles `AGENTS.md`/`CLAUDE.md` using `<!-- doctrack:start/end -->` markers across all 6 collision cases without deleting custom content on ambiguous mentions, adds `.cache/` to `.doctrack/.gitignore`, and rewrites YAML frontmatter tags/versions.
+
+```mermaid
+flowchart TD
+    Mig[migrate] --> MCP[migrate_mcp_json]
+    Mig --> Hooks[install_claude_hooks]
+    Mig --> Inst[migrate_instruction_files]
+    Inst --> Cases[6 InstructionCase handlers]
+    Mig --> Vault[migrate_vault]
+    Vault --> Val[count_vault_validation]
+```
+
+## Key Symbols
+
+- Hooks (`hooks.rs`): `HookTarget` (`parse`, `as_str`), `InstalledHook`, `SetupHooksReport`, `setup_hooks`, `format_setup_hooks`, `has_legacy_claude_hooks`, `install_claude_hooks`, `install_gemini_hooks`, `install_cursor_hooks`, `install_codex_hooks`, `install_copilot_hooks`, `install_git_hook`, `detect_targets`, `resolve_git_dir`, `merge_json_hooks_file`, `is_doctrack_hook`, `SESSION_COVERAGE_CMD`, `STDIN_VALIDATE_CMD`, `GIT_MARKER_START`, `GIT_MARKER_END`.
+- Migrate (`migrate.rs`): `MigrateOptions`, `InstructionCase`, `MigrateReport`, `DoctrackPresence`, `migrate`, `managed_agents_block`, `migrate_mcp_json`, `inspect_doctrack_section`, `markdown_heading_level`, `upsert_agents_content`, `append_block`, `strip_clean_doctrack_block`, `has_agents_import`, `prepend_agents_import`, `is_symlink`, `file_exists_or_symlink`, `migrate_instruction_files`, `write_new_file`, `write_if_changed`, `migrate_vault`, `rewrite_note_frontmatter`, `collect_cleanup_hints`, `count_vault_validation`, `format_migrate`, `rel_display`, `MARKER_START`, `MARKER_END`, `TARGET_VERSION`.
+- Integration suite (`crates/dt-cli/tests/cli_integration.rs`): `Fixture`, `TempDir`, `cli_query_commands_and_json_parity`, `validate_exit_codes_and_schema_checks`, `mv_and_backlinks_rewrite_preserving_anchors_and_aliases`, `setup_hooks_supports_all_harnesses_and_git_idempotently`, `migrate_handles_all_instruction_collision_cases_and_vault_upgrades`.
+
+## Relationships
+
+- **Parent feature**: [[features/dt-cli|dt-cli]]
+- **Called by**: [[components/dt-cli/cli-entrypoint|CLI Entrypoint]]
+- **Uses**: [[components/dt-index/index-store|Index Store]], [[components/dt-index/vault-validator|Vault Validator]]
+- **Decisions**: [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]]
+- **Interfaces**: [[interfaces/cli-surface|CLI Surface]]

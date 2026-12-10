@@ -4,12 +4,12 @@ type: component
 files:
   - crates/dt-watch/src/lib.rs
   - crates/dt-watch/src/watcher.rs
-last_updated: "2026-12-01"
+last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # Debounced Watcher
 
@@ -40,5 +40,5 @@ flowchart TD
 
 - **Parent feature**: [[features/dt-watch|dt-watch]]
 - **Calls**: [[components/dt-index/index-store|Index Store]], [[components/dt-index/vault-parser|Vault Parser]], [[components/dt-index/symbol-extractor|Symbol Extractor]]
-- **Consumed by**: [[components/dt-mcp/mcp-tools|MCP Tools]], [[components/dt-lsp/lsp-server|LSP Server]]
+- **Consumed by**: [[components/dt-lsp/lsp-server|LSP Server]]
 - **Concepts**: [[concepts/incremental-reindexing|Incremental Reindexing]]

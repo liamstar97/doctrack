@@ -1,23 +1,23 @@
 [package]
-name = "dt-mcp"
-description = "MCP server for doctrack — exposes code↔doc index to Claude Code"
+name = "doctrack"
+description = "Codebase knowledge graph CLI — tree-sitter code↔doc index, validation, and migration"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "dt_cli"
+path = "src/lib.rs"
+
 [[bin]]
-name = "doctrack-mcp"
+name = "doctrack"
 path = "src/main.rs"
 
 [dependencies]
 dt-index = { path = "../dt-index" }
-dt-watch = { path = "../dt-watch" }
-rmcp.workspace = true
-schemars.workspace = true
-tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-chrono = "0.4"
+chrono.workspace = true
 nucleo-matcher.workspace = true
 walkdir.workspace = true
 tracing.workspace = true

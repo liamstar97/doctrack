@@ -497,3 +497,164 @@ fn multi_language_symbol_extraction() {
         );
     }
 }
+
+#[test]
+fn resolves_wikilinks_with_anchors_stems_titles_and_detects_ambiguity() {
+    use dt_index::index::WikilinkResolution;
+
+    let fx = Fixture::new("wikilinks");
+    let auth = fx.note(
+        "features/auth.md",
+        "---\ntype: feature\n---\n\n# Authentication\n\nCore auth.\n",
+    );
+    let idx_a = fx.note(
+        "features/index.md",
+        "---\ntype: feature\n---\n\n# Index Feature\n",
+    );
+    let idx_b = fx.note(
+        "components/dt-index/index.md",
+        "---\ntype: component\n---\n\n# Index Component\n",
+    );
+    let caller = fx.note(
+        "concepts/flow.md",
+        "---\ntype: concept\n---\n\n# Flow\n\n\
+         Uses [[features/auth#Architecture|Auth]], [[auth#^blk1]], [[auth.md]], \
+         [[authentication]], [[#Local]], and [[missing-note]].\n",
+    );
+
+    let index = fx.index();
+    assert_eq!(
+        index.resolve_wikilink("features/auth#Architecture"),
+        WikilinkResolution::Resolved(auth.clone())
+    );
+    assert_eq!(
+        index.resolve_wikilink("auth#^blk1"),
+        WikilinkResolution::Resolved(auth.clone())
+    );
+    assert_eq!(
+        index.resolve_wikilink("auth.md"),
+        WikilinkResolution::Resolved(auth.clone())
+    );
+    assert_eq!(
+        index.resolve_wikilink("authentication"),
+        WikilinkResolution::Resolved(auth.clone())
+    );
+    assert_eq!(
+        index.resolve_wikilink("missing-note"),
+        WikilinkResolution::Broken
+    );
+
+    match index.resolve_wikilink("index") {
+        WikilinkResolution::Ambiguous(paths) => {
+            assert_eq!(paths.len(), 2);
+            assert!(paths.contains(&idx_a));
+            assert!(paths.contains(&idx_b));
+        }
+        other => panic!("expected Ambiguous for `index`, got {other:?}"),
+    }
+
+    let backlinks = index.backlinks_for_note(&auth);
+    assert!(!backlinks.is_empty());
+    assert!(backlinks.iter().all(|(p, _)| p == &caller));
+}
+
+#[test]
+fn symbol_cache_persists_hits_invalidates_and_recovers_from_corruption() {
+    let fx = Fixture::new("cache");
+    let code = fx.write("src/lib.rs", "pub fn alpha() {}\n");
+    fx.note(
+        "features/lib.md",
+        "---\ntype: feature\nfiles:\n  - src/lib.rs\n---\n\n# Lib\n",
+    );
+
+    let idx1 = fx.index();
+    assert_eq!(idx1.definitions_of("alpha").len(), 1);
+    let cache_path = fx.root.join(".doctrack/.cache/symbols-v1.json");
+    assert!(
+        cache_path.exists(),
+        "expected symbol cache file to be written"
+    );
+
+    // `.cache/` must never be indexed as vault notes
+    assert_eq!(idx1.vault_notes.len(), 1);
+
+    // Warm build hits cache
+    let idx2 = fx.index();
+    assert_eq!(idx2.definitions_of("alpha").len(), 1);
+
+    // Editing file size/mtime invalidates cache entry cleanly
+    fs::write(&code, "pub fn beta_updated_symbol() {}\n").unwrap();
+    let idx3 = fx.index();
+    assert!(idx3.definitions_of("alpha").is_empty());
+    assert_eq!(idx3.definitions_of("beta_updated_symbol").len(), 1);
+
+    // Corrupt cache file recovers transparently
+    fs::write(&cache_path, "{ not valid json").unwrap();
+    let idx4 = fx.index();
+    assert_eq!(idx4.definitions_of("beta_updated_symbol").len(), 1);
+}
+
+#[test]
+fn build_vault_only_skips_symbol_extraction() {
+    let fx = Fixture::new("vault-only");
+    fx.write("src/auth.rs", SESSION_RS);
+    let note = fx.note(
+        "features/auth.md",
+        "---\ntype: feature\nfiles:\n  - src/auth.rs\n---\n\n# Auth\n",
+    );
+
+    let index = Index::new(fx.root.clone(), fx.root.join(".doctrack"));
+    index.build_vault_only().unwrap();
+
+    assert_eq!(index.vault_notes.len(), 1);
+    assert!(index.code_symbols.is_empty());
+    let parsed = index.vault_notes.get(&note).unwrap();
+    assert_eq!(index.resolve_file_ref(&parsed.file_refs[0]).len(), 1);
+}
+
+#[test]
+fn validate_note_checks_refs_wikilinks_tags_and_mermaid() {
+    use dt_index::validate::{IssueKind, validate_note};
+
+    let fx = Fixture::new("validate");
+    fx.write("src/ok.rs", "pub fn ok() {}\n");
+    let valid_agent = fx.note(
+        "features/valid-agent.md",
+        "---\ntype: feature\nstatus: active\nfiles:\n  - src/ok.rs\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n\n# Valid Agent\n\nSee [[legacy-claude#Details|Legacy]].\n\n```mermaid\ngraph TD\n    A[Valid Agent] --> B[Legacy]\n    class A,B internal-link;\n```\n",
+    );
+    let legacy_claude = fx.note(
+        "features/legacy-claude.md",
+        "---\ntype: feature\nstatus: active\nfiles:\n  - src/ok.rs\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/claude\n---\n\n# Legacy Claude\n",
+    );
+    let bad = fx.note(
+        "features/bad.md",
+        "---\ntype: feature\nfiles:\n  - src/missing.rs\n  - src/ok.rs:99\ntags:\n  - doctrack/type/feature\n  - custom/stray\n---\n\n# Bad\n\nBroken [[nowhere]].\n\n```mermaid\ngraph TD\n    A[[Bad]] --> B\n    classDef x fill:#e1f5fe\n```\n",
+    );
+
+    let index = Index::new(fx.root.clone(), fx.root.join(".doctrack"));
+    index.build_vault_only().unwrap();
+
+    let v_agent = validate_note(&index, &valid_agent).unwrap();
+    assert!(
+        v_agent.issues.is_empty(),
+        "expected no issues, got: {:?}",
+        v_agent.issues
+    );
+
+    let v_legacy = validate_note(&index, &legacy_claude).unwrap();
+    assert!(
+        v_legacy.issues.is_empty(),
+        "legacy doctrack/audience/claude should remain accepted: {:?}",
+        v_legacy.issues
+    );
+
+    let v_bad = validate_note(&index, &bad).unwrap();
+    let kinds: Vec<IssueKind> = v_bad.issues.iter().map(|i| i.kind).collect();
+    assert!(kinds.contains(&IssueKind::StaleFileRef));
+    assert!(kinds.contains(&IssueKind::StaleLineRef));
+    assert!(kinds.contains(&IssueKind::BrokenWikilink));
+    assert!(kinds.contains(&IssueKind::StrayTag));
+    assert!(kinds.contains(&IssueKind::MissingTagCategory));
+    assert!(kinds.contains(&IssueKind::MermaidWikilink));
+    assert!(kinds.contains(&IssueKind::MermaidHexColor));
+}

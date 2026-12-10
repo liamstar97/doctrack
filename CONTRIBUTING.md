@@ -4,45 +4,52 @@
 
 ```
 doctrack/
-├── .doctrack/                # Self-tracked Obsidian knowledge graph vault
+├── .doctrack/                    # Self-tracked Obsidian knowledge graph vault
 ├── crates/
-│   ├── dt-index/             # The code↔doc index. Everything else wraps this.
-│   │   ├── src/vault.rs      #   Parse a note: frontmatter, refs, wikilinks, idents
-│   │   ├── src/symbols.rs    #   Tree-sitter symbol extraction, per language
-│   │   ├── src/matching.rs   #   Link notes to symbols across three confidence tiers
-│   │   ├── src/index.rs      #   The maps, resolution, and incremental updates
-│   │   └── tests/            #   Fixture-based end-to-end tests
-│   ├── dt-mcp/               # MCP server + one-shot CLI (binary: doctrack-mcp)
-│   ├── dt-lsp/               # LSP server for editors (binary: doctrack-lsp)
-│   └── dt-watch/             # File watcher feeding incremental index updates
-├── skills/doctrack/SKILL.md  # The skill — knowledge graph schema and workflows
-├── scripts/evaluate_vault.py # Vault quality benchmarking
-├── benchmarks/               # Recorded benchmark runs
-├── docs/ANALYSIS.md          # Architecture and known-issue backlog
-├── .envrc                    # Optional direnv config (local binaries + DOCTRACK_ROOT)
-└── .github/workflows/ci.yml  # fmt, clippy, test
+│   ├── dt-index/                 # The code↔doc index. Everything else wraps this.
+│   │   ├── src/vault.rs          #   Parse notes: frontmatter, refs, wikilinks, idents
+│   │   ├── src/symbols.rs        #   Tree-sitter symbol extraction, per language
+│   │   ├── src/matching.rs       #   Link notes to symbols across three confidence tiers
+│   │   ├── src/cache.rs          #   Atomic mtime/size symbol cache (.doctrack/.cache/)
+│   │   ├── src/validate.rs       #   Shared file-ref, wikilink, tag, and Mermaid validator
+│   │   ├── src/index.rs          #   The maps, resolution, and incremental updates
+│   │   └── tests/                #   Fixture-based end-to-end tests
+│   ├── dt-cli/                   # CLI indexer, validator, mover, hooks, migrator (`doctrack`)
+│   ├── dt-lsp/                   # LSP server for editors (`doctrack-lsp`)
+│   └── dt-watch/                 # File watcher feeding incremental index updates
+├── skills/doctrack/
+│   ├── SKILL.md                  # Lean agent skill entrypoint (agentskills.io standard)
+│   └── references/               # Progressive-disclosure templates, init, migrations, harnesses
+├── scripts/evaluate_vault.py     # Vault quality benchmarking
+├── benchmarks/                   # Recorded benchmark runs
+├── docs/ANALYSIS.md              # Architecture and known-issue backlog
+├── AGENTS.md                     # Canonical agent instructions (`CLAUDE.md` -> `@AGENTS.md`)
+├── .envrc                        # Optional direnv config (local binaries + DOCTRACK_ROOT)
+└── .github/workflows/ci.yml      # fmt, clippy, test, release build, self-vault validate
 ```
 
 ## Architecture
 
 Doctrack has two halves that are worth keeping straight.
 
-**The skill** (`skills/doctrack/SKILL.md`) defines the knowledge graph: what notes
-to create, what frontmatter, what wikilinks, what tags. It never calls MCP tools
-directly — it describes *what* to do and delegates the mechanics of reading and
-writing notes to the obsidian skill ([bitbonsai/mcpvault](https://github.com/bitbonsai/mcpvault)).
+**The skill** (`skills/doctrack/SKILL.md` + `skills/doctrack/references/`) defines
+the knowledge graph: what notes to create, what frontmatter, what wikilinks,
+what tags. Agents read and write `.doctrack/` using native file tools and
+invoke the `doctrack` CLI for indexing, validation, backlink-safe moves, and
+refresh planning.
 
 **The Rust workspace** builds a bidirectional index between code symbols and
-vault notes, and exposes it two ways: as MCP tools for Claude Code, and as an
-LSP server for editors. The dependency order is
-`dt-index ← dt-watch ← {dt-mcp, dt-lsp}`; `dt-index` has no knowledge of MCP or
-LSP and should stay that way.
+vault notes, and exposes it two ways: as the harness-agnostic `doctrack` CLI
+(`dt-cli`), and as an LSP server for editors (`dt-lsp`). The dependency order is
+`dt-index ← dt-watch ← dt-lsp` and `dt-index ← dt-cli`; `dt-index` has no
+knowledge of CLI flags, harnesses, or LSP and should stay that way.
 
 ### How linking works
 
 `Index::build` runs four phases: walk the project for a filename lookup table,
-parse every vault note, extract symbols from every parseable source file, then
-link notes to symbols. Links carry a `MatchConfidence`:
+parse every vault note, extract symbols from every parseable source file (with
+`.doctrack/.cache/` mtime/size caching), then link notes to symbols. Links carry
+a `MatchConfidence`:
 
 | Tier | Confidence | Source |
 |------|-----------|--------|
@@ -51,7 +58,7 @@ link notes to symbols. Links carry a `MatchConfidence`:
 | 3 | `Fuzzy` | Title-to-filename similarity, used only when the note has no `Exact` link |
 
 **`Fuzzy` links are guesses.** Anything that reports documentation as fact —
-coverage numbers, `check_impact`, "undocumented files" — must filter them out
+coverage numbers, `impact`, "undocumented files" — must filter them out
 with `MatchConfidence::is_verified()` or `Index::verified_docs_for_symbol`.
 
 ## Working on the Rust crates
@@ -62,7 +69,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-CI runs all three plus a release build of both binaries. Keep it green.
+CI runs all three, builds release binaries, validates this repository's `.doctrack/`
+vault, and smoke-tests `scripts/evaluate_vault.py`. Keep it green.
 
 ### Adding a language
 
@@ -80,16 +88,18 @@ silently unsupported for exactly this reason until a test caught it. The
 
 ### Testing against a real project
 
-If you use `direnv` in this repo (`direnv allow`), `target/release` and `target/debug` are automatically placed on `PATH` and `DOCTRACK_ROOT` is pinned to the checkout. Otherwise export `PATH` manually:
+If you use `direnv` in this repo (`direnv allow`), `target/release` and
+`target/debug` are automatically placed on `PATH` and `DOCTRACK_ROOT` is pinned
+to the checkout. Otherwise export `PATH` manually:
 
 ```bash
 cargo build --release
 export PATH="$PWD/target/release:$PATH"
 
 cd /path/to/some/project
-DOCTRACK_ROOT="$(pwd)" doctrack-mcp --coverage
-DOCTRACK_ROOT="$(pwd)" doctrack-mcp --check-impact src/some/file.rs
-DOCTRACK_ROOT="$(pwd)" doctrack-mcp --validate-note features/auth.md
+doctrack --root "$(pwd)" coverage
+doctrack --root "$(pwd)" validate --all
+doctrack --root "$(pwd)" impact src/some/file.rs
 doctrack-lsp --check "$(pwd)"          # full index dump, useful for debugging
 ```
 
@@ -97,21 +107,23 @@ Set `RUST_LOG=dt_index=debug` to see what the indexer skipped and why.
 
 ## Working on the skill
 
-All skill logic lives in `skills/doctrack/SKILL.md`.
+The skill follows the [Agent Skills](https://agentskills.io) progressive-disclosure
+layout: keep `skills/doctrack/SKILL.md` concise (<500 lines, `description` ≤1,024
+chars) and place deep templates, init phases, migrations, and harness guides
+under `skills/doctrack/references/`.
 
-| Section | What it controls |
-|---------|-----------------|
-| Knowledge graph structure | Node types, wikilink patterns |
-| Tag taxonomy | How notes are categorized |
-| Session init | How Claude orients at session start |
-| Note templates | Frontmatter and content structure per note type |
-| Project initialization | The full init workflow |
-| Version tracking | Migration paths between versions |
+| File | What it controls |
+|------|-----------------|
+| `skills/doctrack/SKILL.md` | Core schema, tag taxonomy, session/code/refresh loops, CLI table |
+| `references/templates.md` | Note frontmatter/body templates, Mermaid and file-path rules |
+| `references/init-workflow.md` | Resumable 4-phase init and monorepo workflow |
+| `references/migrations.md` | Version history and v1/v2/v3 → v4 migration guides |
+| `references/harness-integration.md` | Skill install, `AGENTS.md`, `setup-hooks`, `doctrack-lsp` |
 
 Tips:
 
-- Explain "why", not just "what" — Claude follows instructions better with reasoning.
-- Use templates and examples; they produce consistent output.
+- Explain "why", not just "what" — agents follow instructions more reliably with reasoning.
+- Keep wording model- and harness-agnostic.
 - Test on real codebases, not mock projects.
 
 ### Measuring skill changes
@@ -120,9 +132,8 @@ Tips:
 content quality, and can diff against a previous run:
 
 ```bash
-pip install pyyaml
-python scripts/evaluate_vault.py /path/to/project -o benchmarks/myproject-run1.json
-python scripts/evaluate_vault.py /path/to/project --compare benchmarks/myproject-run1.json
+uv run --with pyyaml python scripts/evaluate_vault.py /path/to/project -o benchmarks/myproject-run1.json
+uv run --with pyyaml python scripts/evaluate_vault.py /path/to/project --compare benchmarks/myproject-run1.json
 ```
 
 Committed runs live in `benchmarks/`. Record one before and after a substantive
@@ -145,7 +156,7 @@ the last recorded benchmark run.
 
 **Language coverage** — more grammars, framework-specific documentation patterns.
 
-**Migration** — smoother v1/v2 → v3, and importing from JSDoc, Sphinx, and
+**Migration** — smoother v1/v2/v3 → v4, and importing from JSDoc, Sphinx, and
 similar.
 
 ## Submitting changes
