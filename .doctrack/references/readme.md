@@ -18,8 +18,8 @@ Imported reference summary of `README.md` (updated for v4.0.0 CLI-first, harness
 
 `README.md` documents Doctrack's capabilities, installation, CLI subcommands, and vault layout:
 
-- **Skill installation**: `npx skills add liamstar97/doctrack` into `.agents/skills/` (or `-g` globally), following the open [Agent Skills](https://agentskills.io) standard.
-- **CLI & LSP binaries**: `doctrack` (`crates/dt-cli`) for coverage, validation (`validate`), impact analysis (`impact`), symbol resolution (`resolve`), `refresh`, full-body `search`, backlink-safe `mv`/`backlinks`, multi-harness `setup-hooks`, and v2/v3 → v4 `migrate`; plus optional `doctrack-lsp` (`crates/dt-lsp`) for editor hover, go-to-definition, and live diagnostics.
+- **One-command installation**: `npx github:liamstar97/doctrack` (`scripts/install.mjs`), `install.sh`, and `install.ps1` install prebuilt `doctrack` and `doctrack-lsp` binaries plus `.agents/skills/doctrack/` via `doctrack install-skill` (plus `npx skills add liamstar97/doctrack` and `cargo binstall` alternatives).
+- **CLI & LSP binaries**: `doctrack` (`crates/dt-cli`) for coverage, validation (`validate`), impact analysis (`impact`), symbol resolution (`resolve`), `refresh`, full-body `search`, backlink-safe `mv`/`backlinks`, multi-harness `setup-hooks`, v2/v3 → v4 `migrate`, embedded `install-skill`, and GitHub Release `update`; plus optional `doctrack-lsp` (`crates/dt-lsp`) for editor hover, go-to-definition, and live diagnostics.
 - **Knowledge graph & caching**: Standard Obsidian vault in `.doctrack/` paired with atomic `.doctrack/.cache/` (`symbols-v1.json`) mtime/size symbol caching.
 - **Instructions**: Uses canonical `AGENTS.md` with a 1-line `@AGENTS.md` `CLAUDE.md` compatibility shim.
 

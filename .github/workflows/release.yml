@@ -1,0 +1,159 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+            ext: tar.gz
+            bin_ext: ""
+            native: true
+          - target: x86_64-apple-darwin
+            os: macos-14
+            ext: tar.gz
+            bin_ext: ""
+            native: false
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            ext: tar.gz
+            bin_ext: ""
+            native: true
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            ext: tar.gz
+            bin_ext: ""
+            native: true
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            ext: zip
+            bin_ext: ".exe"
+            native: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: tag
+        shell: bash
+        run: |
+          cargo_ver="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [[ -z "$cargo_ver" ]]; then
+            echo "Could not parse workspace version from Cargo.toml" >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF_NAME}"
+            if [[ "${tag#v}" != "$cargo_ver" ]]; then
+              echo "Tag ${tag} does not match Cargo.toml version ${cargo_ver}" >&2
+              exit 1
+            fi
+          else
+            tag="v${cargo_ver}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $tag (Cargo version: $cargo_ver)"
+
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "${{ matrix.target }}"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build release binaries
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: always
+          RUSTFLAGS: -D warnings
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --workspace --release --bins --target "${{ matrix.target }}"
+
+      - name: Verify built binaries
+        shell: bash
+        run: |
+          cli="target/${{ matrix.target }}/release/doctrack${{ matrix.bin_ext }}"
+          lsp="target/${{ matrix.target }}/release/doctrack-lsp${{ matrix.bin_ext }}"
+          if [[ "${{ matrix.native }}" == "true" ]]; then
+            "$cli" --version
+            "$lsp" --version
+          else
+            file "$cli"
+            file "$lsp"
+          fi
+
+      - name: Package Unix archive
+        if: matrix.ext == 'tar.gz'
+        shell: bash
+        run: |
+          tag="${{ steps.tag.outputs.tag }}"
+          pkg="doctrack-${tag}-${{ matrix.target }}"
+          mkdir -p "$pkg"
+          cp "target/${{ matrix.target }}/release/doctrack" "$pkg/"
+          cp "target/${{ matrix.target }}/release/doctrack-lsp" "$pkg/"
+          cp README.md LICENSE "$pkg/"
+          tar -czf "${pkg}.tar.gz" "$pkg"
+          rm -rf "$pkg"
+
+      - name: Package Windows archive
+        if: matrix.ext == 'zip'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.tag.outputs.tag }}"
+          $pkg = "doctrack-$tag-${{ matrix.target }}"
+          New-Item -ItemType Directory -Path $pkg -Force | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\doctrack.exe" "$pkg\"
+          Copy-Item "target\${{ matrix.target }}\release\doctrack-lsp.exe" "$pkg\"
+          Copy-Item "README.md", "LICENSE" "$pkg\"
+          Compress-Archive -Path $pkg -DestinationPath "$pkg.zip" -Force
+          Remove-Item -Recurse -Force $pkg
+
+      - name: Upload release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.target }}
+          path: doctrack-${{ steps.tag.outputs.tag }}-${{ matrix.target }}.${{ matrix.ext }}
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums and copy installer scripts
+        run: |
+          cp install.sh install.ps1 dist/
+          (cd dist && sha256sum doctrack-*.tar.gz doctrack-*.zip | sort -k2 > checksums.txt)
+          cat dist/checksums.txt
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/* \
+            --title "Doctrack ${{ github.ref_name }}" \
+            --generate-notes

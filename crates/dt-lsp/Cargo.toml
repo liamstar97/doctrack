@@ -4,6 +4,15 @@ description = "LSP server for bidirectional code↔documentation navigation"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/doctrack-v{ version }-{ target }.{ archive-format }"
+bin-dir = "doctrack-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
 
 [[bin]]
 name = "doctrack-lsp"

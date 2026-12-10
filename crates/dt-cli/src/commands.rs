@@ -1031,32 +1031,463 @@ pub fn backlinks(root: &Path, target_arg: &str) -> Result<BacklinksReport> {
     })
 }
 
-/// `doctrack update`
-pub fn run_update(version_banner: &str) -> Result<()> {
-    println!("{version_banner}");
-    println!("Updating doctrack binaries from GitHub...\n");
+/// Options for `doctrack update`.
+#[derive(Debug, Clone, Default)]
+pub struct UpdateOptions {
+    pub no_lsp: bool,
+    pub from_source: bool,
+    pub version: Option<String>,
+    pub bin_dir: Option<PathBuf>,
+}
 
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn current_release_target() -> Option<&'static str> {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        Some("aarch64-apple-darwin")
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        Some("x86_64-apple-darwin")
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+    {
+        Some("x86_64-unknown-linux-gnu")
+    }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64", target_env = "gnu"))]
+    {
+        Some("aarch64-unknown-linux-gnu")
+    }
+    #[cfg(all(target_os = "windows", target_arch = "x86_64", target_env = "msvc"))]
+    {
+        Some("x86_64-pc-windows-msvc")
+    }
+    #[cfg(not(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"),
+        all(target_os = "linux", target_arch = "aarch64", target_env = "gnu"),
+        all(target_os = "windows", target_arch = "x86_64", target_env = "msvc"),
+    )))]
+    {
+        None
+    }
+}
+
+fn is_cargo_target_dir(dir: &Path) -> bool {
+    let is_profile = matches!(
+        dir.file_name().and_then(|s| s.to_str()),
+        Some("release" | "debug")
+    );
+    is_profile
+        && dir
+            .ancestors()
+            .take(3)
+            .any(|a| a.file_name().and_then(|s| s.to_str()) == Some("target"))
+}
+
+fn default_local_bin_dir() -> Result<PathBuf> {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .context("could not determine home directory for default ~/.local/bin")?;
+    Ok(home.join(".local").join("bin"))
+}
+
+fn resolve_update_bin_dir(override_dir: Option<&Path>) -> Result<PathBuf> {
+    if let Some(dir) = override_dir {
+        return Ok(dir.to_path_buf());
+    }
+    if let Some(env_dir) = std::env::var_os("DOCTRACK_INSTALL_DIR").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(env_dir));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        if is_cargo_target_dir(parent) {
+            let fallback = default_local_bin_dir()?;
+            println!(
+                "Note: running from build directory ({}); installing into {}",
+                parent.display(),
+                fallback.display()
+            );
+            return Ok(fallback);
+        }
+        return Ok(parent.to_path_buf());
+    }
+    default_local_bin_dir()
+}
+
+fn normalize_release_tag(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with('v') {
+        trimmed.to_string()
+    } else {
+        format!("v{trimmed}")
+    }
+}
+
+fn expected_sha256_for_archive(checksums: &str, archive_name: &str) -> Option<String> {
+    for line in checksums.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(hash) = parts.next() else {
+            continue;
+        };
+        let Some(file_part) = parts.next() else {
+            continue;
+        };
+        let clean = file_part.trim_start_matches('*');
+        if clean == archive_name || clean.ends_with(&format!("/{archive_name}")) {
+            return Some(hash.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+fn run_cargo_update(no_lsp: bool) -> Result<()> {
     let repo = "https://github.com/liamstar97/doctrack.git";
 
-    println!("Installing doctrack (dt-cli)...");
+    println!("Installing doctrack (dt-cli) from source via cargo...");
     let cli_status = std::process::Command::new("cargo")
         .args(["install", "--git", repo, "doctrack", "--force"])
         .status()
         .context("running cargo install for doctrack")?;
 
-    println!("\nInstalling doctrack-lsp (dt-lsp)...");
-    let lsp_status = std::process::Command::new("cargo")
-        .args(["install", "--git", repo, "dt-lsp", "--force"])
-        .status()
-        .context("running cargo install for dt-lsp")?;
+    let lsp_ok = if no_lsp {
+        true
+    } else {
+        println!("\nInstalling doctrack-lsp (dt-lsp) from source via cargo...");
+        let lsp_status = std::process::Command::new("cargo")
+            .args(["install", "--git", repo, "dt-lsp", "--force"])
+            .status()
+            .context("running cargo install for dt-lsp")?;
+        lsp_status.success()
+    };
 
     println!();
-    if cli_status.success() && lsp_status.success() {
-        println!("Both binaries updated successfully.");
-        println!("Restart your editor for doctrack-lsp changes to take effect.");
+    if cli_status.success() && lsp_ok {
+        println!("Updated doctrack from source successfully.");
+        if !no_lsp {
+            println!("Restart your editor for doctrack-lsp changes to take effect.");
+        }
+        println!("Tip: Run `doctrack install-skill` (or `--global`) to refresh skill files.");
         Ok(())
     } else {
-        bail!("One or more binary installations failed — check output above.")
+        bail!("One or more cargo installations failed — check output above.")
+    }
+}
+
+#[cfg(unix)]
+fn resolve_latest_tag_unix(base_url: &str) -> Result<String> {
+    let latest_url = format!("{base_url}/latest");
+    let out = std::process::Command::new("curl")
+        .args([
+            "-fsSLI",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{url_effective}",
+            &latest_url,
+        ])
+        .output()
+        .context("invoking curl to resolve latest release tag")?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        bail!("failed to resolve {latest_url}: {}", stderr.trim());
+    }
+    let final_url = String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    let (_, tag) = final_url
+        .rsplit_once("/tag/")
+        .filter(|(_, t)| !t.is_empty() && !t.contains('/'))
+        .with_context(|| format!("could not extract release tag from URL `{final_url}`"))?;
+    Ok(tag.to_string())
+}
+
+#[cfg(unix)]
+fn curl_download(url: &str, dest: &Path) -> Result<()> {
+    let status = std::process::Command::new("curl")
+        .args(["-fsSL", url, "-o"])
+        .arg(dest)
+        .status()
+        .with_context(|| format!("running curl for {url}"))?;
+    if !status.success() {
+        bail!("download failed for {url}");
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn sha256_file_unix(path: &Path) -> Result<String> {
+    for (cmd, args) in [("sha256sum", vec![]), ("shasum", vec!["-a", "256"])] {
+        if let Ok(out) = std::process::Command::new(cmd)
+            .args(&args)
+            .arg(path)
+            .output()
+            && out.status.success()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if let Some(hex) = text.split_whitespace().next() {
+                return Ok(hex.to_ascii_lowercase());
+            }
+        }
+    }
+    bail!("neither `sha256sum` nor `shasum` was found on PATH to verify release checksum")
+}
+
+#[cfg(unix)]
+fn atomic_install_unix(src: &Path, dest: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let parent = dest.parent().context("destination has no parent")?;
+    std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+    let name = dest
+        .file_name()
+        .and_then(|n| n.to_str())
+        .context("invalid binary name")?;
+    let tmp = parent.join(format!(".{name}.tmp.{}", std::process::id()));
+    std::fs::copy(src, &tmp).with_context(|| format!("copying {}", src.display()))?;
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
+        .with_context(|| format!("chmod 755 {}", tmp.display()))?;
+    std::fs::rename(&tmp, dest)
+        .with_context(|| format!("moving {} into {}", tmp.display(), dest.display()))?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn run_prebuilt_update(opts: &UpdateOptions) -> Result<()> {
+    let target = current_release_target()
+        .context("no prebuilt release archive is published for this OS/architecture")?;
+    let bin_dir = resolve_update_bin_dir(opts.bin_dir.as_deref())?;
+    let base_url = std::env::var("DOCTRACK_RELEASE_BASE_URL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "https://github.com/liamstar97/doctrack/releases".to_string());
+    let base_url = base_url.trim_end_matches('/');
+
+    let tag = match &opts.version {
+        Some(v) => normalize_release_tag(v),
+        None => resolve_latest_tag_unix(base_url)?,
+    };
+
+    let folder_name = format!("doctrack-{tag}-{target}");
+    let archive_name = format!("{folder_name}.tar.gz");
+    let archive_url = format!("{base_url}/download/{tag}/{archive_name}");
+    let checksums_url = format!("{base_url}/download/{tag}/checksums.txt");
+
+    let work_dir = std::env::temp_dir().join(format!("doctrack-update-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work_dir);
+    std::fs::create_dir_all(&work_dir)?;
+    let _guard = TempDirGuard(work_dir.clone());
+
+    let archive_path = work_dir.join(&archive_name);
+    let checksums_path = work_dir.join("checksums.txt");
+
+    println!("Downloading {archive_name} ({tag})...");
+    curl_download(&archive_url, &archive_path)?;
+    curl_download(&checksums_url, &checksums_path)?;
+
+    let checksums =
+        std::fs::read_to_string(&checksums_path).context("reading downloaded checksums.txt")?;
+    let expected = expected_sha256_for_archive(&checksums, &archive_name)
+        .with_context(|| format!("`{archive_name}` not listed in checksums.txt"))?;
+    let actual = sha256_file_unix(&archive_path)?;
+    if expected != actual {
+        bail!("SHA256 mismatch for {archive_name}: expected {expected}, got {actual}");
+    }
+
+    let extract_dir = work_dir.join("extracted");
+    std::fs::create_dir_all(&extract_dir)?;
+    let tar_status = std::process::Command::new("tar")
+        .args(["-xzf"])
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(&extract_dir)
+        .status()
+        .context("running tar to extract release archive")?;
+    if !tar_status.success() {
+        bail!("failed to extract {archive_name}");
+    }
+
+    let pkg_dir = extract_dir.join(&folder_name);
+    atomic_install_unix(&pkg_dir.join("doctrack"), &bin_dir.join("doctrack"))?;
+    if !opts.no_lsp {
+        atomic_install_unix(&pkg_dir.join("doctrack-lsp"), &bin_dir.join("doctrack-lsp"))?;
+    }
+
+    println!(
+        "\nUpdated doctrack{} to {tag} in {}.",
+        if opts.no_lsp { "" } else { " and doctrack-lsp" },
+        bin_dir.display()
+    );
+    if !opts.no_lsp {
+        println!("Restart your editor for doctrack-lsp changes to take effect.");
+    }
+    println!("Tip: Run `doctrack install-skill` (or `--global`) to refresh skill files.");
+    Ok(())
+}
+
+#[cfg(windows)]
+fn run_prebuilt_update(opts: &UpdateOptions) -> Result<()> {
+    let target = current_release_target()
+        .context("no prebuilt release archive is published for this OS/architecture")?;
+    let bin_dir = resolve_update_bin_dir(opts.bin_dir.as_deref())?;
+    let base_url = std::env::var("DOCTRACK_RELEASE_BASE_URL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "https://github.com/liamstar97/doctrack/releases".to_string());
+    let base_url = base_url.trim_end_matches('/').to_string();
+
+    let tag = match &opts.version {
+        Some(v) => normalize_release_tag(v),
+        None => {
+            let ps_script = format!(
+                "$r = Invoke-WebRequest -UseBasicParsing -Uri '{base_url}/latest' -MaximumRedirection 5; $r.BaseResponse.ResponseUri.AbsoluteUri"
+            );
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-Command", &ps_script])
+                .output()
+                .context("invoking PowerShell to resolve latest release tag")?;
+            if !out.status.success() {
+                bail!("failed to resolve {base_url}/latest");
+            }
+            let final_url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            final_url
+                .rsplit("/tag/")
+                .next()
+                .filter(|t| !t.is_empty() && !t.contains('/'))
+                .with_context(|| format!("could not extract release tag from URL `{final_url}`"))?
+                .to_string()
+        }
+    };
+
+    let folder_name = format!("doctrack-{tag}-{target}");
+    let archive_name = format!("{folder_name}.zip");
+    let archive_url = format!("{base_url}/download/{tag}/{archive_name}");
+    let checksums_url = format!("{base_url}/download/{tag}/checksums.txt");
+
+    let work_dir = std::env::temp_dir().join(format!("doctrack-update-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work_dir);
+    std::fs::create_dir_all(&work_dir)?;
+    let _guard = TempDirGuard(work_dir.clone());
+
+    let archive_path = work_dir.join(&archive_name);
+    let checksums_path = work_dir.join("checksums.txt");
+    let extract_dir = work_dir.join("extracted");
+
+    let ps_download = format!(
+        "Invoke-WebRequest -UseBasicParsing -Uri '{archive_url}' -OutFile '{}'; Invoke-WebRequest -UseBasicParsing -Uri '{checksums_url}' -OutFile '{}'",
+        archive_path.display(),
+        checksums_path.display()
+    );
+    let dl_status = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &ps_download])
+        .status()
+        .context("downloading release archive via PowerShell")?;
+    if !dl_status.success() {
+        bail!("failed to download {archive_url}");
+    }
+
+    let checksums = std::fs::read_to_string(&checksums_path)?;
+    let expected = expected_sha256_for_archive(&checksums, &archive_name)
+        .with_context(|| format!("`{archive_name}` not listed in checksums.txt"))?;
+    let hash_out = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            &format!(
+                "(Get-FileHash -Algorithm SHA256 '{}').Hash",
+                archive_path.display()
+            ),
+        ])
+        .output()?;
+    let actual = String::from_utf8_lossy(&hash_out.stdout)
+        .trim()
+        .to_ascii_lowercase();
+    if expected != actual {
+        bail!("SHA256 mismatch for {archive_name}: expected {expected}, got {actual}");
+    }
+
+    std::fs::create_dir_all(&extract_dir)?;
+    let expand_status = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            &format!(
+                "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
+                archive_path.display(),
+                extract_dir.display()
+            ),
+        ])
+        .status()?;
+    if !expand_status.success() {
+        bail!("failed to extract {archive_name}");
+    }
+
+    std::fs::create_dir_all(&bin_dir)?;
+    let pkg_dir = extract_dir.join(&folder_name);
+    let bins: &[&str] = if opts.no_lsp {
+        &["doctrack.exe"]
+    } else {
+        &["doctrack.exe", "doctrack-lsp.exe"]
+    };
+    for bin in bins {
+        let dest = bin_dir.join(bin);
+        let old = bin_dir.join(format!("{bin}.old"));
+        let _ = std::fs::remove_file(&old);
+        if dest.exists() {
+            let _ = std::fs::rename(&dest, &old);
+        }
+        std::fs::copy(pkg_dir.join(bin), &dest)?;
+    }
+
+    println!(
+        "\nUpdated doctrack{} to {tag} in {}.",
+        if opts.no_lsp { "" } else { " and doctrack-lsp" },
+        bin_dir.display()
+    );
+    println!("Tip: Run `doctrack install-skill` (or `--global`) to refresh skill files.");
+    Ok(())
+}
+
+/// `doctrack update`
+pub fn run_update(version_banner: &str, opts: UpdateOptions) -> Result<()> {
+    println!("{version_banner}");
+
+    let force_cargo = opts.from_source
+        || std::env::var("DOCTRACK_UPDATE_METHOD").ok().as_deref() == Some("cargo");
+    if force_cargo {
+        return run_cargo_update(opts.no_lsp);
+    }
+
+    match run_prebuilt_update(&opts) {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            if opts.version.is_none()
+                && std::process::Command::new("cargo")
+                    .arg("--version")
+                    .output()
+                    .is_ok_and(|o| o.status.success())
+            {
+                eprintln!(
+                    "Prebuilt release update unavailable ({err}); falling back to cargo...\n"
+                );
+                return run_cargo_update(opts.no_lsp);
+            }
+            Err(err).context(
+                "prebuilt update failed; try `npx github:liamstar97/doctrack` or install.sh",
+            )
+        }
     }
 }
 

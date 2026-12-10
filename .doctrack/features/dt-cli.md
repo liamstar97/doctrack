@@ -7,6 +7,7 @@ files:
   - crates/dt-cli/src/lib.rs
   - crates/dt-cli/src/main.rs
   - crates/dt-cli/src/commands.rs
+  - crates/dt-cli/src/install_skill.rs
   - crates/dt-cli/src/mv.rs
   - crates/dt-cli/src/hooks.rs
   - crates/dt-cli/src/migrate.rs
@@ -40,7 +41,8 @@ flowchart TD
 ## Components
 
 - [[components/dt-cli/cli-entrypoint|CLI Entrypoint]] — Argument parsing (`--json`, `--root`, legacy flag aliases), `version_string`, `emit`, `print_help`, and `GIT_HASH` build script.
-- [[components/dt-cli/commands|CLI Commands]] — `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, and `run_update`.
+- [[components/dt-cli/commands|CLI Commands]] — `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, and `run_update` (prebuilt GitHub Releases + cargo fallback).
+- [[components/dt-cli/install-skill|Skill Installer and Release Distribution]] — `install_skill` (`EmbeddedSkillFile`, `EMBEDDED_SKILL_FILES`, `InstallSkillOptions`, `InstallSkillReport`, `resolve_home_dir`, `format_install_skill`) embedding `skills/doctrack/` plus `scripts/install.mjs`, `install.sh`, `install.ps1`, and `.github/workflows/release.yml`.
 - [[components/dt-cli/note-mover|Note Mover]] — `move_note` and `rewrite_wikilinks_in_markdown` preserving `#anchor` and `|alias` suffixes while skipping code spans.
 - [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] — Multi-harness `setup_hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git`) and 6-case collision-safe `migrate` plus `cli_integration.rs`.
 
@@ -49,7 +51,8 @@ flowchart TD
 - `crates/dt-cli/build.rs` — Embeds `GIT_HASH` at compile time.
 - `crates/dt-cli/src/lib.rs` — Re-exports `commands`, `hooks`, `migrate`, `mv`.
 - `crates/dt-cli/src/main.rs` — Binary entrypoint and subcommand dispatch.
-- `crates/dt-cli/src/commands.rs` — Core query and refresh handlers + text formatters.
+- `crates/dt-cli/src/commands.rs` — Core query, refresh, and release-update handlers + text formatters.
+- `crates/dt-cli/src/install_skill.rs` — Embedded Agent Skill extraction and symlink-safe installation.
 - `crates/dt-cli/src/mv.rs` — Vault note move and backlink rewrite logic.
 - `crates/dt-cli/src/hooks.rs` — Multi-harness and git `pre-commit` hook installers.
 - `crates/dt-cli/src/migrate.rs` — v2/v3 → v4 repository migrator.
@@ -66,7 +69,7 @@ flowchart TD
 
 ## API Surface
 
-Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target]`, `migrate [--dry-run] [--no-claude-shim]`, `update`.
+Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target]`, `migrate [--dry-run] [--no-claude-shim]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
 
 ## Notes
 

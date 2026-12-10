@@ -39,7 +39,7 @@ flowchart TD
 - `skills/doctrack/references/templates.md` — Note frontmatter/body templates and Mermaid/file-path rules.
 - `skills/doctrack/references/init-workflow.md` — Resumable 4-phase depth-first init and monorepo workflow.
 - `skills/doctrack/references/migrations.md` — Version history and v1/v2/v3 → v4 migration guides.
-- `skills/doctrack/references/harness-integration.md` — `skills.sh` install, `AGENTS.md` + `@AGENTS.md`, `setup-hooks`, and `doctrack-lsp`.
+- `skills/doctrack/references/harness-integration.md` — One-command installers (`npx github:liamstar97/doctrack`, `install.sh`, `install.ps1`), `doctrack install-skill`, `skills.sh`, `AGENTS.md` + `@AGENTS.md`, `setup-hooks`, and `doctrack-lsp`.
 
 ## Dependencies
 

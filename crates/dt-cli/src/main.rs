@@ -4,10 +4,11 @@ use anyhow::Result;
 use serde::Serialize;
 
 use dt_cli::commands::{
-    self, format_backlinks, format_coverage, format_docs, format_impact, format_refresh,
-    format_resolve, format_search, format_stale, format_validate,
+    self, UpdateOptions, format_backlinks, format_coverage, format_docs, format_impact,
+    format_refresh, format_resolve, format_search, format_stale, format_validate,
 };
 use dt_cli::hooks::{self, HookTarget, format_setup_hooks};
+use dt_cli::install_skill::{self, InstallSkillOptions, format_install_skill};
 use dt_cli::migrate::{self, MigrateOptions, format_migrate};
 use dt_cli::mv::{self, format_move};
 
@@ -174,9 +175,65 @@ fn main() -> Result<()> {
             let report = migrate::migrate(&root, opts)?;
             emit(&report, json, format_migrate)?;
         }
+        "install-skill" => {
+            let mut opts = InstallSkillOptions::default();
+            let mut idx = 0usize;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "-g" | "--global" => {
+                        opts.global = true;
+                        idx += 1;
+                    }
+                    "--force" => {
+                        opts.force = true;
+                        idx += 1;
+                    }
+                    "--dir" => {
+                        let Some(dir) = rest.get(idx + 1) else {
+                            fail_usage("`install-skill --dir` requires a directory path");
+                        };
+                        opts.dir_override = Some(PathBuf::from(dir));
+                        idx += 2;
+                    }
+                    other => {
+                        fail_usage(&format!("unknown option `{other}` for `install-skill`"));
+                    }
+                }
+            }
+            let report = install_skill::install_skill(&root, opts)?;
+            emit(&report, json, format_install_skill)?;
+        }
         "update" | "--update" => {
-            reject_extra_args(cmd, rest)?;
-            commands::run_update(&version_string())?;
+            let mut opts = UpdateOptions::default();
+            let mut idx = 0usize;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--no-lsp" => {
+                        opts.no_lsp = true;
+                        idx += 1;
+                    }
+                    "--from-source" => {
+                        opts.from_source = true;
+                        idx += 1;
+                    }
+                    "--version" => {
+                        let Some(ver) = rest.get(idx + 1) else {
+                            fail_usage("`update --version` requires a release tag");
+                        };
+                        opts.version = Some(ver.clone());
+                        idx += 2;
+                    }
+                    "--bin-dir" => {
+                        let Some(dir) = rest.get(idx + 1) else {
+                            fail_usage("`update --bin-dir` requires a directory path");
+                        };
+                        opts.bin_dir = Some(PathBuf::from(dir));
+                        idx += 2;
+                    }
+                    other => fail_usage(&format!("unknown option `{other}` for `update`")),
+                }
+            }
+            commands::run_update(&version_string(), opts)?;
         }
         other => {
             fail_usage(&format!("unrecognised command `{other}`"));
@@ -253,7 +310,10 @@ COMMANDS:
     setup-hooks [TARGET]           Install hooks for auto|claude|gemini|cursor|codex|copilot|git
     migrate [--dry-run]            Upgrade v2/v3 repo (AGENTS.md, tags, hooks, .mcp.json)
             [--no-claude-shim]
-    update                         Reinstall doctrack and doctrack-lsp from GitHub main
+    install-skill [-g|--global]    Install the embedded doctrack Agent Skill
+            [--dir <DIR>] [--force]
+    update [--no-lsp]              Update doctrack binaries from GitHub Releases
+            [--from-source] [--version <TAG>] [--bin-dir <DIR>]
 
 OPTIONS:
     --json                         Emit machine-readable JSON output

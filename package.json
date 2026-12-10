@@ -1,0 +1,22 @@
+{
+  "name": "doctrack-installer",
+  "version": "4.0.0",
+  "description": "One-command installer for doctrack, doctrack-lsp, and the doctrack Agent Skill",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/liamstar97/doctrack.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "doctrack-installer": "./scripts/install.mjs"
+  },
+  "files": [
+    "scripts/install.mjs",
+    "skills/doctrack/",
+    "LICENSE"
+  ]
+}

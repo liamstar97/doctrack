@@ -20,12 +20,19 @@ doctrack/
 ├── skills/doctrack/
 │   ├── SKILL.md                  # Lean agent skill entrypoint (agentskills.io standard)
 │   └── references/               # Progressive-disclosure templates, init, migrations, harnesses
-├── scripts/evaluate_vault.py     # Vault quality benchmarking
+├── scripts/
+│   ├── evaluate_vault.py         # Vault quality benchmarking
+│   └── install.mjs               # Zero-dep `npx github:liamstar97/doctrack` installer
+├── install.sh                    # POSIX single-command installer
+├── install.ps1                   # Windows PowerShell single-command installer
+├── package.json                  # `npx` package manifest (`doctrack-installer`)
 ├── benchmarks/                   # Recorded benchmark runs
 ├── docs/ANALYSIS.md              # Architecture and known-issue backlog
 ├── AGENTS.md                     # Canonical agent instructions (`CLAUDE.md` -> `@AGENTS.md`)
 ├── .envrc                        # Optional direnv config (local binaries + DOCTRACK_ROOT)
-└── .github/workflows/ci.yml      # fmt, clippy, test, release build, self-vault validate
+└── .github/workflows/
+    ├── ci.yml                    # fmt, clippy, test, release build, self-vault validate
+    └── release.yml               # Multi-platform release archives + checksums on `v*` tags
 ```
 
 ## Architecture
@@ -166,3 +173,15 @@ similar.
 3. `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --all --check`
 4. For skill changes, test against at least one real project and record a benchmark.
 5. Open a PR describing what changed, why, and how you verified it.
+
+## Publishing a release
+
+`.github/workflows/release.yml` automatically builds archives for 5 targets (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), generates `checksums.txt`, attaches `install.sh` and `install.ps1`, and publishes a GitHub Release whenever a matching `v*` tag is pushed:
+
+1. Ensure `[workspace.package].version` in `Cargo.toml` and `version` in `package.json` match `X.Y.Z`.
+2. Verify CI and vault checks locally.
+3. Tag and push:
+   ```bash
+   git tag -a vX.Y.Z -m "Doctrack vX.Y.Z"
+   git push origin vX.Y.Z
+   ```

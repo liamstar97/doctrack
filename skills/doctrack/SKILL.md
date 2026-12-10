@@ -63,7 +63,7 @@ Runs at session start when `.doctrack/` exists (idempotent):
    ```bash
    doctrack --version 2>/dev/null
    ```
-   - If missing and `cargo` is available, offer: `cargo install --git https://github.com/liamstar97/doctrack doctrack`.
+   - If missing, offer single-command install: `npx github:liamstar97/doctrack` (or `curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh`; fallback: `cargo install --git https://github.com/liamstar97/doctrack doctrack`).
    - If unavailable, proceed using native file read/write tools.
 4. **Orient:** Run `doctrack coverage` (or `doctrack refresh` if code changed recently) and read only the notes relevant to the current task.
 
@@ -103,7 +103,8 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack backlinks <NOTE>` | Fast vault-only | List every note linking to `<NOTE>` |
 | `doctrack setup-hooks [TARGET]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
 | `doctrack migrate [--dry-run]` | Fast vault-only | Upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
-| `doctrack update` | Network | Reinstall `doctrack` and `doctrack-lsp` from GitHub `main` |
+| `doctrack install-skill [-g\|--global]` | Instant | Install the embedded doctrack Agent Skill into `.agents/skills/doctrack/` |
+| `doctrack update [--no-lsp] [--from-source]` | Network | Update `doctrack` and `doctrack-lsp` from GitHub Releases (or source) |
 
 Parsed tree-sitter symbols are cached atomically in `.doctrack/.cache/symbols-v1.json` (gitignored) keyed by file `(mtime, size)` so warm CLI and `doctrack-lsp` runs skip unchanged files.
 

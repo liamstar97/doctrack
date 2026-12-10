@@ -1,26 +1,46 @@
 # Cross-Harness Setup, Hooks & LSP
 
-## Installing the Skill (`skills.sh` / `agentskills.io`)
+## Single-Command Install (Binaries + Skill)
 
-Install into `.agents/skills/doctrack/` (project-local, discovered by Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, Antigravity, Windsurf, Amp, and Cline):
+Installs `doctrack` + `doctrack-lsp` into `~/.local/bin` and the Agent Skill into `.agents/skills/doctrack/` (project-local, discovered by Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, Antigravity, Windsurf, Amp, and Cline):
+
+```bash
+# Node.js / npx (no npm account or Rust required)
+npx github:liamstar97/doctrack
+
+# POSIX shell (macOS / Linux)
+curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh
+
+# Windows PowerShell
+irm https://raw.githubusercontent.com/liamstar97/doctrack/main/install.ps1 | iex
+```
+
+Flags:
+- `-g` / `--global` (PowerShell: `-Global`): install the skill globally into `~/.agents/skills/doctrack/`
+- `--no-lsp` (PowerShell: `-NoLsp`): skip installing `doctrack-lsp`
+- `--binaries-only` (PowerShell: `-BinariesOnly`): install binaries only
+
+## Refreshing or Installing the Skill Alone
+
+If `doctrack` is already installed, run:
+
+```bash
+doctrack install-skill           # project-local .agents/skills/doctrack/
+doctrack install-skill --global  # global ~/.agents/skills/doctrack/
+```
+
+Or install only the Markdown skill files via `skills.sh`:
 
 ```bash
 npx skills add liamstar97/doctrack
-```
-
-Or globally across all projects:
-
-```bash
 npx skills add liamstar97/doctrack -g
 ```
 
-## Installing the Binaries
-
-Requires Rust (`https://rustup.rs`):
+## Installing Binaries via Cargo (Fallback)
 
 ```bash
-cargo install --git https://github.com/liamstar97/doctrack doctrack   # CLI indexer + validator
-cargo install --git https://github.com/liamstar97/doctrack dt-lsp     # Optional editor LSP
+cargo binstall doctrack dt-lsp  # prebuilt via GitHub Releases (if cargo-binstall is installed)
+cargo install --git https://github.com/liamstar97/doctrack doctrack dt-lsp  # build from source
 ```
 
 ## `AGENTS.md` + `CLAUDE.md` Pattern

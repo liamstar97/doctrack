@@ -452,6 +452,74 @@ fn migrate_handles_all_instruction_collision_cases_and_vault_upgrades() {
     }
 }
 
+#[test]
+fn install_skill_writes_embedded_files_and_protects_symlinks() {
+    let fx = Fixture::new("install-skill");
+    let out = fx.run(&["--json", "install-skill"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    assert_eq!(j["scope"], "project");
+    assert_eq!(j["skipped_symlink"], false);
+    let written = j["files_written"].as_array().unwrap();
+    assert_eq!(written.len(), 5);
+
+    let skill_dir = fx.root.join(".agents/skills/doctrack");
+    let repo_skill_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills/doctrack");
+    for rel in [
+        "SKILL.md",
+        "references/harness-integration.md",
+        "references/init-workflow.md",
+        "references/migrations.md",
+        "references/templates.md",
+    ] {
+        let installed = fs::read_to_string(skill_dir.join(rel)).unwrap();
+        let source = fs::read_to_string(repo_skill_dir.join(rel)).unwrap();
+        assert_eq!(installed, source, "embedded {rel} differs from disk");
+    }
+
+    // Custom --dir
+    let custom = fx.root.join("custom-skill-dir");
+    let custom_out = fx.run(&["--json", "install-skill", "--dir", custom.to_str().unwrap()]);
+    assert!(custom_out.status.success(), "{}", stderr(&custom_out));
+    let cj: serde_json::Value = serde_json::from_str(&stdout(&custom_out)).unwrap();
+    assert_eq!(cj["scope"], "custom");
+    assert!(custom.join("SKILL.md").exists());
+
+    // Symlink protection (Unix)
+    #[cfg(unix)]
+    {
+        let fx_sym = Fixture::new("install-skill-symlink");
+        let symlink_target = fx_sym.root.join("real-skills");
+        fs::create_dir_all(&symlink_target).unwrap();
+        let marker = symlink_target.join("SKILL.md");
+        fs::write(&marker, "DO NOT OVERWRITE").unwrap();
+
+        let agents_skills = fx_sym.root.join(".agents/skills");
+        fs::create_dir_all(&agents_skills).unwrap();
+        std::os::unix::fs::symlink(&symlink_target, agents_skills.join("doctrack")).unwrap();
+
+        let skip_out = fx_sym.run(&["--json", "install-skill"]);
+        assert!(skip_out.status.success(), "{}", stderr(&skip_out));
+        let sj: serde_json::Value = serde_json::from_str(&stdout(&skip_out)).unwrap();
+        assert_eq!(sj["skipped_symlink"], true);
+        assert_eq!(sj["files_written"].as_array().unwrap().len(), 0);
+        assert_eq!(fs::read_to_string(&marker).unwrap(), "DO NOT OVERWRITE");
+
+        let force_out = fx_sym.run(&["--json", "install-skill", "--force"]);
+        assert!(force_out.status.success(), "{}", stderr(&force_out));
+        let fj: serde_json::Value = serde_json::from_str(&stdout(&force_out)).unwrap();
+        assert_eq!(fj["skipped_symlink"], false);
+        assert_eq!(fj["files_written"].as_array().unwrap().len(), 5);
+        assert!(
+            !fs::symlink_metadata(agents_skills.join("doctrack"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(fs::read_to_string(&marker).unwrap(), "DO NOT OVERWRITE");
+    }
+}
+
 trait ReadExt {
     fn read_to_string(&self) -> std::io::Result<String>;
 }

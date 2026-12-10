@@ -26,36 +26,47 @@ Notes are connected via `[[wikilinks]]` and visualized in Obsidian's graph view.
 
 ## Installation
 
-Doctrack has two parts. The **skill** is required; the **binaries** are optional
-but unlock the code↔doc index, validation, safe note moves, `doctrack refresh`,
-and editor LSP integration.
+### Quick Install (One Command — Binaries + Skill)
 
-### 1. The skill (`skills.sh` / `.agents/skills/`)
-
-Project-local (recommended — discovered by all compatible coding agents via `.agents/skills/`):
+Installs prebuilt `doctrack` and `doctrack-lsp` binaries into `~/.local/bin` and the Agent Skill into `.agents/skills/doctrack/` (project-local):
 
 ```bash
-npx skills add liamstar97/doctrack
+# Node.js / npx (no npm account or Rust required)
+npx github:liamstar97/doctrack
+
+# macOS / Linux (POSIX sh)
+curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/liamstar97/doctrack/main/install.ps1 | iex
 ```
 
-Or install globally across all your projects:
+Pass `-g` / `--global` (PowerShell: `-Global`) to install the skill globally across all projects (`~/.agents/skills/doctrack/`), or `--no-lsp` (PowerShell: `-NoLsp`) to skip `doctrack-lsp`:
 
 ```bash
-npx skills add liamstar97/doctrack -g
+npx github:liamstar97/doctrack -- -g --no-lsp
+curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh -s -- -g
 ```
 
-Manual fallback: copy `skills/doctrack/` into `.agents/skills/doctrack/` (or your harness's skill directory).
+### Alternative / Partial Installs
 
-### 2. The CLI & LSP binaries (optional)
+- **Refresh or install only the skill (offline, via `doctrack`):**
+  ```bash
+  doctrack install-skill           # ./.agents/skills/doctrack/
+  doctrack install-skill --global  # ~/.agents/skills/doctrack/
+  ```
+- **Skill only via `skills.sh`** (no binaries; agents use native file tools):
+  ```bash
+  npx skills add liamstar97/doctrack      # project-local
+  npx skills add liamstar97/doctrack -g   # global
+  ```
+- **Prebuilt binaries via [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall) or source build via Cargo:**
+  ```bash
+  cargo binstall doctrack dt-lsp
+  cargo install --git https://github.com/liamstar97/doctrack doctrack dt-lsp
+  ```
 
-Requires [Rust](https://rustup.rs).
-
-```bash
-cargo install --git https://github.com/liamstar97/doctrack doctrack   # doctrack CLI
-cargo install --git https://github.com/liamstar97/doctrack dt-lsp     # doctrack-lsp (optional editor LSP)
-```
-
-`doctrack update` reinstalls both binaries from `main`.
+`doctrack update` upgrades both binaries from GitHub Releases (falling back to `cargo install` if needed).
 
 ## The `doctrack` CLI & code↔doc index
 
@@ -76,6 +87,8 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack backlinks <NOTE>` | List notes whose wikilinks resolve to `<NOTE>` |
 | `doctrack setup-hooks [TARGET]` | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
 | `doctrack migrate [--dry-run]` | Upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
+| `doctrack install-skill [-g\|--global]` | Install the embedded Agent Skill into `.agents/skills/doctrack/` |
+| `doctrack update [--no-lsp] [--from-source]` | Update `doctrack` and `doctrack-lsp` from GitHub Releases |
 
 All query and mutation commands support `--json` and `--root <DIR>`.
 

@@ -32,12 +32,14 @@ classDiagram
         +backlinks(note) BacklinksReport
         +setup_hooks(target) SetupHooksReport
         +migrate(dry_run, no_claude_shim) MigrateReport
+        +install_skill(global, dir, force) InstallSkillReport
+        +update(no_lsp, from_source, version, bin_dir) Result
     }
 ```
 
 ## Implementors
 
-- [[features/dt-cli|dt-cli]] — Implemented across [[components/dt-cli/cli-entrypoint|CLI Entrypoint]], [[components/dt-cli/commands|CLI Commands]], [[components/dt-cli/note-mover|Note Mover]], and [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]], backed by [[interfaces/dt-index-api|dt-index API]].
+- [[features/dt-cli|dt-cli]] — Implemented across [[components/dt-cli/cli-entrypoint|CLI Entrypoint]], [[components/dt-cli/commands|CLI Commands]], [[components/dt-cli/install-skill|Skill Installer and Release Distribution]], [[components/dt-cli/note-mover|Note Mover]], and [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]], backed by [[interfaces/dt-index-api|dt-index API]].
 
 ## Consumers
 

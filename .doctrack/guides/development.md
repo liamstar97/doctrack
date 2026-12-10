@@ -50,7 +50,11 @@ direnv exec . doctrack-lsp --check .
 
 Set `RUST_LOG=dt_index=debug` (or put it in `.envrc.local`) to inspect skipped files and cache hits.
 
-## 4. Adding a tree-sitter language
+## 4. Publishing a release
+
+Tagging `vX.Y.Z` (matching `Cargo.toml` and `package.json`) triggers `.github/workflows/release.yml`, which builds 5 target archives, generates `checksums.txt`, attaches `install.sh` and `install.ps1`, and publishes a GitHub Release consumed by `scripts/install.mjs`, `doctrack update`, and `cargo binstall`.
+
+## 5. Adding a tree-sitter language
 
 1. Add the `tree-sitter-*` crate to `Cargo.toml` and `crates/dt-index/Cargo.toml`.
 2. Add a `*_queries()` function and `language_for()` arm in `crates/dt-index/src/symbols.rs`.
