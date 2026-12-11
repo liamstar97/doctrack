@@ -90,7 +90,7 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/*.md` |
 | `doctrack cache [status \| clear]` | Inspect or clear the `.doctrack/.cache/` symbol cache |
 | `doctrack install-skill [-g\|--global]` | Install the embedded Agent Skill into `.agents/skills/doctrack/` |
-| `doctrack update [--no-lsp] [--from-source]` | Update `doctrack` and `doctrack-lsp` from GitHub Releases |
+| `doctrack update [--check] [--no-lsp] [--from-source]` | Check for or install `doctrack` / `doctrack-lsp` updates from GitHub Releases |
 
 All query and mutation commands support `--json` and `--root <DIR>`.
 
@@ -103,6 +103,7 @@ Supported languages: Rust, TypeScript, JavaScript, Python, Go, Java, C, C++.
 
 `DOCTRACK_ROOT` overrides the project root (defaults to the working directory).
 `DOCTRACK_MAX_INDEXED_FILES` caps how many source files a build will parse.
+`DOCTRACK_NO_UPDATE_CHECK=1` (or `CI=1`) disables passive release update notices during `doctrack coverage`.
 
 ### Multi-harness hooks & instructions
 

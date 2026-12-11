@@ -22,6 +22,10 @@ pub struct CoverageReport {
     pub undocumented_files: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub migration_notices: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_available: Option<crate::update_check::UpdateNotice>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill_outdated: Option<crate::update_check::SkillDriftNotice>,
 }
 
 /// Result returned by `doctrack validate`.
@@ -220,10 +224,14 @@ pub fn coverage(root: &Path) -> Result<CoverageReport> {
             stale_references: 0,
             undocumented_files: Vec::new(),
             migration_notices: Vec::new(),
+            update_available: None,
+            skill_outdated: None,
         });
     }
 
     let migration_notices = crate::migrate::check_migration_notices(root);
+    let update_available = crate::update_check::check_for_update_cached(root);
+    let skill_outdated = crate::update_check::check_skill_version_drift(root);
     let index = Index::new(root.to_path_buf(), vault_root);
     index.build()?;
 
@@ -294,6 +302,8 @@ pub fn coverage(root: &Path) -> Result<CoverageReport> {
         stale_references,
         undocumented_files,
         migration_notices,
+        update_available,
+        skill_outdated,
     })
 }
 
@@ -1173,6 +1183,13 @@ fn expected_sha256_for_archive(checksums: &str, archive_name: &str) -> Option<St
     None
 }
 
+fn print_post_update_next_steps() {
+    println!("Next steps:");
+    println!("  1. Refresh skill files: doctrack install-skill   (or `--global`)");
+    println!("  2. Check repo schema:   doctrack migrate --check");
+    println!("  3. Verify vault notes:  doctrack validate --all --strict");
+}
+
 fn run_cargo_update(no_lsp: bool) -> Result<()> {
     let repo = "https://github.com/liamstar97/doctrack.git";
 
@@ -1195,11 +1212,12 @@ fn run_cargo_update(no_lsp: bool) -> Result<()> {
 
     println!();
     if cli_status.success() && lsp_ok {
+        crate::update_check::record_installed_version(env!("CARGO_PKG_VERSION"));
         println!("Updated doctrack from source successfully.");
         if !no_lsp {
             println!("Restart your editor for doctrack-lsp changes to take effect.");
         }
-        println!("Tip: Run `doctrack install-skill` (or `--global`) to refresh skill files.");
+        print_post_update_next_steps();
         Ok(())
     } else {
         bail!("One or more cargo installations failed — check output above.")
@@ -1346,6 +1364,7 @@ fn run_prebuilt_update(opts: &UpdateOptions) -> Result<()> {
         atomic_install_unix(&pkg_dir.join("doctrack-lsp"), &bin_dir.join("doctrack-lsp"))?;
     }
 
+    crate::update_check::record_installed_version(&tag);
     println!(
         "\nUpdated doctrack{} to {tag} in {}.",
         if opts.no_lsp { "" } else { " and doctrack-lsp" },
@@ -1354,7 +1373,7 @@ fn run_prebuilt_update(opts: &UpdateOptions) -> Result<()> {
     if !opts.no_lsp {
         println!("Restart your editor for doctrack-lsp changes to take effect.");
     }
-    println!("Tip: Run `doctrack install-skill` (or `--global`) to refresh skill files.");
+    print_post_update_next_steps();
     Ok(())
 }
 
@@ -1472,12 +1491,13 @@ fn run_prebuilt_update(opts: &UpdateOptions) -> Result<()> {
         std::fs::copy(pkg_dir.join(bin), &dest)?;
     }
 
+    crate::update_check::record_installed_version(&tag);
     println!(
         "\nUpdated doctrack{} to {tag} in {}.",
         if opts.no_lsp { "" } else { " and doctrack-lsp" },
         bin_dir.display()
     );
-    println!("Tip: Run `doctrack install-skill` (or `--global`) to refresh skill files.");
+    print_post_update_next_steps();
     Ok(())
 }
 
@@ -1604,6 +1624,25 @@ pub fn format_coverage(r: &CoverageReport) -> String {
         out.push_str(&format!(
             "\nMigration needed: {}\n  Run `doctrack migrate --dry-run` to preview (or `doctrack migrate --harness-only` if active branches exist).\n",
             r.migration_notices.join("; ")
+        ));
+    }
+    if let Some(upd) = &r.update_available {
+        out.push_str(&format!(
+            "\nUpdate available: doctrack {} → {}\n  Recommended upgrade flow:\n",
+            upd.current_version, upd.latest_version
+        ));
+        for (i, step) in upd.recommended_flow.iter().enumerate() {
+            out.push_str(&format!("    {}. {step}\n", i + 1));
+        }
+    }
+    if let Some(drift) = &r.skill_outdated {
+        out.push_str(&format!(
+            "\nSkill outdated: installed v{} ({}: {}) < CLI v{}\n  Run `{}` to sync the Agent Skill with this CLI version.\n",
+            drift.installed_version,
+            drift.scope,
+            drift.skill_path,
+            drift.cli_version,
+            drift.fix_command
         ));
     }
     out

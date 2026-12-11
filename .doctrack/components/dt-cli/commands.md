@@ -3,7 +3,7 @@ feature: dt-cli
 type: component
 files:
   - crates/dt-cli/src/commands.rs
-last_updated: "2026-12-10"
+last_updated: "2026-12-11"
 status: active
 tags:
   - doctrack/type/component
@@ -18,7 +18,7 @@ Implements all read-only query, validation, search, refresh-planning, and self-u
 
 ## Internal Logic
 
-`FileWatcher`-free vault commands (`validate`, `stale`, `backlinks`) call `Index::build_vault_only()` via `resolve_note_path`, while symbol-aware commands (`coverage`, `impact`, `docs_for_file`, `resolve_symbol`, `refresh`, `search`) call `Index::build()` (which leverages `.doctrack/.cache/` `symbols-v1.json`). `coverage` also calls `check_migration_notices` to surface legacy layout notices in `CoverageReport.migration_notices`. `search` scans note metadata *and* every note body line via `multi_token_score` and `truncate_excerpt`. `refresh` runs `find_unimported_docs`, skipping root agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`). `run_update` prefers SHA256-verified prebuilt archives from GitHub Releases (overridable via `DOCTRACK_RELEASE_BASE_URL` or `--from-source`), atomically replacing binaries outside build target directories, and falls back to `cargo install` when needed.
+`FileWatcher`-free vault commands (`validate`, `stale`, `backlinks`) call `Index::build_vault_only()` via `resolve_note_path`, while symbol-aware commands (`coverage`, `impact`, `docs_for_file`, `resolve_symbol`, `refresh`, `search`) call `Index::build()` (which leverages `.doctrack/.cache/` `symbols-v1.json`). `coverage` also calls `check_migration_notices`, `check_for_update_cached`, and `check_skill_version_drift` to surface legacy layout notices, upgrade steps, and skill drift in `CoverageReport`. `search` scans note metadata *and* every note body line via `multi_token_score` and `truncate_excerpt`. `refresh` runs `find_unimported_docs`, skipping root agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`). `run_update` prefers SHA256-verified prebuilt archives from GitHub Releases (overridable via `DOCTRACK_RELEASE_BASE_URL` or `--from-source`), atomically replacing binaries outside build target directories, records the installed version via `record_installed_version`, prints `print_post_update_next_steps`, and falls back to `cargo install` when needed.
 
 ```mermaid
 flowchart TD
@@ -33,7 +33,7 @@ flowchart TD
 
 - Report and option structs: `CoverageReport`, `ValidateReport` (`should_fail`), `ImpactEntry`, `ImpactReport`, `DocsForFileReport`, `SymbolLocation`, `ResolveSymbolReport`, `StaleEntry`, `StaleReport`, `RefreshNotePlan`, `RefreshReport`, `SearchHit`, `SearchReport`, `BacklinkHit`, `BacklinksReport`, `CacheStatusReport`, `CacheClearReport`, `UpdateOptions`, `TempDirGuard` (`Drop::drop`).
 - Handlers: `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `cache_status`, `cache_clear`, `run_update`.
-- Update helpers: `current_release_target`, `is_cargo_target_dir`, `default_local_bin_dir`, `resolve_update_bin_dir`, `normalize_release_tag`, `expected_sha256_for_archive`, `run_cargo_update`, `resolve_latest_tag_unix`, `curl_download`, `sha256_file_unix`, `atomic_install_unix`, `run_prebuilt_update`.
+- Update helpers: `current_release_target`, `is_cargo_target_dir`, `default_local_bin_dir`, `resolve_update_bin_dir`, `normalize_release_tag`, `expected_sha256_for_archive`, `run_cargo_update`, `resolve_latest_tag_unix`, `curl_download`, `sha256_file_unix`, `atomic_install_unix`, `run_prebuilt_update`, `print_post_update_next_steps`.
 - Query/text helpers: `resolve_note_path`, `rel_to_vault`, `rel_to_root`, `find_unimported_docs`, `truncate_excerpt`, `multi_token_score`, `format_bytes`, `format_coverage`, `format_validate`, `format_impact`, `format_docs`, `format_resolve`, `format_stale`, `format_refresh`, `format_search`, `format_backlinks`, `format_cache_status`, `format_cache_clear`.
 
 ## Relationships

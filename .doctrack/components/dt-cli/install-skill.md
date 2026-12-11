@@ -8,7 +8,7 @@ files:
   - install.ps1
   - package.json
   - .github/workflows/release.yml
-last_updated: "2026-12-10"
+last_updated: "2026-12-11"
 status: active
 tags:
   - doctrack/type/component

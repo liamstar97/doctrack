@@ -11,7 +11,7 @@ compatibility: >
   Works with any coding agent that can read/write files. Optional doctrack and
   doctrack-lsp binaries add tree-sitter code-to-doc indexing and validation.
 metadata:
-  version: "4.0.1"
+  version: "4.0.2"
   author: liamstar97
 ---
 
@@ -66,6 +66,7 @@ Runs at session start when `.doctrack/` exists (idempotent):
    - If missing, offer single-command install: `npx github:liamstar97/doctrack` (or `curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh`; fallback: `cargo install --git https://github.com/liamstar97/doctrack doctrack`).
    - If unavailable, proceed using native file read/write tools.
 4. **Orient:** Run `doctrack coverage` (or `doctrack refresh` if code changed recently) and read only the notes relevant to the current task.
+   - If `doctrack coverage` reports an **Update available** or **Skill outdated** notice, inform the user and offer to run the upgrade flow (`doctrack update` → `doctrack install-skill` (or `--global`) → `doctrack migrate --check` / `doctrack migrate` → `doctrack validate --all --strict`).
 
 ## Updating Documentation After Code Changes
 
@@ -111,7 +112,7 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Instant | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/` |
 | `doctrack cache [status \| clear]` | Instant | Inspect or clear the `.doctrack/.cache/` symbol cache |
 | `doctrack install-skill [-g\|--global]` | Instant | Install the embedded doctrack Agent Skill into `.agents/skills/doctrack/` |
-| `doctrack update [--no-lsp] [--from-source]` | Network | Update `doctrack` and `doctrack-lsp` from GitHub Releases (or source) |
+| `doctrack update [--check] [--no-lsp] [--from-source]` | Network | Check for or install `doctrack` and `doctrack-lsp` updates from GitHub Releases |
 
 Parsed tree-sitter symbols are cached atomically in `.doctrack/.cache/symbols-v1.json` (gitignored) keyed by file `(mtime, size)` so warm CLI and `doctrack-lsp` runs skip unchanged files.
 

@@ -3,7 +3,7 @@ type: reference
 original_path: docs/ANALYSIS.md
 files:
   - docs/ANALYSIS.md
-last_updated: "2026-12-10"
+last_updated: "2026-12-11"
 status: active
 tags:
   - doctrack/type/reference

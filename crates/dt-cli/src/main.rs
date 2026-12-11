@@ -13,6 +13,7 @@ use dt_cli::install_skill::{self, InstallSkillOptions, format_install_skill};
 use dt_cli::merge_driver;
 use dt_cli::migrate::{self, MigrateOptions, MigrateScope, format_migrate};
 use dt_cli::mv::{self, format_move};
+use dt_cli::update_check;
 
 fn main() -> Result<()> {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
@@ -266,9 +267,14 @@ fn main() -> Result<()> {
         }
         "update" | "--update" => {
             let mut opts = UpdateOptions::default();
+            let mut check_only = false;
             let mut idx = 0usize;
             while idx < rest.len() {
                 match rest[idx].as_str() {
+                    "--check" => {
+                        check_only = true;
+                        idx += 1;
+                    }
                     "--no-lsp" => {
                         opts.no_lsp = true;
                         idx += 1;
@@ -294,7 +300,18 @@ fn main() -> Result<()> {
                     other => fail_usage(&format!("unknown option `{other}` for `update`")),
                 }
             }
-            commands::run_update(&version_string(), opts)?;
+            if check_only {
+                let report = update_check::check_for_update_now(&root);
+                emit(&report, json, update_check::format_update_check)?;
+                if report.error.is_some() {
+                    std::process::exit(2);
+                }
+                if report.update_available {
+                    std::process::exit(1);
+                }
+            } else {
+                commands::run_update(&version_string(), opts)?;
+            }
         }
         other => {
             fail_usage(&format!("unrecognised command `{other}`"));
@@ -376,7 +393,7 @@ COMMANDS:
     cache [status | clear]         Inspect or clear the .doctrack/.cache/ symbol cache
     install-skill [-g|--global]    Install the embedded doctrack Agent Skill
             [--dir <DIR>] [--force]
-    update [--no-lsp]              Update doctrack binaries from GitHub Releases
+    update [--check] [--no-lsp]    Check for or install doctrack updates from GitHub Releases
             [--from-source] [--version <TAG>] [--bin-dir <DIR>]
 
 OPTIONS:
@@ -390,7 +407,8 @@ LEGACY FLAG ALIASES:
 
 ENVIRONMENT:
     DOCTRACK_ROOT                  Project root (defaults to current directory)
-    DOCTRACK_MAX_INDEXED_FILES     Cap on parsed source files (default: 20000)",
+    DOCTRACK_MAX_INDEXED_FILES     Cap on parsed source files (default: 20000)
+    DOCTRACK_NO_UPDATE_CHECK       Disable automatic update check notices when set (or CI=1)",
         version_string(),
         env!("CARGO_PKG_DESCRIPTION"),
     );

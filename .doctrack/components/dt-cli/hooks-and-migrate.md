@@ -5,7 +5,7 @@ files:
   - crates/dt-cli/src/hooks.rs
   - crates/dt-cli/src/migrate.rs
   - crates/dt-cli/tests/cli_integration.rs
-last_updated: "2026-12-10"
+last_updated: "2026-12-11"
 status: active
 tags:
   - doctrack/type/component
@@ -36,7 +36,7 @@ flowchart TD
 
 - Hooks (`hooks.rs`): `HookTarget` (`parse`, `as_str`), `InstalledHook`, `SetupHooksReport`, `setup_hooks`, `format_setup_hooks`, `has_legacy_claude_hooks`, `install_claude_hooks`, `install_gemini_hooks`, `install_cursor_hooks`, `install_codex_hooks`, `install_copilot_hooks`, `install_git_hooks`, `upsert_shell_hook`, `upsert_vault_gitattributes`, `is_real_git_repo`, `configure_git_merge_driver`, `detect_targets`, `resolve_git_dir`, `merge_json_hooks_file`, `is_doctrack_hook`, `SESSION_COVERAGE_CMD`, `STDIN_VALIDATE_CMD`, `GIT_MARKER_START`, `GIT_MARKER_END`, `GIT_PRE_MERGE_START`, `GIT_PRE_MERGE_END`.
 - Migrate (`migrate.rs`): `MigrateScope`, `MigrateOptions`, `InstructionCase`, `MigrateReport`, `DoctrackPresence`, `migrate`, `check_migration_notices`, `has_legacy_mcp_servers`, `managed_agents_block`, `migrate_mcp_json`, `inspect_doctrack_section`, `markdown_heading_level`, `upsert_agents_content`, `append_block`, `strip_clean_doctrack_block`, `has_agents_import`, `prepend_agents_import`, `is_symlink`, `file_exists_or_symlink`, `migrate_instruction_files`, `write_new_file`, `write_if_changed`, `migrate_vault`, `rewrite_note_frontmatter`, `collect_cleanup_hints`, `count_vault_validation`, `format_migrate`, `rel_display`, `MARKER_START`, `MARKER_END`, `TARGET_VERSION`.
-- Integration suite (`crates/dt-cli/tests/cli_integration.rs`): `Fixture`, `TempDir`, `cli_query_commands_and_json_parity`, `validate_exit_codes_and_schema_checks`, `mv_and_backlinks_rewrite_preserving_anchors_and_aliases`, `setup_hooks_supports_all_harnesses_and_git_idempotently`, `migrate_handles_all_instruction_collision_cases_and_vault_upgrades`, `migrate_check_and_two_phase_flags_and_coverage_notice`, `real_git_merge_with_doctrack_merge_driver`, `cache_status_and_clear_lifecycle`.
+- Integration suite (`crates/dt-cli/tests/cli_integration.rs`): `Fixture`, `TempDir`, `cli_query_commands_and_json_parity`, `validate_exit_codes_and_schema_checks`, `mv_and_backlinks_rewrite_preserving_anchors_and_aliases`, `setup_hooks_supports_all_harnesses_and_git_idempotently`, `migrate_handles_all_instruction_collision_cases_and_vault_upgrades`, `migrate_check_and_two_phase_flags_and_coverage_notice`, `real_git_merge_with_doctrack_merge_driver`, `cache_status_and_clear_lifecycle`, `update_check_notice_in_coverage_and_skill_drift_and_update_check_cmd`.
 
 ## Relationships
 

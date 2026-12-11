@@ -8,7 +8,7 @@ files:
   - skills/doctrack/references/init-workflow.md
   - skills/doctrack/references/migrations.md
   - skills/doctrack/references/harness-integration.md
-last_updated: "2026-12-10"
+last_updated: "2026-12-11"
 status: active
 tags:
   - doctrack/type/feature
@@ -19,7 +19,7 @@ tags:
 
 ## Purpose
 
-`skills/doctrack/SKILL.md` and `skills/doctrack/references/` implement the [Agent Skills](https://agentskills.io)-compliant behavioral specification for coding agents. It defines the `.doctrack/` knowledge graph schema, controlled `doctrack/` tag taxonomy (`doctrack/audience/agent` + legacy `claude`), Mermaid conventions, resumable 4-phase initialization, session-start orientation with migration auto-detection, branch-merge conflict resolution, and `doctrack` CLI workflows using native file tools (zero `mcpvault` dependency).
+`skills/doctrack/SKILL.md` and `skills/doctrack/references/` implement the [Agent Skills](https://agentskills.io)-compliant behavioral specification for coding agents. It defines the `.doctrack/` knowledge graph schema, controlled `doctrack/` tag taxonomy (`doctrack/audience/agent` + legacy `claude`), Mermaid conventions, resumable 4-phase initialization, session-start orientation with migration and CLI/skill update-flow notices, branch-merge conflict resolution, and `doctrack` CLI workflows using native file tools (zero `mcpvault` dependency).
 
 ## Architecture
 

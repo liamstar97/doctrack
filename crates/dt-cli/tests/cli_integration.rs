@@ -44,12 +44,25 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_doctrack"))
-            .args(args)
+        self.run_with_env(args, &[("DOCTRACK_NO_UPDATE_CHECK", Some("1"))])
+    }
+
+    fn run_with_env(&self, args: &[&str], extra_env: &[(&str, Option<&str>)]) -> Output {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_doctrack"));
+        cmd.args(args)
             .current_dir(&self.root)
-            .env("DOCTRACK_ROOT", &self.root)
-            .output()
-            .unwrap()
+            .env("DOCTRACK_ROOT", &self.root);
+        for (k, v) in extra_env {
+            match v {
+                Some(val) => {
+                    cmd.env(k, val);
+                }
+                None => {
+                    cmd.env_remove(k);
+                }
+            }
+        }
+        cmd.output().unwrap()
     }
 }
 
@@ -852,6 +865,225 @@ fn cache_status_and_clear_lifecycle() {
     let c2: serde_json::Value = serde_json::from_str(&stdout(&clr2)).unwrap();
     assert_eq!(c2["result"]["removed"], false);
     assert_eq!(c2["result"]["bytes_freed"], 0);
+}
+
+#[test]
+fn update_check_notice_in_coverage_and_skill_drift_and_update_check_cmd() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    struct MockReleaseServer {
+        addr: std::net::SocketAddr,
+        tag: Arc<Mutex<String>>,
+        stop: Arc<AtomicBool>,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl MockReleaseServer {
+        fn start(initial_tag: &str) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let tag = Arc::new(Mutex::new(initial_tag.to_string()));
+            let stop = Arc::new(AtomicBool::new(false));
+            let tag_c = Arc::clone(&tag);
+            let stop_c = Arc::clone(&stop);
+
+            let handle = std::thread::spawn(move || {
+                while !stop_c.load(Ordering::Relaxed) {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        break;
+                    };
+                    if stop_c.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let mut buf = [0u8; 2048];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let first_line = req.lines().next().unwrap_or("");
+                    let mut parts = first_line.split_whitespace();
+                    let method = parts.next().unwrap_or("GET");
+                    let path = parts.next().unwrap_or("/");
+                    let current_tag = tag_c.lock().unwrap().clone();
+
+                    if path.starts_with("/releases/latest") {
+                        let resp = format!(
+                            "HTTP/1.1 302 Found\r\nLocation: http://{addr}/releases/tag/{current_tag}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                    } else if path.starts_with("/releases/tag/") {
+                        if method == "HEAD" {
+                            let _ = stream.write_all(
+                                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n",
+                            );
+                        } else {
+                            let _ = stream.write_all(
+                                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                            );
+                        }
+                    } else {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                    }
+                    let _ = stream.flush();
+                }
+            });
+
+            Self {
+                addr,
+                tag,
+                stop,
+                handle: Some(handle),
+            }
+        }
+
+        fn set_tag(&self, next: &str) {
+            *self.tag.lock().unwrap() = next.to_string();
+        }
+
+        fn base_url(&self) -> String {
+            format!("http://{}/releases", self.addr)
+        }
+    }
+
+    impl Drop for MockReleaseServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Relaxed);
+            let _ = TcpStream::connect(self.addr);
+            if let Some(h) = self.handle.take() {
+                let _ = h.join();
+            }
+        }
+    }
+
+    let fx = Fixture::new("update-check");
+    let today = today_utc();
+    fx.write("src/lib.rs", "pub fn demo() {}\n");
+    fx.write(
+        "AGENTS.md",
+        "<!-- doctrack:start -->\n## Doctrack\n<!-- doctrack:end -->\n",
+    );
+    fx.note(
+        "_project.md",
+        &format!(
+            "---\nproject: demo\ntype: index\ndoctrack_version: \"4.0.0\"\nlast_updated: \"{today}\"\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Demo\n\n- [[features/demo|Demo]]\n"
+        ),
+    );
+    fx.note(
+        "features/demo.md",
+        &format!(
+            "---\nfeature: demo\ntype: feature\ndoctrack_version: \"4.0.0\"\nfiles:\n  - src/lib.rs\nlast_updated: \"{today}\"\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Demo\n\nUses `demo`.\n\nLink: [[_project|Demo]].\n"
+        ),
+    );
+
+    let cache_file = fx.root.join("cache/update-check.json");
+    let cache_str = cache_file.to_string_lossy().to_string();
+
+    let server = MockReleaseServer::start("v9.9.9");
+    let base_url = server.base_url();
+
+    // 1. Live cached check via `coverage --json` + text output
+    let cov = fx.run_with_env(
+        &["--json", "coverage"],
+        &[
+            ("DOCTRACK_RELEASE_BASE_URL", Some(&base_url)),
+            ("DOCTRACK_UPDATE_CHECK_CACHE", Some(&cache_str)),
+            ("DOCTRACK_NO_UPDATE_CHECK", None),
+            ("CI", None),
+        ],
+    );
+    assert!(cov.status.success(), "{}", stderr(&cov));
+    let cj: serde_json::Value = serde_json::from_str(&stdout(&cov)).unwrap();
+    assert_eq!(cj["update_available"]["latest_version"], "9.9.9");
+    let flow = cj["update_available"]["recommended_flow"]
+        .as_array()
+        .unwrap();
+    assert!(flow.iter().any(|v| v == "doctrack update"));
+    assert!(
+        flow.iter()
+            .any(|v| v.as_str().unwrap().contains("install-skill"))
+    );
+    assert!(
+        flow.iter()
+            .any(|v| v.as_str().unwrap().contains("migrate --check"))
+    );
+    assert!(flow.iter().any(|v| v == "doctrack validate --all --strict"));
+
+    // 2. Shut down server; `coverage` reuses 24h TTL cache cleanly without network
+    drop(server);
+    let cov_cached = fx.run_with_env(
+        &["coverage"],
+        &[
+            ("DOCTRACK_RELEASE_BASE_URL", Some("http://127.0.0.1:9/dead")),
+            ("DOCTRACK_UPDATE_CHECK_CACHE", Some(&cache_str)),
+            ("DOCTRACK_NO_UPDATE_CHECK", None),
+            ("CI", None),
+        ],
+    );
+    assert!(cov_cached.status.success(), "{}", stderr(&cov_cached));
+    let text = stdout(&cov_cached);
+    assert!(text.contains("Update available:"));
+    assert!(text.contains("Recommended upgrade flow:"));
+
+    // 3. Opt-out suppresses `update_available`
+    let cov_disabled = fx.run_with_env(
+        &["--json", "coverage"],
+        &[
+            ("DOCTRACK_UPDATE_CHECK_CACHE", Some(&cache_str)),
+            ("DOCTRACK_NO_UPDATE_CHECK", Some("1")),
+        ],
+    );
+    assert!(cov_disabled.status.success());
+    let dj: serde_json::Value = serde_json::from_str(&stdout(&cov_disabled)).unwrap();
+    assert!(dj.get("update_available").is_none());
+
+    // 4. Outdated project-local SKILL.md triggers `skill_outdated`
+    fx.write(
+        ".agents/skills/doctrack/SKILL.md",
+        "---\nname: doctrack\ndescription: demo\nmetadata:\n  version: \"4.0.0\"\n---\n# Skill\n",
+    );
+    let cov_drift = fx.run_with_env(
+        &["--json", "coverage"],
+        &[
+            ("DOCTRACK_UPDATE_CHECK_CACHE", Some(&cache_str)),
+            ("DOCTRACK_NO_UPDATE_CHECK", Some("1")),
+        ],
+    );
+    assert!(cov_drift.status.success());
+    let sj: serde_json::Value = serde_json::from_str(&stdout(&cov_drift)).unwrap();
+    assert_eq!(sj["skill_outdated"]["installed_version"], "4.0.0");
+    assert_eq!(
+        sj["skill_outdated"]["fix_command"],
+        "doctrack install-skill"
+    );
+
+    // 5. `doctrack update --check` exit codes (1 when update available, 0 when current)
+    let server2 = MockReleaseServer::start("v9.9.9");
+    let base2 = server2.base_url();
+    let chk_new = fx.run_with_env(
+        &["--json", "update", "--check"],
+        &[
+            ("DOCTRACK_RELEASE_BASE_URL", Some(&base2)),
+            ("DOCTRACK_UPDATE_CHECK_CACHE", Some(&cache_str)),
+        ],
+    );
+    assert_eq!(chk_new.status.code(), Some(1), "{}", stderr(&chk_new));
+    let u1: serde_json::Value = serde_json::from_str(&stdout(&chk_new)).unwrap();
+    assert_eq!(u1["update_available"], true);
+
+    server2.set_tag(&format!("v{}", env!("CARGO_PKG_VERSION")));
+    let chk_cur = fx.run_with_env(
+        &["--json", "update", "--check"],
+        &[
+            ("DOCTRACK_RELEASE_BASE_URL", Some(&base2)),
+            ("DOCTRACK_UPDATE_CHECK_CACHE", Some(&cache_str)),
+        ],
+    );
+    assert_eq!(chk_cur.status.code(), Some(0), "{}", stderr(&chk_cur));
+    let u2: serde_json::Value = serde_json::from_str(&stdout(&chk_cur)).unwrap();
+    assert_eq!(u2["update_available"], false);
 }
 
 trait ReadExt {

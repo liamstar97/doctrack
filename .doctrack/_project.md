@@ -4,7 +4,7 @@ type: index
 doctrack_version: "4.0.0"
 monorepo: false
 initialized: "2026-12-01"
-last_updated: "2026-12-10"
+last_updated: "2026-12-11"
 files:
   - AGENTS.md
   - CLAUDE.md
@@ -82,6 +82,7 @@ Current phase: **complete**
 | `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover|Note Mover]] |
 | `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
 | `crates/dt-cli/src/migrate.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
+| `crates/dt-cli/src/update_check.rs` | dt-cli | [[components/dt-cli/update-check|Release Update Checker and Skill Drift Detection]] |
 | `crates/dt-cli/tests/cli_integration.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
 | `crates/dt-lsp/build.rs` | dt-lsp | [[components/dt-lsp/lsp-server|LSP Server]] |
 | `crates/dt-lsp/src/main.rs` | dt-lsp | [[components/dt-lsp/lsp-server|LSP Server]] |
@@ -98,5 +99,5 @@ Current phase: **complete**
 - **Index & Cache (`dt-index`)**: `Index` (`flush_symbol_cache`), `WikilinkResolution`, `SymbolCache` (`Default::default`, `load`, `get`, `save`, `inspect`, `clear`), `CacheStatus`, `CacheClearResult`, `cache_dir`, `cache_file_path`, `CachedFile`, `CACHE_SCHEMA_VERSION`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`, `file_stamp`, `validate_note`, `validate_vault`, `IssueSeverity`, `IssueKind`, `ValidationIssue`, `NoteValidation` (`has_errors`, `has_issues`), `check_tags`, `check_mermaid`, `contains_hex_color`.
 - **Matching (`dt-index`)**: `link_all`, `link_note`, `best_fuzzy_file`, `FUZZY_SCORE_THRESHOLD`, `MAX_STRONG_FANOUT`, `MIN_IDENT_LEN`.
 - **Watcher (`dt-watch`)**: `FileWatcher::new`, `FileWatcher::start`, `WatchEvent`, `is_markdown`.
-- **CLI (`dt-cli`)**: `default_project_root`, `version_string`, `emit`, `require_single_arg`, `reject_extra_args`, `fail_usage`, `print_help`, `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `cache_status`, `cache_clear`, `CacheStatusReport`, `CacheClearReport`, `format_cache_status`, `format_cache_clear`, `run_update`, `UpdateOptions`, `install_skill`, `InstallSkillOptions`, `InstallSkillReport`, `EmbeddedSkillFile`, `EMBEDDED_SKILL_FILES`, `resolve_home_dir`, `format_install_skill`, `move_note`, `MoveReport`, `UpdatedBacklinkFile`, `format_move`, `replace_wikilink_target`, `rewrite_wikilinks_in_markdown`, `setup_hooks`, `HookTarget`, `migrate`, `MigrateScope`, `InstructionCase`, `MigrateOptions`, `check_migration_notices`, `run_merge_driver`, `merge_vault_note_contents`, `MergeOutcome`.
+- **CLI (`dt-cli`)**: `default_project_root`, `version_string`, `emit`, `require_single_arg`, `reject_extra_args`, `fail_usage`, `print_help`, `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `cache_status`, `cache_clear`, `CacheStatusReport`, `CacheClearReport`, `format_cache_status`, `format_cache_clear`, `run_update`, `UpdateOptions`, `print_post_update_next_steps`, `install_skill`, `InstallSkillOptions`, `InstallSkillReport`, `EmbeddedSkillFile`, `EMBEDDED_SKILL_FILES`, `resolve_home_dir`, `format_install_skill`, `move_note`, `MoveReport`, `UpdatedBacklinkFile`, `format_move`, `replace_wikilink_target`, `rewrite_wikilinks_in_markdown`, `setup_hooks`, `HookTarget`, `migrate`, `MigrateScope`, `InstructionCase`, `MigrateOptions`, `check_migration_notices`, `run_merge_driver`, `merge_vault_note_contents`, `MergeOutcome`, `UpdateCheckCache`, `UpdateNotice`, `UpdateCheckReport`, `SkillDriftNotice`, `check_for_update_cached`, `check_for_update_now`, `format_update_check`, `check_skill_version_drift`, `record_installed_version`.
 - **LSP Server (`dt-lsp`)**: `run_check`, `DoctrackServer` (`new`, `LanguageServer` trait: `initialize`, `initialized`, `shutdown`, `goto_definition`, `did_open`, `did_save`), `run_watcher`, `server_capabilities`, `handle_hover`, `handle_goto_definition`, `check_note`.
