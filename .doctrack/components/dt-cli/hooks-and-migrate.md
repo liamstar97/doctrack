@@ -5,7 +5,7 @@ files:
   - crates/dt-cli/src/hooks.rs
   - crates/dt-cli/src/migrate.rs
   - crates/dt-cli/tests/cli_integration.rs
-last_updated: "2026-12-11"
+last_updated: "2026-12-12"
 status: active
 tags:
   - doctrack/type/component
@@ -20,7 +20,7 @@ Implements multi-harness lifecycle hook installation (`setup_hooks` for `claude`
 
 ## Internal Logic
 
-`setup_hooks` merges `doctrack coverage` and stdin-JSON `.doctrack/*.md` validation hooks into each harness's native config (`merge_json_hooks_file`, replacing any legacy `doctrack-mcp`/`mcp__obsidian__` entries identified by `is_doctrack_hook`), or installs marker-guarded `pre-commit` + `pre-merge-commit` shell hooks, `.doctrack/.gitattributes`, and `merge.doctrack.driver` configuration in real Git repos (`install_git_hooks`). `migrate` supports `MigrateScope` (`All`, `HarnessOnly`, `VaultOnly`) and `--check` (plus read-only `check_migration_notices`): it cleans `doctrack`/`mcpvault` entries from `.mcp.json`, upgrades legacy hooks, reconciles `AGENTS.md`/`CLAUDE.md` across all 6 collision cases without deleting custom content on ambiguous mentions, adds `.cache/` to `.doctrack/.gitignore`, and rewrites YAML frontmatter tags/versions.
+`setup_hooks` merges `doctrack coverage` and stdin-JSON `.doctrack/*.md` validation hooks into each harness's native config (`merge_json_hooks_file`, replacing any legacy `doctrack-mcp`/`mcp__obsidian__` entries identified by `is_doctrack_hook`), or installs marker-guarded `pre-commit` + `pre-merge-commit` shell hooks, `.doctrack/.gitattributes`, and `merge.doctrack.driver` configuration in real Git repos (`install_git_hooks`). Every generated command is gated on `DOCTRACK_AVAILABLE_TEST` (`command -v doctrack`) and exits 0 silently when the binary is missing; `GIT_MERGE_DRIVER_CMD` falls back to `git merge-file`. `SetupHooksOptions::install_script` makes `write_session_start_script` write `SESSION_START_SCRIPT` (`.doctrack/hooks/session-start.sh`, body `SESSION_START_SCRIPT_BODY`), which installs doctrack via `install.sh` when missing and then runs coverage; `session_script_enabled` / `session_command` point every `SessionStart` hook at it (`SESSION_INSTALL_CMD`, Claude timeout 300 s) for as long as the file exists, so `migrate`'s `install_claude_hooks` call preserves it. `migrate` supports `MigrateScope` (`All`, `HarnessOnly`, `VaultOnly`) and `--check` (plus read-only `check_migration_notices`): it cleans `doctrack`/`mcpvault` entries from `.mcp.json`, upgrades legacy hooks, reconciles `AGENTS.md`/`CLAUDE.md` across all 6 collision cases without deleting custom content on ambiguous mentions, adds `.cache/` to `.doctrack/.gitignore`, and rewrites YAML frontmatter tags/versions.
 
 ```mermaid
 flowchart TD
@@ -34,14 +34,14 @@ flowchart TD
 
 ## Key Symbols
 
-- Hooks (`hooks.rs`): `HookTarget` (`parse`, `as_str`), `InstalledHook`, `SetupHooksReport`, `setup_hooks`, `format_setup_hooks`, `has_legacy_claude_hooks`, `install_claude_hooks`, `install_gemini_hooks`, `install_cursor_hooks`, `install_codex_hooks`, `install_copilot_hooks`, `install_git_hooks`, `upsert_shell_hook`, `upsert_vault_gitattributes`, `is_real_git_repo`, `configure_git_merge_driver`, `detect_targets`, `resolve_git_dir`, `merge_json_hooks_file`, `is_doctrack_hook`, `SESSION_COVERAGE_CMD`, `STDIN_VALIDATE_CMD`, `GIT_MARKER_START`, `GIT_MARKER_END`, `GIT_PRE_MERGE_START`, `GIT_PRE_MERGE_END`.
+- Hooks (`hooks.rs`): `HookTarget` (`parse`, `as_str`), `InstalledHook`, `SetupHooksReport`, `SetupHooksOptions`, `setup_hooks`, `write_session_start_script`, `session_script_enabled`, `session_command`, `format_setup_hooks`, `has_legacy_claude_hooks`, `install_claude_hooks`, `install_gemini_hooks`, `install_cursor_hooks`, `install_codex_hooks`, `install_copilot_hooks`, `install_git_hooks`, `upsert_shell_hook`, `upsert_vault_gitattributes`, `is_real_git_repo`, `configure_git_merge_driver`, `detect_targets`, `resolve_git_dir`, `merge_json_hooks_file`, `is_doctrack_hook`, `DOCTRACK_AVAILABLE_TEST`, `SESSION_START_SCRIPT`, `SESSION_START_SCRIPT_BODY`, `SESSION_COVERAGE_CMD`, `SESSION_INSTALL_CMD`, `GIT_MERGE_DRIVER_CMD`, `STDIN_VALIDATE_CMD`, `GIT_MARKER_START`, `GIT_MARKER_END`, `GIT_PRE_MERGE_START`, `GIT_PRE_MERGE_END`.
 - Migrate (`migrate.rs`): `MigrateScope`, `MigrateOptions`, `InstructionCase`, `MigrateReport`, `DoctrackPresence`, `migrate`, `check_migration_notices`, `has_legacy_mcp_servers`, `managed_agents_block`, `migrate_mcp_json`, `inspect_doctrack_section`, `markdown_heading_level`, `upsert_agents_content`, `append_block`, `strip_clean_doctrack_block`, `has_agents_import`, `prepend_agents_import`, `is_symlink`, `file_exists_or_symlink`, `migrate_instruction_files`, `write_new_file`, `write_if_changed`, `migrate_vault`, `rewrite_note_frontmatter`, `collect_cleanup_hints`, `count_vault_validation`, `format_migrate`, `rel_display`, `MARKER_START`, `MARKER_END`, `TARGET_VERSION`.
-- Integration suite (`crates/dt-cli/tests/cli_integration.rs`): `Fixture`, `TempDir`, `cli_query_commands_and_json_parity`, `validate_exit_codes_and_schema_checks`, `mv_and_backlinks_rewrite_preserving_anchors_and_aliases`, `setup_hooks_supports_all_harnesses_and_git_idempotently`, `migrate_handles_all_instruction_collision_cases_and_vault_upgrades`, `migrate_check_and_two_phase_flags_and_coverage_notice`, `real_git_merge_with_doctrack_merge_driver`, `cache_status_and_clear_lifecycle`, `update_check_notice_in_coverage_and_skill_drift_and_update_check_cmd`.
+- Integration suite (`crates/dt-cli/tests/cli_integration.rs`): `Fixture`, `TempDir`, `cli_query_commands_and_json_parity`, `validate_exit_codes_and_schema_checks`, `mv_and_backlinks_rewrite_preserving_anchors_and_aliases`, `setup_hooks_supports_all_harnesses_and_git_idempotently`, `migrate_handles_all_instruction_collision_cases_and_vault_upgrades`, `migrate_check_and_two_phase_flags_and_coverage_notice`, `real_git_merge_with_doctrack_merge_driver`, `cache_status_and_clear_lifecycle`, `update_check_notice_in_coverage_and_skill_drift_and_update_check_cmd`, `generated_hooks_skip_cleanly_when_doctrack_is_missing`, `setup_hooks_install_script_writes_and_wires_session_installer`, `path_without_doctrack`, `path_with_doctrack`, `run_hook_cmd`, `hook_commands`, `missing_has`, `HARNESS_HOOK_FILES`.
 
 ## Relationships
 
 - **Parent feature**: [[features/dt-cli|dt-cli]]
 - **Called by**: [[components/dt-cli/cli-entrypoint|CLI Entrypoint]]
 - **Uses**: [[components/dt-index/index-store|Index Store]], [[components/dt-index/vault-validator|Vault Validator]]
-- **Decisions**: [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]]
+- **Decisions**: [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]], [[decisions/guarded-hooks-and-opt-in-session-installer|Guarded Hooks and Opt-In Session Installer]]
 - **Interfaces**: [[interfaces/cli-surface|CLI Surface]]

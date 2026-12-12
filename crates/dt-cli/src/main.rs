@@ -8,7 +8,7 @@ use dt_cli::commands::{
     format_coverage, format_docs, format_impact, format_refresh, format_resolve, format_search,
     format_stale, format_validate,
 };
-use dt_cli::hooks::{self, HookTarget, format_setup_hooks};
+use dt_cli::hooks::{self, HookTarget, SetupHooksOptions, format_setup_hooks};
 use dt_cli::install_skill::{self, InstallSkillOptions, format_install_skill};
 use dt_cli::merge_driver;
 use dt_cli::migrate::{self, MigrateOptions, MigrateScope, format_migrate};
@@ -156,14 +156,28 @@ fn main() -> Result<()> {
             emit(&report, json, format_backlinks)?;
         }
         "setup-hooks" | "--setup-hooks" => {
-            let target = match rest {
-                [] => HookTarget::Auto,
-                [t] if !t.starts_with('-') => HookTarget::parse(t).unwrap_or_else(|e| {
-                    fail_usage(&e.to_string());
-                }),
-                _ => fail_usage("`setup-hooks` accepts at most one target name"),
-            };
-            let report = hooks::setup_hooks(&root, target)?;
+            let mut opts = SetupHooksOptions::default();
+            let mut target: Option<HookTarget> = None;
+            for arg in rest {
+                match arg.as_str() {
+                    "--install-script" => opts.install_script = true,
+                    other if other.starts_with('-') => {
+                        fail_usage(&format!("unknown option `{other}` for `setup-hooks`"));
+                    }
+                    other if target.is_some() => {
+                        fail_usage(&format!(
+                            "`setup-hooks` accepts at most one target name (got extra `{other}`)"
+                        ));
+                    }
+                    other => {
+                        target = Some(HookTarget::parse(other).unwrap_or_else(|e| {
+                            fail_usage(&e.to_string());
+                        }));
+                    }
+                }
+            }
+            let target = target.unwrap_or(HookTarget::Auto);
+            let report = hooks::setup_hooks(&root, target, opts)?;
             emit(&report, json, format_setup_hooks)?;
         }
         "migrate" => {
@@ -386,6 +400,9 @@ COMMANDS:
     mv <OLD> <NEW> [--dry-run]     Move/rename a note and rewrite incoming wikilinks
     backlinks <NOTE>               List notes whose wikilinks resolve to NOTE
     setup-hooks [TARGET]           Install hooks for auto|claude|gemini|cursor|codex|copilot|git
+            [--install-script]     (hooks skip silently when doctrack is not on PATH)
+                                   --install-script also writes .doctrack/hooks/session-start.sh,
+                                   which installs doctrack in fresh sessions
     migrate [--check|--dry-run]    Upgrade v2/v3 repo (AGENTS.md, tags, hooks, .mcp.json)
             [--harness-only|--vault-only] [--no-claude-shim]
     merge-driver <BASE> <OURS> <THEIRS> [PATH]

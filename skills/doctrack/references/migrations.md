@@ -51,7 +51,7 @@ What `doctrack migrate` handles automatically:
    git merge main
    ```
 2. **Two-phase rollout for busy repos:** Run `doctrack migrate --harness-only` on `main` first (`0` existing vault notes touched), then run `doctrack migrate --vault-only` after older feature branches drain.
-3. **Semantic Git merge driver:** Run `doctrack setup-hooks git` to configure `.doctrack/.gitattributes` (`*.md merge=doctrack`), `merge.doctrack.driver = doctrack merge-driver %O %A %B %P`, `pre-commit`, and `pre-merge-commit`. During merges, `doctrack merge-driver` automatically resolves frontmatter conflicts (`doctrack_version` max, `last_updated` newest date, `tags` union normalizing `claude → agent`, 3-way set merge on `files:`) while leaving genuine Markdown body conflicts cleanly marked for review.
+3. **Semantic Git merge driver:** Run `doctrack setup-hooks git` to configure `.doctrack/.gitattributes` (`*.md merge=doctrack`), `merge.doctrack.driver` (`doctrack merge-driver %O %A %B %P`, falling back to `git merge-file` when doctrack is not installed), `pre-commit`, and `pre-merge-commit`. During merges, `doctrack merge-driver` automatically resolves frontmatter conflicts (`doctrack_version` max, `last_updated` newest date, `tags` union normalizing `claude → agent`, 3-way set merge on `files:`) while leaving genuine Markdown body conflicts cleanly marked for review.
 4. **Resolving divergent `.doctrack/` body prose:**
    1. Resolve **code conflicts first** so the source tree is final.
    2. Resolve `.doctrack/` body conflicts by verifying both conflicting paragraphs against the merged source code (never blindly blending contradictory claims).
