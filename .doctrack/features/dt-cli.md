@@ -14,7 +14,7 @@ files:
   - crates/dt-cli/src/migrate.rs
   - crates/dt-cli/src/update_check.rs
   - crates/dt-cli/tests/cli_integration.rs
-last_updated: "2026-12-11"
+last_updated: "2026-12-12"
 status: active
 tags:
   - doctrack/type/feature
@@ -59,7 +59,7 @@ flowchart TD
 - `crates/dt-cli/src/install_skill.rs` — Embedded Agent Skill extraction and symlink-safe installation.
 - `crates/dt-cli/src/mv.rs` — Vault note move and backlink rewrite logic.
 - `crates/dt-cli/src/update_check.rs` — Release update check cache and skill version drift detector.
-- `crates/dt-cli/src/hooks.rs` — Multi-harness hooks, `pre-commit`, `pre-merge-commit`, and `.doctrack/.gitattributes` + Git merge driver setup.
+- `crates/dt-cli/src/hooks.rs` — Multi-harness hooks (each gated on `doctrack` being on `PATH`), optional `.doctrack/hooks/session-start.sh` installer, `pre-commit`, `pre-merge-commit`, and `.doctrack/.gitattributes` + Git merge driver setup.
 - `crates/dt-cli/src/merge_driver.rs` — Semantic 3-way YAML frontmatter + Markdown body Git merge driver.
 - `crates/dt-cli/src/migrate.rs` — v2/v3 → v4 repository migrator.
 - `crates/dt-cli/tests/cli_integration.rs` — End-to-end binary integration tests.
@@ -68,14 +68,14 @@ flowchart TD
 
 - **Internal**: [[features/dt-index|dt-index]].
 - **Concepts**: [[concepts/two-half-architecture|Two-Half Architecture]], [[concepts/tiered-confidence-matching|Tiered Confidence Matching]], [[concepts/knowledge-graph-schema|Knowledge Graph Schema]].
-- **Decisions**: [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]].
+- **Decisions**: [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]], [[decisions/guarded-hooks-and-opt-in-session-installer|Guarded Hooks and Opt-In Session Installer]].
 - **Interfaces**: [[interfaces/cli-surface|CLI Surface]], [[interfaces/dt-index-api|dt-index API]].
 - **Guides**: [[guides/development|Development Guide]].
 - **External**: `serde`, `serde_json`, `chrono`, `nucleo-matcher`, `walkdir`, `anyhow`, `tracing`.
 
 ## API Surface
 
-Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target]`, `migrate [--check|--dry-run] [--harness-only|--vault-only] [--no-claude-shim]`, `merge-driver <base> <ours> <theirs> [path]`, `cache [status | clear]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--check] [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
+Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target] [--install-script]`, `migrate [--check|--dry-run] [--harness-only|--vault-only] [--no-claude-shim]`, `merge-driver <base> <ours> <theirs> [path]`, `cache [status | clear]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--check] [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
 
 ## Notes
 

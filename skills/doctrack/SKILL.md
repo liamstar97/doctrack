@@ -107,7 +107,7 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack search <QUERY>` | Full index (cached) | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Fast vault-only | Move/rename a note and rewrite all incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | Fast vault-only | List every note linking to `<NOTE>` |
-| `doctrack setup-hooks [TARGET]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
+| `doctrack setup-hooks [TARGET] [--install-script]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` (skip silently without doctrack); `--install-script` adds a session-start installer |
 | `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Fast vault-only | Check/apply v2/v3 → v4 upgrades (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Instant | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/` |
 | `doctrack cache [status \| clear]` | Instant | Inspect or clear the `.doctrack/.cache/` symbol cache |

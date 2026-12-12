@@ -62,9 +62,28 @@ Run `doctrack setup-hooks auto` (detects existing harness dirs, falling back to 
 | `cursor` | `.cursor/hooks.json` | `afterFileEdit` validating `.doctrack/*.md` edits |
 | `codex` | `.codex/hooks.json` | `SessionStart` + `PostToolUse` on `apply_patch\|write_file` |
 | `copilot` | `.github/hooks/doctrack.json` | `SessionStart` + `PostToolUse` on `edit\|create` |
-| `git` | `.git/hooks/pre-commit`, `pre-merge-commit`, `.doctrack/.gitattributes`, `.git/config` | Runs `doctrack validate --all` on `pre-commit` / `pre-merge-commit`, checks for unmigrated notes on merge, and enables the semantic `doctrack merge-driver` for `.doctrack/*.md` |
+| `git` | `.git/hooks/pre-commit`, `pre-merge-commit`, `.doctrack/.gitattributes`, `.git/config` | Runs `doctrack validate --all` on `pre-commit` / `pre-merge-commit`, checks for unmigrated notes on merge, and enables the semantic `doctrack merge-driver` for `.doctrack/*.md` (falling back to `git merge-file` when doctrack is not installed) |
 
 Use `git` hooks alongside any agent harness to catch multi-agent slug drift or broken backlinks before commits land.
+
+### Environments Without doctrack
+
+Every generated hook is gated on `command -v doctrack >/dev/null 2>&1` and exits 0 silently when the binary is missing, so committed hook configs never report errors in fresh cloud sessions, CI, or for contributors who have not installed doctrack.
+
+To have the checks run there too, add `--install-script` (works with any target, including `auto`):
+
+```bash
+doctrack setup-hooks claude --install-script
+```
+
+This writes `.doctrack/hooks/session-start.sh` and wires the `SessionStart` hook of `claude`, `gemini`, `codex`, and `copilot` to it (Claude Code gets a 300 s hook timeout for the download). The script:
+
+- installs `doctrack` (binaries only, no LSP) via `install.sh` when it is not on `PATH`, choosing `~/.local/bin` if it is on `PATH`, else a writable `/usr/local/bin`, else `~/.local/bin`;
+- appends the install dir to `$CLAUDE_ENV_FILE` (Claude Code) when it was not already on `PATH`;
+- runs `doctrack coverage`, keeping install output on stderr so only coverage reaches the agent's context;
+- always exits 0.
+
+Commit the script. While it exists, later `setup-hooks` and `migrate` runs keep the session hooks pointed at it; delete it to revert. Environment overrides: `DOCTRACK_SKIP_INSTALL=1`, `DOCTRACK_VERSION=<tag>`, `DOCTRACK_INSTALL_DIR=<dir>`, `DOCTRACK_INSTALL_URL=<url>`.
 
 ## Editor Integration (`doctrack-lsp`)
 

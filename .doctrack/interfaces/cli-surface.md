@@ -4,7 +4,7 @@ implementors:
   - dt-cli
 consumers:
   - doctrack-skill
-last_updated: "2026-12-10"
+last_updated: "2026-12-12"
 status: active
 tags:
   - doctrack/type/interface
@@ -30,7 +30,7 @@ classDiagram
         +search(query) SearchReport
         +mv(old, new, dry_run) MoveReport
         +backlinks(note) BacklinksReport
-        +setup_hooks(target) SetupHooksReport
+        +setup_hooks(target, opts) SetupHooksReport
         +migrate(dry_run, check, scope, no_claude_shim) MigrateReport
         +merge_driver(base, ours, theirs, path) MergeOutcome
         +cache(status | clear) CacheReport

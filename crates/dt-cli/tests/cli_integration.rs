@@ -724,7 +724,10 @@ fn real_git_merge_with_doctrack_merge_driver() {
         "*.md merge=doctrack\n"
     );
     let drv = git(&["config", "--local", "--get", "merge.doctrack.driver"]);
-    assert_eq!(stdout(&drv).trim(), "doctrack merge-driver %O %A %B %P");
+    assert_eq!(
+        stdout(&drv).trim(),
+        "if command -v doctrack >/dev/null 2>&1; then doctrack merge-driver %O %A %B %P; else git merge-file %A %O %B; fi"
+    );
 
     assert!(fx.run(&["migrate"]).status.success());
     fx.note(
@@ -1094,4 +1097,348 @@ impl ReadExt for Path {
     fn read_to_string(&self) -> std::io::Result<String> {
         fs::read_to_string(self)
     }
+}
+
+/// `PATH` built from the current one minus every directory holding a `doctrack`
+/// binary, so generated hooks see an environment where doctrack is not installed.
+#[cfg(unix)]
+fn path_without_doctrack() -> std::ffi::OsString {
+    let old = std::env::var_os("PATH").unwrap_or_default();
+    let kept: Vec<PathBuf> = std::env::split_paths(&old)
+        .filter(|dir| !dir.join("doctrack").exists())
+        .collect();
+    std::env::join_paths(kept).unwrap()
+}
+
+#[cfg(unix)]
+fn path_with_doctrack() -> std::ffi::OsString {
+    let bin_dir = PathBuf::from(env!("CARGO_BIN_EXE_doctrack"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let mut paths = vec![bin_dir];
+    paths.extend(std::env::split_paths(&path_without_doctrack()));
+    std::env::join_paths(paths).unwrap()
+}
+
+/// Run a generated hook command through `sh -c` from the fixture root, feeding `stdin`.
+#[cfg(unix)]
+fn run_hook_cmd(
+    root: &Path,
+    command: &str,
+    stdin: &str,
+    path: &std::ffi::OsStr,
+    extra_env: &[(&str, &str)],
+) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c")
+        .arg(command)
+        .current_dir(root)
+        .env("PATH", path)
+        .env("DOCTRACK_NO_UPDATE_CHECK", "1")
+        .env_remove("DOCTRACK_ROOT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CLAUDE_ENV_FILE")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd.spawn().unwrap();
+    let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
+    child.wait_with_output().unwrap()
+}
+
+/// Every `"command"` string in a harness hooks JSON file.
+fn hook_commands(path: &Path) -> Vec<String> {
+    fn walk(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::Object(map) => {
+                for (k, val) in map {
+                    if k == "command"
+                        && let Some(s) = val.as_str()
+                    {
+                        out.push(s.to_string());
+                    } else {
+                        walk(val, out);
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|i| walk(i, out)),
+            _ => {}
+        }
+    }
+    let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    let mut out = Vec::new();
+    walk(&json, &mut out);
+    out
+}
+
+const HARNESS_HOOK_FILES: &[&str] = &[
+    ".claude/settings.json",
+    ".gemini/settings.json",
+    ".cursor/hooks.json",
+    ".codex/hooks.json",
+    ".github/hooks/doctrack.json",
+];
+
+#[cfg(unix)]
+#[test]
+fn generated_hooks_skip_cleanly_when_doctrack_is_missing() {
+    let fx = Fixture::new("hooks-missing-bin");
+    fx.note(
+        "features/auth.md",
+        "---\nfeature: auth\ntype: feature\ndoctrack_version: \"4.0.0\"\nfiles: []\nlast_updated: \"2026-12-01\"\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Auth\n\n## Overview\n\nNotes.\n",
+    );
+    let git = |args: &[&str]| -> Output {
+        Command::new("git")
+            .args(args)
+            .current_dir(&fx.root)
+            .output()
+            .unwrap()
+    };
+    assert!(git(&["init", "-q"]).status.success());
+
+    for target in ["claude", "gemini", "cursor", "codex", "copilot", "git"] {
+        let out = fx.run(&["setup-hooks", target]);
+        assert!(out.status.success(), "{target}: {}", stderr(&out));
+    }
+
+    let missing = path_without_doctrack();
+    let present = path_with_doctrack();
+    let edit_payload = r#"{"tool_input":{"file_path":".doctrack/features/auth.md"}}"#;
+
+    let mut checked = 0;
+    for file in HARNESS_HOOK_FILES {
+        let commands = hook_commands(&fx.root.join(file));
+        assert!(!commands.is_empty(), "{file} has no hook commands");
+        for command in commands {
+            assert!(
+                command.contains("command -v doctrack >/dev/null 2>&1"),
+                "{file}: hook is not guarded: {command}"
+            );
+            let out = run_hook_cmd(&fx.root, &command, edit_payload, &missing, &[]);
+            assert!(
+                out.status.success(),
+                "{file}: hook failed without doctrack: {command}\n{}",
+                stderr(&out)
+            );
+            assert!(
+                stderr(&out).is_empty() && stdout(&out).is_empty(),
+                "{file}: hook was not silent without doctrack: {command}\nstdout: {}\nstderr: {}",
+                stdout(&out),
+                stderr(&out)
+            );
+
+            // With doctrack installed, the same hook still does its job.
+            let out = run_hook_cmd(&fx.root, &command, edit_payload, &present, &[]);
+            assert!(out.status.success(), "{file}: {command}\n{}", stderr(&out));
+            if command.contains("doctrack coverage") {
+                assert!(
+                    !stdout(&out).trim().is_empty(),
+                    "{file}: coverage printed nothing with doctrack present"
+                );
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked >= 9);
+
+    // Git pre-commit / pre-merge-commit with a staged vault change and no doctrack.
+    assert!(git(&["add", "-A"]).status.success());
+    for hook in ["pre-commit", "pre-merge-commit"] {
+        let script = fs::read_to_string(fx.root.join(".git/hooks").join(hook)).unwrap();
+        assert!(script.contains("command -v doctrack >/dev/null 2>&1"));
+        let out = run_hook_cmd(
+            &fx.root,
+            &format!("sh .git/hooks/{hook}"),
+            "",
+            &missing,
+            &[],
+        );
+        assert!(out.status.success(), "{hook}: {}", stderr(&out));
+        assert!(stderr(&out).is_empty(), "{hook}: {}", stderr(&out));
+    }
+
+    // Merge driver falls back to `git merge-file` when doctrack is missing.
+    let drv = git(&["config", "--local", "--get", "merge.doctrack.driver"]);
+    let driver = stdout(&drv).trim().to_string();
+    assert!(driver.contains("command -v doctrack"), "{driver}");
+    assert!(driver.contains("git merge-file %A %O %B"), "{driver}");
+    let base = fx.write("m/base.md", "a\nb\nc\n");
+    let ours = fx.write("m/ours.md", "A\nb\nc\n");
+    let theirs = fx.write("m/theirs.md", "a\nb\nC\n");
+    let expanded = driver
+        .replace("%O", &format!("'{}'", base.display()))
+        .replace("%A", &format!("'{}'", ours.display()))
+        .replace("%B", &format!("'{}'", theirs.display()))
+        .replace("%P", "'.doctrack/x.md'");
+    let out = run_hook_cmd(&fx.root, &expanded, "", &missing, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(fs::read_to_string(&ours).unwrap(), "A\nb\nC\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_hooks_install_script_writes_and_wires_session_installer() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fx = Fixture::new("hooks-install-script");
+    fx.note(
+        "_project.md",
+        "---\nproject: demo\ntype: index\ndoctrack_version: \"4.0.0\"\nlast_updated: \"2026-12-01\"\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Demo\n",
+    );
+
+    let bad = fx.run(&["setup-hooks", "claude", "--bogus"]);
+    assert_eq!(bad.status.code(), Some(2));
+
+    let out = fx.run(&["--json", "setup-hooks", "claude", "--install-script"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    let installed = report["installed"].as_array().unwrap();
+    assert!(
+        installed
+            .iter()
+            .any(|h| h["target"] == "session-start-script"
+                && h["path"] == ".doctrack/hooks/session-start.sh"
+                && h["action"] == "created")
+    );
+    assert!(
+        report["notes"]
+            .to_string()
+            .contains("DOCTRACK_SKIP_INSTALL")
+    );
+
+    let script_path = fx.root.join(".doctrack/hooks/session-start.sh");
+    let script = fs::read_to_string(&script_path).unwrap();
+    assert!(script.starts_with("#!/bin/sh"));
+    assert!(script.contains("install.sh"));
+    let mode = fs::metadata(&script_path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o111, 0o111, "script must be executable");
+
+    let settings: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(fx.root.join(".claude/settings.json")).unwrap())
+            .unwrap();
+    let session = &settings["hooks"]["SessionStart"][0]["hooks"][0];
+    assert!(
+        session["command"]
+            .as_str()
+            .unwrap()
+            .contains(".doctrack/hooks/session-start.sh")
+    );
+    assert_eq!(session["timeout"], 300);
+    assert_eq!(
+        settings["hooks"]["SessionStart"].as_array().unwrap().len(),
+        1
+    );
+
+    // Re-running without the flag keeps the installer wired and the script untouched;
+    // re-running with it reports `unchanged`.
+    assert!(fx.run(&["setup-hooks", "claude"]).status.success());
+    let commands = hook_commands(&fx.root.join(".claude/settings.json"));
+    assert!(commands.iter().any(|c| c.contains("session-start.sh")));
+    let again = fx.run(&["--json", "setup-hooks", "claude", "--install-script"]);
+    assert!(stdout(&again).contains("\"unchanged\""));
+
+    // Other session-capable harnesses get wired to the script too.
+    for target in ["gemini", "codex", "copilot"] {
+        assert!(fx.run(&["setup-hooks", target]).status.success());
+    }
+    for file in &HARNESS_HOOK_FILES[1..] {
+        if *file == ".cursor/hooks.json" {
+            continue;
+        }
+        let commands = hook_commands(&fx.root.join(file));
+        assert!(
+            commands.iter().any(|c| c.contains("session-start.sh")),
+            "{file}: {commands:?}"
+        );
+    }
+
+    let session_cmd = session["command"].as_str().unwrap().to_string();
+    let missing = path_without_doctrack();
+
+    // Opted out of installing, no doctrack: silent success.
+    let out = run_hook_cmd(
+        &fx.root,
+        &session_cmd,
+        "",
+        &missing,
+        &[("DOCTRACK_SKIP_INSTALL", "1")],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&out).is_empty() && stderr(&out).is_empty());
+
+    // doctrack already present: no install, coverage runs.
+    let out = run_hook_cmd(&fx.root, &session_cmd, "", &path_with_doctrack(), &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(!stdout(&out).trim().is_empty());
+    assert!(!stderr(&out).contains("installing"));
+
+    if !missing_has("curl", &missing) && !missing_has("wget", &missing) {
+        return;
+    }
+
+    // Installer unreachable: logs to stderr, still exits 0, prints nothing to stdout.
+    let out = run_hook_cmd(
+        &fx.root,
+        &session_cmd,
+        "",
+        &missing,
+        &[
+            (
+                "DOCTRACK_INSTALL_URL",
+                "file:///nonexistent/doctrack-install.sh",
+            ),
+            (
+                "DOCTRACK_INSTALL_DIR",
+                &fx.root.join("bin").display().to_string(),
+            ),
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&out).is_empty(), "{}", stdout(&out));
+    assert!(stderr(&out).contains("install failed"), "{}", stderr(&out));
+
+    // Successful install via a stub installer: binary lands in the install dir,
+    // is used for coverage in the same run, and PATH is persisted to CLAUDE_ENV_FILE.
+    let stub_installer = fx.write(
+        "stub/install.sh",
+        "#!/bin/sh\nset -e\nfor a in \"$@\"; do echo \"arg:$a\" >&2; done\nmkdir -p \"$DOCTRACK_INSTALL_DIR\"\nprintf '#!/bin/sh\\necho stub-doctrack \"$@\"\\n' > \"$DOCTRACK_INSTALL_DIR/doctrack\"\nchmod +x \"$DOCTRACK_INSTALL_DIR/doctrack\"\n",
+    );
+    let bin_dir = fx.root.join("bin");
+    let env_file = fx.root.join("claude.env");
+    let url = format!("file://{}", stub_installer.display());
+    let out = run_hook_cmd(
+        &fx.root,
+        &session_cmd,
+        "",
+        &missing,
+        &[
+            ("DOCTRACK_INSTALL_URL", &url),
+            ("DOCTRACK_INSTALL_DIR", &bin_dir.display().to_string()),
+            ("CLAUDE_ENV_FILE", &env_file.display().to_string()),
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(bin_dir.join("doctrack").exists());
+    assert!(
+        stderr(&out).contains("arg:--binaries-only"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(stdout(&out).trim(), "stub-doctrack coverage");
+    let env = fs::read_to_string(&env_file).unwrap();
+    assert!(
+        env.contains(&format!("export PATH=\"{}:$PATH\"", bin_dir.display())),
+        "{env}"
+    );
+}
+
+#[cfg(unix)]
+fn missing_has(tool: &str, path: &std::ffi::OsStr) -> bool {
+    std::env::split_paths(path).any(|d| d.join(tool).exists())
 }

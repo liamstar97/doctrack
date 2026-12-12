@@ -4,7 +4,7 @@ type: index
 doctrack_version: "4.0.0"
 monorepo: false
 initialized: "2026-12-01"
-last_updated: "2026-12-11"
+last_updated: "2026-12-12"
 files:
   - AGENTS.md
   - CLAUDE.md
@@ -54,7 +54,7 @@ Current phase: **complete**
 ## Cross-Cutting Knowledge
 
 - **Concepts**: [[concepts/two-half-architecture|Two-Half Architecture]], [[concepts/tiered-confidence-matching|Tiered Confidence Matching]], [[concepts/incremental-reindexing|Incremental Reindexing]], [[concepts/knowledge-graph-schema|Knowledge Graph Schema]]
-- **Decisions**: [[decisions/unfreeze-standalone-doctrack|Unfreeze Standalone Doctrack]], [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]], [[decisions/chose-tree-sitter-and-dashmap|Chose Tree-sitter and DashMap]], [[decisions/separated-verified-vs-fuzzy-links|Separated Verified vs Fuzzy Links]], [[decisions/delegated-vault-io-to-mcpvault|Delegated Vault I/O to mcpvault (Superseded)]]
+- **Decisions**: [[decisions/unfreeze-standalone-doctrack|Unfreeze Standalone Doctrack]], [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]], [[decisions/chose-tree-sitter-and-dashmap|Chose Tree-sitter and DashMap]], [[decisions/separated-verified-vs-fuzzy-links|Separated Verified vs Fuzzy Links]], [[decisions/guarded-hooks-and-opt-in-session-installer|Guarded Hooks and Opt-In Session Installer]], [[decisions/delegated-vault-io-to-mcpvault|Delegated Vault I/O to mcpvault (Superseded)]]
 - **Interfaces**: [[interfaces/dt-index-api|dt-index API]], [[interfaces/cli-surface|CLI Surface]], [[interfaces/lsp-protocol-surface|LSP Protocol Surface]]
 - **Guides**: [[guides/development|Development Guide]], [[guides/benchmarking|Benchmarking Guide]]
 - **References**: [[references/readme|README]], [[references/contributing|Contributing Guide]], [[references/analysis-backlog|Repository Analysis & Open Backlog]]

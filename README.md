@@ -85,7 +85,7 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack search <QUERY>` | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Move/rename a note and rewrite incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | List notes whose wikilinks resolve to `<NOTE>` |
-| `doctrack setup-hooks [TARGET]` | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
+| `doctrack setup-hooks [TARGET] [--install-script]` | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git`; `--install-script` adds a session-start script that installs doctrack when missing |
 | `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Check or upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/*.md` |
 | `doctrack cache [status \| clear]` | Inspect or clear the `.doctrack/.cache/` symbol cache |
@@ -115,6 +115,27 @@ proactive coverage + note-validation hooks:
 doctrack setup-hooks auto    # detects .claude, .gemini, .cursor, .codex, .github/hooks, or .git
 doctrack setup-hooks git     # pre-commit + pre-merge-commit guards + semantic .doctrack/ merge driver
 ```
+
+Every generated hook first checks `command -v doctrack` and skips silently when
+the binary is not on `PATH`, so committed hooks never error for contributors,
+CI runners, or fresh cloud agent sessions that do not have doctrack installed.
+Without doctrack, the Git merge driver falls back to `git merge-file` (Git's
+normal line-based merge).
+
+To make the checks actually run in those environments, add `--install-script`:
+
+```bash
+doctrack setup-hooks claude --install-script
+```
+
+This writes `.doctrack/hooks/session-start.sh` (commit it) and points the
+`SessionStart` hooks of Claude Code, Gemini CLI, Codex, and Copilot at it. The
+script installs `doctrack` from GitHub Releases when it is missing, then prints
+`doctrack coverage`. It never fails the session: download or install problems
+are logged to stderr and it exits 0. Later `setup-hooks` and `migrate` runs keep
+using the script while it exists; delete it to go back to plain hooks. Set
+`DOCTRACK_SKIP_INSTALL=1` to opt out per environment, `DOCTRACK_VERSION=<tag>`
+to pin a release, or `DOCTRACK_INSTALL_DIR=<dir>` to choose where it installs.
 
 ### Editor integration (`doctrack-lsp`)
 
