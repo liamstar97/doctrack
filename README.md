@@ -134,8 +134,10 @@ script installs `doctrack` from GitHub Releases when it is missing, then prints
 `doctrack coverage`. It never fails the session: download or install problems
 are logged to stderr and it exits 0. Later `setup-hooks` and `migrate` runs keep
 using the script while it exists; delete it to go back to plain hooks. Set
-`DOCTRACK_SKIP_INSTALL=1` to opt out per environment, `DOCTRACK_VERSION=<tag>`
-to pin a release, or `DOCTRACK_INSTALL_DIR=<dir>` to choose where it installs.
+`DOCTRACK_SKIP_INSTALL=1` to opt out per environment, or `DOCTRACK_INSTALL_DIR=<dir>`
+to choose where it installs. The script installs the doctrack release that
+generated it (re-run `setup-hooks --install-script` after upgrading to move the
+pin); set `DOCTRACK_VERSION=<tag>` to install a different release.
 
 ### Editor integration (`doctrack-lsp`)
 

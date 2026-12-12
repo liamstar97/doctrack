@@ -78,7 +78,7 @@ doctrack setup-hooks claude --install-script
 
 This writes `.doctrack/hooks/session-start.sh` and wires the `SessionStart` hook of `claude`, `gemini`, `codex`, and `copilot` to it (Claude Code gets a 300 s hook timeout for the download). The script:
 
-- installs `doctrack` (binaries only, no LSP) via `install.sh` when it is not on `PATH`, choosing `~/.local/bin` if it is on `PATH`, else a writable `/usr/local/bin`, else `~/.local/bin`;
+- installs `doctrack` (binaries only, no LSP) via `install.sh` when it is not on `PATH`, pinned to the release that generated the script (`DOCTRACK_VERSION` overrides; re-run `setup-hooks --install-script` after upgrading to refresh the pin), choosing `~/.local/bin` if it is on `PATH`, else a writable `/usr/local/bin`, else `~/.local/bin`;
 - appends the install dir to `$CLAUDE_ENV_FILE` (Claude Code) when it was not already on `PATH`;
 - runs `doctrack coverage`, keeping install output on stderr so only coverage reaches the agent's context;
 - always exits 0.

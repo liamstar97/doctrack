@@ -8,7 +8,7 @@ files:
   - skills/doctrack/references/init-workflow.md
   - skills/doctrack/references/migrations.md
   - skills/doctrack/references/harness-integration.md
-last_updated: "2026-12-11"
+last_updated: "2026-12-12"
 status: active
 tags:
   - doctrack/type/feature

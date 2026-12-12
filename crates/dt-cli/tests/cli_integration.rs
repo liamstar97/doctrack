@@ -1141,6 +1141,7 @@ fn run_hook_cmd(
         .env_remove("DOCTRACK_ROOT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CLAUDE_ENV_FILE")
+        .env_remove("DOCTRACK_VERSION")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -1316,6 +1317,12 @@ fn setup_hooks_install_script_writes_and_wires_session_installer() {
     let script = fs::read_to_string(&script_path).unwrap();
     assert!(script.starts_with("#!/bin/sh"));
     assert!(script.contains("install.sh"));
+    let pinned_tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+    assert!(
+        script.contains(&format!("version=\"${{DOCTRACK_VERSION:-{pinned_tag}}}\"")),
+        "script must pin the generating version: {script}"
+    );
+    assert!(!script.contains("@DOCTRACK_TAG@"));
     let mode = fs::metadata(&script_path).unwrap().permissions().mode();
     assert_eq!(mode & 0o111, 0o111, "script must be executable");
 
@@ -1407,7 +1414,7 @@ fn setup_hooks_install_script_writes_and_wires_session_installer() {
     // is used for coverage in the same run, and PATH is persisted to CLAUDE_ENV_FILE.
     let stub_installer = fx.write(
         "stub/install.sh",
-        "#!/bin/sh\nset -e\nfor a in \"$@\"; do echo \"arg:$a\" >&2; done\nmkdir -p \"$DOCTRACK_INSTALL_DIR\"\nprintf '#!/bin/sh\\necho stub-doctrack \"$@\"\\n' > \"$DOCTRACK_INSTALL_DIR/doctrack\"\nchmod +x \"$DOCTRACK_INSTALL_DIR/doctrack\"\n",
+        "#!/bin/sh\nset -e\nfor a in \"$@\"; do echo \"arg:$a\" >&2; done\necho \"version:${DOCTRACK_VERSION:-}\" >&2\nmkdir -p \"$DOCTRACK_INSTALL_DIR\"\nprintf '#!/bin/sh\\necho stub-doctrack \"$@\"\\n' > \"$DOCTRACK_INSTALL_DIR/doctrack\"\nchmod +x \"$DOCTRACK_INSTALL_DIR/doctrack\"\n",
     );
     let bin_dir = fx.root.join("bin");
     let env_file = fx.root.join("claude.env");
@@ -1430,11 +1437,36 @@ fn setup_hooks_install_script_writes_and_wires_session_installer() {
         "{}",
         stderr(&out)
     );
+    assert!(
+        stderr(&out).contains(&format!("version:{pinned_tag}\n")),
+        "installer must receive the pinned version: {}",
+        stderr(&out)
+    );
     assert_eq!(stdout(&out).trim(), "stub-doctrack coverage");
     let env = fs::read_to_string(&env_file).unwrap();
     assert!(
         env.contains(&format!("export PATH=\"{}:$PATH\"", bin_dir.display())),
         "{env}"
+    );
+
+    // DOCTRACK_VERSION still overrides the pinned tag.
+    fs::remove_dir_all(&bin_dir).unwrap();
+    let out = run_hook_cmd(
+        &fx.root,
+        &session_cmd,
+        "",
+        &missing,
+        &[
+            ("DOCTRACK_INSTALL_URL", &url),
+            ("DOCTRACK_INSTALL_DIR", &bin_dir.display().to_string()),
+            ("DOCTRACK_VERSION", "v9.9.9"),
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("version:v9.9.9\n"),
+        "{}",
+        stderr(&out)
     );
 }
 
