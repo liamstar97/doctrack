@@ -53,6 +53,10 @@ Current phase: **complete**
 | doctrack-skill | [[features/doctrack-skill|doctrack-skill]] | Harness-agnostic skill (`SKILL.md` + `references/`) for init and refresh | active |
 | vault-evaluator | [[features/vault-evaluator|vault-evaluator]] | Benchmark scorer for vault coverage, density, tags, and Mermaid | active |
 
+## Views
+
+![[_views.base#Components by feature]]
+
 ## Cross-Cutting Knowledge
 
 - **Concepts**: [[concepts/two-half-architecture|Two-Half Architecture]], [[concepts/tiered-confidence-matching|Tiered Confidence Matching]], [[concepts/incremental-reindexing|Incremental Reindexing]], [[concepts/knowledge-graph-schema|Knowledge Graph Schema]]

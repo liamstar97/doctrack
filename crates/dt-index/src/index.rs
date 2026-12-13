@@ -625,6 +625,18 @@ impl Index {
             return WikilinkResolution::Resolved(exact_path);
         }
 
+        // 1b. Non-note file in the vault, linked with its extension
+        // (`[[_views.base]]`, `[[diagram.canvas]]`, `![[logo.png]]`).
+        let has_other_ext = std::path::Path::new(&target)
+            .extension()
+            .is_some_and(|e| !e.eq_ignore_ascii_case("md"));
+        if has_other_ext {
+            let file_path = self.vault_root.join(target);
+            if file_path.is_file() {
+                return WikilinkResolution::Resolved(file_path);
+            }
+        }
+
         let target_norm = target.replace('\\', "/");
 
         // 2. Case-insensitive vault-relative path match

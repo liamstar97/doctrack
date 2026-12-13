@@ -267,6 +267,20 @@ fn property_links_count_for_backlinks_validate_and_mv() {
     );
     assert!(text.contains("alias_collision"), "{text}");
 
+    // Embeds of non-note vault files resolve when the file exists.
+    fx.write(
+        ".doctrack/_views.base",
+        "views:\n  - type: table\n    name: Decisions\n",
+    );
+    fx.note(
+        "guides/views.md",
+        "---\ntype: guide\nstatus: active\ntags:\n  - doctrack/type/guide\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Views\n\n![[_views.base#Decisions]]\n\n![[missing.base]]\n",
+    );
+    let views = fx.run(&["validate", "guides/views.md", "--json"]);
+    let views_text = stdout(&views);
+    assert!(!views_text.contains("[[_views.base"), "{views_text}");
+    assert!(views_text.contains("[[missing.base]]"), "{views_text}");
+
     // mv rewrites links inside frontmatter too.
     let mv_out = fx.run(&["mv", "features/auth.md", "features/identity.md", "--json"]);
     assert!(mv_out.status.success(), "{}", stderr(&mv_out));
