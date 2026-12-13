@@ -48,7 +48,8 @@ Every check works on the files themselves. None of them use the doctrack under t
 | --- | --- | --- |
 | `notes_missing_summary` | lower | Notes other than `_project.md` with no `summary` property. |
 | `summaries_cut_off` | lower | Summaries cut short mid-thought: they end in an ellipsis or have no closing punctuation. |
-| `summaries_drop_sentence_end` | lower | Summaries that end cleanly but are only the start of a longer body sentence, leaving out its last clause or list item. A summary that stops before a colon still counts as whole. |
+| `summaries_over_40_words` | lower | Summaries over 40 words. doctrack validate warns about these, since the drafter keeps the whole sentence rather than cutting it. |
+| `summaries_drop_sentence_end` | lower | Summaries that end cleanly but are only the start of a longer body sentence, leaving out its last clause or list item. Any dropped ending counts, including a parenthetical or what follows a colon, since doctrack keeps the whole sentence. |
 | `decision_summaries_describe_context` | lower | Decision notes whose summary shares more words with the Context section than with the Decision section, shares under 30% of its words with the Decision section, or is missing. |
 | `file_refs_missing` | lower | Paths in `files:`, File Registry rows and path-shaped code spans that match no tracked file and that no `.gitignore` excludes. |
 | `file_refs_gitignored` | info | Paths that don't exist because `.gitignore` excludes them. A validator that reports these as stale raises false alarms. |

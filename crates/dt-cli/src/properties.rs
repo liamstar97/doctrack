@@ -934,17 +934,13 @@ fn skipped_sections(note_type: &str) -> &'static [&'static str] {
     }
 }
 
-/// Longest summary kept whole by length alone.
-const SUMMARY_MAX: usize = 220;
-
-/// A sentence of up to this many words is kept whole, even past
-/// `SUMMARY_MAX` characters. Cutting it would leave out its last list item or
-/// clause. The writing rules (`references/writing.md`, rule 28) call a
-/// sentence over 40 words too long, so a longer one is shortened instead.
-const SUMMARY_MAX_WORDS: usize = 40;
+/// The length at which the 4.1.0 to 4.1.1 drafter started cutting a
+/// sentence. The current drafter never cuts: a summary that runs long is a
+/// note to rewrite, and `doctrack validate` warns about it.
+const V41_SUMMARY_MAX: usize = 220;
 
 /// Which version of the drafter to run. `V41` is the one in doctrack 4.1.0
-/// to 4.1.1: it ended any sentence over `SUMMARY_MAX` characters at a clause
+/// to 4.1.1: it ended any sentence over `V41_SUMMARY_MAX` characters at a clause
 /// boundary, which often left out the sentence's last list item. It is kept
 /// only so migrate can recognise the summaries it wrote and redraft them.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -955,10 +951,10 @@ enum Drafter {
 
 /// Draft a one-line summary: the first sentence of the note's first prose
 /// paragraph (for a decision, of its Decision section), with Markdown markup
-/// and dashes removed. A long sentence is shortened only in ways that keep
-/// the whole thought (see `shorten_sentence`), so the summary doesn't stop
-/// before the sentence's last list item. `None` when no prose paragraph is
-/// found.
+/// and dashes removed. The sentence is never shortened, so the summary keeps
+/// its last clause, list item and parenthetical. `doctrack validate` warns
+/// when it runs past 40 words, so the note gets rewritten instead of cut.
+/// `None` when no prose paragraph is found.
 pub fn draft_summary(body: &str, note_type: &str) -> Option<String> {
     draft_summary_with(body, note_type, Drafter::Current)
 }
@@ -982,8 +978,8 @@ fn draft_summary_with(body: &str, note_type: &str, drafter: Drafter) -> Option<S
         return None;
     }
     let shortened = match drafter {
-        Drafter::Current => shorten_sentence(&replace_dashes(sentence), SUMMARY_MAX),
-        Drafter::V41 => shorten_sentence_v41(sentence, SUMMARY_MAX),
+        Drafter::Current => replace_dashes(sentence),
+        Drafter::V41 => shorten_sentence_v41(sentence, V41_SUMMARY_MAX),
     };
     let mut out = shortened.trim().to_string();
     if !out.ends_with(['.', '!', '?']) && !out.ends_with("...") {
@@ -1134,33 +1130,6 @@ fn first_prose_anywhere(body: &str) -> Option<String> {
 fn is_numbered_item(t: &str) -> bool {
     let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
     digits > 0 && t[digits..].starts_with(". ")
-}
-
-/// Shorten a long sentence so it still says the whole thought. A sentence
-/// that fits in `max` characters stays whole. Past that, parenthetical asides
-/// go first (they mostly hold paths and symbol names). A sentence still over
-/// `max` ends before its first colon when the lead-in is a statement of its
-/// own ("Drives the learning loop: ..."). Without one, a sentence of up to
-/// `SUMMARY_MAX_WORDS` words stays whole, and only a longer one ends at a
-/// clause boundary.
-fn shorten_sentence(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        return s.to_string();
-    }
-    let no_parens = drop_parentheticals(s);
-    if no_parens.chars().count() <= max {
-        return no_parens;
-    }
-    if let Some(i) = no_parens.find(": ") {
-        let lead = no_parens[..i].trim();
-        if lead.split_whitespace().count() >= 3 && lead.chars().count() >= 20 {
-            return lead.to_string() + ".";
-        }
-    }
-    if no_parens.split_whitespace().count() <= SUMMARY_MAX_WORDS {
-        return no_parens;
-    }
-    clause_cut(&no_parens, max)
 }
 
 /// The doctrack 4.1.0 to 4.1.1 shortener: drop parentheticals, then end at
@@ -1592,29 +1561,23 @@ mod tests {
     }
 
     #[test]
-    fn long_sentences_end_at_a_clause_not_mid_word() {
+    fn long_sentences_keep_their_parentheticals() {
         let body = "# Hub\n\n## Responsibility\nProvides the `/agents/...` hub (`AgentsHub`), the trace inspector (`WorkflowTracesView`, legacy `AgentDiagnostics`), rolling token, cost and latency analytics (`UsageDiagnostics`), and interactive SVG workflow blueprints, DAGs and waterfall timelines (`AgentBlueprintGraphic`, `WorkflowTraceVisuals`). Second.\n";
         let s = draft_summary(body, "component").unwrap();
         assert!(
-            s.starts_with("Provides the /agents/... hub, the trace inspector,"),
+            s.starts_with("Provides the /agents/... hub (AgentsHub),"),
             "{s}"
         );
-        assert!(!s.contains('('), "{s}");
+        assert!(
+            s.ends_with("(AgentBlueprintGraphic, WorkflowTraceVisuals)."),
+            "{s}"
+        );
+        // The 4.1.1 drafter dropped the asides.
+        let old = draft_summary_with(body, "component", Drafter::V41).unwrap();
+        assert!(!old.contains('('), "{old}");
         assert_eq!(
             drop_parentheticals("resolve (all) .doctrack/ files (x) , then"),
             "resolve .doctrack/ files, then"
-        );
-        assert!(s.ends_with('.') && !s.ends_with("..."), "{s}");
-        assert!(s.chars().count() <= SUMMARY_MAX + 1, "{s}");
-
-        let long = format!(
-            "# T\n\n{}; and then more words follow here.\n",
-            "word ".repeat(30).trim()
-        );
-        let s = draft_summary(&long, "component").unwrap();
-        assert!(
-            s.chars().count() <= SUMMARY_MAX + 1 && !s.ends_with("..."),
-            "{s}"
         );
     }
 
@@ -1688,40 +1651,35 @@ mod tests {
         let body = "# Rollout\n\n## Responsibility\nDiscovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas, and invokes isolated `agy` CLI subprocesses for schema-validated LLM judging and persona simulation.\n";
         let s = draft_summary(body, "component").unwrap();
         assert!(s.ends_with("judging and persona simulation."), "{s}");
-        assert!(s.chars().count() > SUMMARY_MAX, "{s}");
+        assert!(s.chars().count() > V41_SUMMARY_MAX, "{s}");
         // The 4.1.1 drafter left the last item out.
         let old = draft_summary_with(body, "component", Drafter::V41).unwrap();
         assert!(old.ends_with("with distilled personas."), "{old}");
     }
 
     #[test]
-    fn very_long_sentences_end_before_a_colon_then_at_a_clause() {
+    fn sentences_over_40_words_are_kept_whole() {
+        // Nothing after a colon is dropped.
         let colon = format!(
             "# F\n\nDrives the longitudinal learning loop: {}.\n",
             "extracts evidence, "
                 .repeat(30)
                 .trim_end_matches([',', ' '])
         );
-        assert_eq!(
-            draft_summary(&colon, "feature").as_deref(),
-            Some("Drives the longitudinal learning loop.")
+        let s = draft_summary(&colon, "feature").unwrap();
+        assert!(
+            s.starts_with("Drives the longitudinal learning loop: extracts"),
+            "{s}"
         );
-        // A short label before the colon is not a statement of its own.
-        let label = format!(
-            "# F\n\nNote: {}.\n",
-            "word, ".repeat(60).trim_end_matches([',', ' '])
-        );
-        let s = draft_summary(&label, "feature").unwrap();
-        assert!(s.starts_with("Note: word"), "{s}");
-        assert!(s.chars().count() <= SUMMARY_MAX + 1, "{s}");
-        // Over 40 words with no colon still ends at a clause boundary.
+        assert!(s.ends_with("extracts evidence."), "{s}");
+        // No clause is dropped either, however long the sentence.
         let words = format!(
-            "# F\n\n{}, and the end.\n",
+            "# F\n\n{}; and the end.\n",
             "alpha beta gamma, ".repeat(16).trim_end_matches([',', ' '])
         );
         let s = draft_summary(&words, "feature").unwrap();
-        assert!(s.chars().count() <= SUMMARY_MAX + 1, "{s}");
-        assert!(!s.contains("the end"), "{s}");
+        assert!(s.split_whitespace().count() > 40, "{s}");
+        assert!(s.ends_with("; and the end."), "{s}");
     }
 
     #[test]

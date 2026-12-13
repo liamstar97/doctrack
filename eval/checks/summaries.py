@@ -52,9 +52,9 @@ def dropped_end(note) -> str | None:
     for sent in sentences(note.prose):
         full = _norm(sent).rstrip(".!?")
         rest = full[len(head):].lstrip()
-        # Stopping before a colon keeps a whole statement ("Runs a two-stage
-        # pipeline: stage A..."), so only a dropped clause or list item counts.
-        if len(full) > len(head) + 3 and full.startswith(head) and not rest.startswith(":"):
+        # doctrack keeps the whole first sentence, so any dropped ending counts:
+        # a clause, a list item, a parenthetical or what follows a colon.
+        if len(full) > len(head) + 3 and full.startswith(head):
             return rest
     return None
 
@@ -78,6 +78,16 @@ def drop_end(ctx: Context) -> Result:
     list_items = sum(1 for _, r in bad if re.match(r",?\s*(and|or)\b", r))
     return Result(len(bad), examples(f"{p}: leaves out \"{r[:60]}\"" for p, r in bad),
                   {"list_item_dropped": list_items, "clause_dropped": len(bad) - list_items})
+
+
+@check("summaries_over_40_words",
+       "Summaries longer than one 40-word sentence (writing rule 28); doctrack validate warns "
+       "about these, since the drafter no longer cuts a summary to fit",
+       direction=LOWER, group="summaries")
+def over_40(ctx: Context) -> Result:
+    bad = [(n.path, len(n.summary.split())) for n in ctx.notes
+           if n.summary and len(n.summary.split()) > 40]
+    return Result(len(bad), examples(f"{p}: {w} words" for p, w in sorted(bad, key=lambda b: -b[1])))
 
 
 def _words(text: str) -> set[str]:

@@ -3,7 +3,7 @@ type: feature
 files:
   - src/auth.ts
   - util.ts
-summary: "Checks tokens and stores sessions."
+summary: "Checks the bearer token on every request before it reaches a route handler, and keeps each signed-in session in memory. Sessions expire after a fixed time, and a request with a missing or expired token gets a clear error straight back."
 ---
 # Auth
 
