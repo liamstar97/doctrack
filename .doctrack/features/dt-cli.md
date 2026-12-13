@@ -51,7 +51,7 @@ flowchart TD
 - [[components/dt-cli/update-check|Release Update Checker and Skill Drift Detection]] — Cached 24h GitHub Release checks (`check_for_update_cached`, `check_for_update_now`), `SKILL.md` drift detection (`check_skill_version_drift`), and guided upgrade flow.
 - [[components/dt-cli/note-mover|Note Mover]] — `move_note` and `rewrite_wikilinks_in_markdown` preserving `#anchor` and `|alias` suffixes while skipping code spans.
 - [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] — Multi-harness `setup_hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git` + `pre-merge-commit`), collision-safe `migrate` (`--check`, `--harness-only`, `--vault-only`), and `check_migration_notices`.
-- [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]] — `doctrack merge-driver` merging `.doctrack/` YAML frontmatter semantically plus 3-way Markdown body merge.
+- [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]] — `doctrack merge-driver` merging `.doctrack/` notes by field, section and row, with conflict blocks and ledger entries in place of git markers.
 - [[components/dt-cli/obsidian-browsing|Obsidian Browsing]] — `doctrack obsidian`: the project map canvas, folder overview notes, colors by note type and a Doctrack bookmarks group.
 
 ## Key Files
@@ -65,7 +65,7 @@ flowchart TD
 - `crates/dt-cli/src/obsidian.rs` — Project map canvas, folder overviews and shared Obsidian colors and bookmarks.
 - `crates/dt-cli/src/update_check.rs` — Release update check cache and skill version drift detector.
 - `crates/dt-cli/src/hooks.rs` — Multi-harness hooks (each gated on `doctrack` being on `PATH`), optional `.doctrack/hooks/session-start.sh` installer, `pre-commit`, `pre-merge-commit`, and `.doctrack/.gitattributes` + Git merge driver setup.
-- `crates/dt-cli/src/merge_driver.rs` — Semantic 3-way YAML frontmatter + Markdown body Git merge driver.
+- `crates/dt-cli/src/merge_driver.rs` — Vault note merge driver: field rules, section and row merges, conflict blocks, ledger entries and a coverage check.
 - `crates/dt-cli/src/migrate.rs` — v2/v3 → v4 repository migrator.
 - `crates/dt-cli/tests/cli_integration.rs` — End-to-end binary integration tests.
 

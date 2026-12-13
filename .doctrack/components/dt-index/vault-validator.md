@@ -51,5 +51,7 @@ flowchart TD
 - Schema 4.1 kinds: `MermaidDeadLink` warns when a node with the `internal-link` class has a label (or, without a label, an ID) that resolves to no note. `AliasCollision` warns when an `aliases` entry matches another note's alias, title or file stem. Broken and ambiguous wikilinks that come from frontmatter name their property in the message.
 - Registry check: `MissingRegistryNote` warns when a File Registry table (a table with a file column and a Feature or Component column) names a feature or component that has no note. `registry_names` reads those tables and `missing_registry_names` returns each missing name with its row count, which `coverage` sums into `registry_rows_without_note`.
 - Conflict markers: `check_conflict_markers` raises one `ConflictMarker` error per note that still holds git conflict markers, read from `VaultNote::conflict_markers`. Markers inside fenced code are examples and don't count.
+- Open conflicts: `OpenConflict` warns once per doctrack conflict block, with its ID, part and line, and points to `doctrack resolve --list`. See [[components/dt-index/conflict-blocks|Conflict Blocks and Ledger]].
+- Duplicate notes: `DuplicateNote` warns when another note of the same type lists exactly the same two or more files, which happens when two branches each add a note for the same code.
 - Summary check: `LongSummary` warns when the `summary` property runs past `SUMMARY_MAX_WORDS` (40) words. The migrate drafter never cuts a summary, so a long one is flagged for rewriting instead.
 

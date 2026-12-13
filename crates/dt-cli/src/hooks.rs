@@ -557,6 +557,14 @@ pub const GIT_MARKER_CHECK: &str = r#"if [ -d .doctrack ]; then
   fi
 fi"#;
 
+/// POSIX `sh` lines that stage the conflict ledger, so entries the merge
+/// driver wrote, and the removal of resolved ones, go into the commit. The
+/// driver can't stage them itself: git holds the index lock while drivers
+/// run.
+pub const GIT_LEDGER_STAGE: &str = r#"if [ -d .doctrack/.conflicts ] || git ls-files --error-unmatch .doctrack/.conflicts >/dev/null 2>&1; then
+  git add -A -- .doctrack/.conflicts 2>/dev/null || true
+fi"#;
+
 fn install_git_hooks(
     root: &Path,
     installed: &mut Vec<InstalledHook>,
@@ -569,6 +577,7 @@ fn install_git_hooks(
 
     let pre_commit_block = format!(
         "{GIT_MARKER_START}\n\
+         {GIT_LEDGER_STAGE}\n\
          {GIT_MARKER_CHECK}\n\
          if [ -d .doctrack ] && {DOCTRACK_AVAILABLE_TEST} && git diff --cached --name-only | grep -q '^\\.doctrack/'; then\n  \
            DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all || exit 1\n\

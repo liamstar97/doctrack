@@ -1,29 +1,149 @@
-use std::collections::HashSet;
+//! The git merge driver for vault notes.
+//!
+//! It applies every merge rule that needs no judgment and never writes git
+//! conflict markers. What it can't settle goes into a conflict block in the
+//! note (see [`dt_index::conflict`]) and a ledger entry under
+//! `.doctrack/.conflicts/`, so the merge completes with both versions kept.
+//!
+//! Rules, in the order the conflict table of the 4.2 design lists them:
+//!
+//! - `doctrack_version` and `last_updated` take the higher version and the
+//!   later date.
+//! - Status takes what the code shows when the note's files are gone at the
+//!   merged commit, and otherwise the more cautious status.
+//! - List fields merge as sets and honor a deletion made on one side.
+//! - A body section changed on one side takes that side.
+//! - Lines both sides added to the same spot are all kept, ours first, with
+//!   exact duplicates removed.
+//! - Table rows and keyed bullets merge by key. A row both sides changed
+//!   keeps ours in place and gets a conflict block.
+//! - Prose or a field both sides rewrote gets a conflict block.
+//! - A generated note (`generated: true`) never has its text merged. It keeps
+//!   our body and gets a ledger entry asking for a rebuild.
+//!
+//! As a last check, every fact either side added must still be in the result
+//! (see [`dt_index::facts`]). If one is missing, the driver keeps both full
+//! versions in a block rather than drop it.
+
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
+use dt_index::conflict::{self, ConflictSide, LedgerEntry};
 use serde_yaml::{Mapping, Value};
 
-/// Result of running the Doctrack semantic Git merge driver.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a run of the merge driver did.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MergeOutcome {
-    pub had_conflicts: bool,
-    pub used_fallback: bool,
+    /// Conflicts kept as blocks or ledger entries. The merge still succeeds.
+    pub conflicts: Vec<NoteConflict>,
+    /// Ledger files written.
+    pub ledger_paths: Vec<PathBuf>,
 }
 
-struct TempDirGuard(PathBuf);
+/// Who wrote each side of a merge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SideInfo {
+    pub label: String,
+    pub commit: Option<String>,
+}
 
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+impl SideInfo {
+    pub fn new(label: &str, commit: Option<&str>) -> Self {
+        Self {
+            label: label.to_string(),
+            commit: commit.map(str::to_string),
+        }
     }
 }
 
-/// Entrypoint invoked by Git's custom merge driver (`%O %A %B [%P]`).
-/// Merges `base` (`%O`), `ours` (`%A`), and `theirs` (`%B`), writing the merged
-/// result back into `ours_path` (`%A`).
+/// The note being merged and where each side came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeContext {
+    /// Note path relative to the vault root, used in conflict ids.
+    pub note: String,
+    pub ours: SideInfo,
+    pub theirs: SideInfo,
+}
+
+/// Answers questions about the code at the merged commit.
+pub trait CodeOracle {
+    /// Whether `path` exists at the merged commit, or `None` when it can't
+    /// tell.
+    fn exists_after_merge(&self, path: &str) -> Option<bool>;
+}
+
+/// An oracle that knows nothing, so every code question falls through to
+/// the next rule.
+pub struct NoOracle;
+
+impl CodeOracle for NoOracle {
+    fn exists_after_merge(&self, _path: &str) -> Option<bool> {
+        None
+    }
+}
+
+/// Reads file presence from the three commits of a running git merge.
+pub struct GitOracle {
+    root: PathBuf,
+    base: Option<String>,
+    ours: String,
+    theirs: String,
+}
+
+impl GitOracle {
+    fn exists_at(&self, commit: &str, path: &str) -> bool {
+        Command::new("git")
+            .args(["cat-file", "-e", &format!("{commit}:{path}")])
+            .current_dir(&self.root)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+}
+
+impl CodeOracle for GitOracle {
+    fn exists_after_merge(&self, path: &str) -> Option<bool> {
+        let o = self.exists_at(&self.ours, path);
+        let t = self.exists_at(&self.theirs, path);
+        let b = match &self.base {
+            Some(b) => self.exists_at(b, path),
+            None => return (o == t).then_some(o),
+        };
+        // A side that left the path alone takes the other side's change.
+        Some(if o == b { t } else { o })
+    }
+}
+
+/// One part of a note the driver couldn't settle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteConflict {
+    pub id: String,
+    pub part: String,
+    pub rule: String,
+    pub reason: String,
+    pub base: Option<String>,
+    pub ours: String,
+    pub theirs: String,
+    /// False when the note holds no block for it, as for a generated note
+    /// waiting for a rebuild.
+    pub has_block: bool,
+}
+
+/// The merged note and what it couldn't settle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteMerge {
+    pub content: String,
+    pub conflicts: Vec<NoteConflict>,
+    /// One line per decision worth reporting, such as which status won.
+    pub decisions: Vec<String>,
+}
+
+/// Entry point for git's custom merge driver (`%O %A %B [%P]`). Merges
+/// `base`, `ours` and `theirs`, writes the result to `ours_path`, and writes
+/// a ledger entry for each conflict it kept.
 pub fn run_merge_driver(
     base_path: &Path,
     ours_path: &Path,
@@ -37,77 +157,609 @@ pub fn run_merge_driver(
     let theirs = fs::read_to_string(theirs_path)
         .with_context(|| format!("reading theirs file {}", theirs_path.display()))?;
 
-    let (merged, outcome) = merge_vault_note_contents(&base, &ours, &theirs, display_path)?;
-    fs::write(ours_path, merged)
+    let root = git_out(&["rev-parse", "--show-toplevel"], None).map(PathBuf::from);
+    let display = display_path.unwrap_or("note.md").replace('\\', "/");
+    let note = display
+        .strip_prefix(".doctrack/")
+        .unwrap_or(&display)
+        .to_string();
+    let ours_commit = git_out(&["rev-parse", "HEAD"], root.as_deref());
+    let ours_label = git_out(&["symbolic-ref", "--short", "-q", "HEAD"], root.as_deref())
+        .unwrap_or_else(|| "HEAD".to_string());
+    let (theirs_label, theirs_commit) = theirs_from_env(ours_commit.as_deref());
+    let ctx = MergeContext {
+        note,
+        ours: SideInfo::new(&ours_label, ours_commit.as_deref()),
+        theirs: SideInfo::new(&theirs_label, theirs_commit.as_deref()),
+    };
+
+    let oracle: Box<dyn CodeOracle> = match (&root, &ours_commit, &theirs_commit) {
+        (Some(root), Some(o), Some(t)) => Box::new(GitOracle {
+            root: root.clone(),
+            base: git_out(&["merge-base", o, t], Some(root)),
+            ours: o.clone(),
+            theirs: t.clone(),
+        }),
+        _ => Box::new(NoOracle),
+    };
+
+    let base_opt = (!base.is_empty()).then_some(base.as_str());
+    let merged = merge_note(base_opt, &ours, &theirs, &ctx, oracle.as_ref());
+    fs::write(ours_path, &merged.content)
         .with_context(|| format!("writing merged output to {}", ours_path.display()))?;
+
+    let mut outcome = MergeOutcome {
+        conflicts: merged.conflicts.clone(),
+        ledger_paths: Vec::new(),
+    };
+    if !merged.conflicts.is_empty() {
+        let vault_root = root.unwrap_or_else(|| PathBuf::from(".")).join(".doctrack");
+        let created = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        for c in &merged.conflicts {
+            let entry = ledger_entry(&ctx, c, &created);
+            outcome
+                .ledger_paths
+                .push(conflict::write_ledger_entry(&vault_root, &entry)?);
+        }
+        let parts: Vec<String> = merged
+            .conflicts
+            .iter()
+            .map(|c| format!("{} ({})", conflict::part_title(&c.part), c.id))
+            .collect();
+        eprintln!(
+            "doctrack: kept {} conflict(s) in {display} with both versions: {}. Run `doctrack resolve --list` to settle them.",
+            merged.conflicts.len(),
+            parts.join(", ")
+        );
+    }
+    for d in &merged.decisions {
+        eprintln!("doctrack: {display}: {d}");
+    }
     Ok(outcome)
 }
 
-/// Perform a semantic 3-way merge of a `.doctrack/*.md` note in memory,
-/// merging YAML frontmatter semantically and 3-way merging the Markdown body.
-/// Falls back to standard `git merge-file` on malformed/conflicting frontmatter.
-pub fn merge_vault_note_contents(
-    base: &str,
+fn git_out(args: &[&str], dir: Option<&Path>) -> Option<String> {
+    let mut cmd = Command::new("git");
+    cmd.args(args);
+    if let Some(d) = dir {
+        cmd.current_dir(d);
+    }
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let s = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (!s.is_empty()).then_some(s)
+}
+
+/// Git names the other side of a merge in a `GITHEAD_<sha>=<name>`
+/// environment variable while drivers run.
+fn theirs_from_env(ours_commit: Option<&str>) -> (String, Option<String>) {
+    let mut found: Vec<(String, String)> = std::env::vars()
+        .filter_map(|(k, v)| k.strip_prefix("GITHEAD_").map(|sha| (sha.to_string(), v)))
+        .filter(|(sha, _)| Some(sha.as_str()) != ours_commit && sha.len() >= 7)
+        .collect();
+    found.sort();
+    match found.into_iter().next() {
+        Some((sha, name)) => (name, Some(sha)),
+        None => ("theirs".to_string(), None),
+    }
+}
+
+fn ledger_entry(ctx: &MergeContext, c: &NoteConflict, created: &str) -> LedgerEntry {
+    LedgerEntry {
+        schema: conflict::LEDGER_SCHEMA,
+        id: c.id.clone(),
+        note: ctx.note.clone(),
+        part: c.part.clone(),
+        rule: c.rule.clone(),
+        created: created.to_string(),
+        base: c.base.clone(),
+        ours: ConflictSide {
+            label: ctx.ours.label.clone(),
+            commit: ctx.ours.commit.clone(),
+            text: c.ours.clone(),
+        },
+        theirs: ConflictSide {
+            label: ctx.theirs.label.clone(),
+            commit: ctx.theirs.commit.clone(),
+            text: c.theirs.clone(),
+        },
+        status: "open".to_string(),
+        attempts: 0,
+        deferrals: Vec::new(),
+        reason: c.reason.clone(),
+    }
+}
+
+/// Collects conflicts while a note is merged and renders their blocks.
+struct Conflicts<'a> {
+    ctx: &'a MergeContext,
+    list: Vec<NoteConflict>,
+}
+
+impl<'a> Conflicts<'a> {
+    fn new(ctx: &'a MergeContext) -> Self {
+        Self {
+            ctx,
+            list: Vec::new(),
+        }
+    }
+
+    /// Record a conflict and return its block, ending in a newline.
+    fn block(
+        &mut self,
+        part: &str,
+        rule: &str,
+        reason: &str,
+        base: Option<String>,
+        ours: String,
+        theirs: String,
+    ) -> String {
+        let id = conflict::conflict_id(&self.ctx.note, part, &ours, &theirs);
+        let block = conflict::render_conflict_block(
+            &id,
+            part,
+            &ConflictSide {
+                label: self.ctx.ours.label.clone(),
+                commit: self.ctx.ours.commit.clone(),
+                text: ours.clone(),
+            },
+            &ConflictSide {
+                label: self.ctx.theirs.label.clone(),
+                commit: self.ctx.theirs.commit.clone(),
+                text: theirs.clone(),
+            },
+        );
+        self.push(part, rule, reason, base, ours, theirs, id, true);
+        block
+    }
+
+    /// Record a conflict that gets no block in the note.
+    fn ledger_only(
+        &mut self,
+        part: &str,
+        rule: &str,
+        reason: &str,
+        base: Option<String>,
+        ours: String,
+        theirs: String,
+    ) {
+        let id = conflict::conflict_id(&self.ctx.note, part, &ours, &theirs);
+        self.push(part, rule, reason, base, ours, theirs, id, false);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push(
+        &mut self,
+        part: &str,
+        rule: &str,
+        reason: &str,
+        base: Option<String>,
+        ours: String,
+        theirs: String,
+        id: String,
+        has_block: bool,
+    ) {
+        if self.list.iter().any(|c| c.id == id) {
+            return;
+        }
+        self.list.push(NoteConflict {
+            id,
+            part: part.to_string(),
+            rule: rule.to_string(),
+            reason: reason.to_string(),
+            base,
+            ours,
+            theirs,
+            has_block,
+        });
+    }
+}
+
+/// Merge one vault note. Never fails and never writes conflict markers.
+pub fn merge_note(
+    base: Option<&str>,
     ours: &str,
     theirs: &str,
-    display_path: Option<&str>,
-) -> Result<(String, MergeOutcome)> {
-    let parsed_base = split_frontmatter(base);
-    let parsed_ours = split_frontmatter(ours);
-    let parsed_theirs = split_frontmatter(theirs);
-
-    let (Some((ours_fm_raw, ours_body)), Some((theirs_fm_raw, theirs_body))) =
-        (parsed_ours, parsed_theirs)
-    else {
-        return git_merge_file_raw(base, ours, theirs, display_path);
+    ctx: &MergeContext,
+    oracle: &dyn CodeOracle,
+) -> NoteMerge {
+    let trivial = |content: &str| NoteMerge {
+        content: content.to_string(),
+        conflicts: Vec::new(),
+        decisions: Vec::new(),
     };
+    if ours == theirs || base == Some(theirs) {
+        return trivial(ours);
+    }
+    if base == Some(ours) {
+        return trivial(theirs);
+    }
 
-    let (base_map, base_body) = match parsed_base {
-        Some((raw, body)) => match parse_yaml_mapping(raw) {
-            Some(map) => (map, body),
-            None => return git_merge_file_raw(base, ours, theirs, display_path),
-        },
-        None => {
-            if !base.trim().is_empty() {
-                return git_merge_file_raw(base, ours, theirs, display_path);
+    let parsed = (|| {
+        let (o_raw, o_body) = split_frontmatter(ours)?;
+        let (t_raw, t_body) = split_frontmatter(theirs)?;
+        let o_map = parse_yaml_mapping(o_raw)?;
+        let t_map = parse_yaml_mapping(t_raw)?;
+        let (b_map, b_body) = match base {
+            None => (Mapping::new(), None),
+            Some(b) => {
+                let (b_raw, b_body) = split_frontmatter(b)?;
+                (parse_yaml_mapping(b_raw)?, Some(b_body))
             }
-            (Mapping::new(), "")
+        };
+        Some((b_map, b_body, o_map, o_body, t_map, t_body))
+    })();
+
+    let mut conflicts = Conflicts::new(ctx);
+    let mut decisions = Vec::new();
+    let Some((b_map, b_body, o_map, o_body, t_map, t_body)) = parsed else {
+        let content = merge_unparsed(base, ours, theirs, &mut conflicts);
+        return NoteMerge {
+            content,
+            conflicts: conflicts.list,
+            decisions,
+        };
+    };
+
+    let (mut merged_map, field_conflicts) = merge_frontmatter_mappings(&b_map, &o_map, &t_map);
+    let mut field_blocks = String::new();
+    // Facts dropped on purpose by a rule, such as the losing status tag.
+    let mut removed: Vec<String> = Vec::new();
+    for fc in field_conflicts {
+        if fc.key == "generated_hash" || fc.key == "status" {
+            // Settled below with the body and the status rule.
+            continue;
         }
+        let render = |v: &Option<Value>| -> String {
+            v.as_ref()
+                .map(|v| {
+                    let mut m = Mapping::new();
+                    m.insert(Value::String(fc.key.clone()), v.clone());
+                    format_frontmatter_yaml(&m)
+                })
+                .unwrap_or_default()
+        };
+        field_blocks.push_str(&conflicts.block(
+            &format!("field:{}", fc.key),
+            "field",
+            &format!("Both branches changed `{}` in different ways.", fc.key),
+            fc.base.as_ref().map(|_| render(&fc.base)),
+            render(&fc.ours),
+            render(&fc.theirs),
+        ));
+        field_blocks.push('\n');
+    }
+
+    if let Some(block) = settle_status(
+        &b_map,
+        &o_map,
+        &t_map,
+        &mut merged_map,
+        oracle,
+        &mut conflicts,
+        &mut decisions,
+        &mut removed,
+    ) {
+        field_blocks.push_str(&block);
+        field_blocks.push('\n');
+    }
+
+    let generated = is_generated(&o_map) || is_generated(&t_map);
+    let body = if generated {
+        let (body, from) = merge_generated_body(b_body, o_body, t_body, &mut conflicts);
+        let hash_key = Value::String("generated_hash".to_string());
+        let hash = match from {
+            Side::Theirs => t_map.get(&hash_key),
+            Side::Ours => o_map.get(&hash_key),
+        };
+        match hash {
+            Some(h) => {
+                merged_map.insert(hash_key, h.clone());
+            }
+            None => {
+                merged_map.remove(&hash_key);
+            }
+        }
+        body
+    } else {
+        merge_body(b_body, o_body, t_body, &mut conflicts)
     };
 
-    let Some(ours_map) = parse_yaml_mapping(ours_fm_raw) else {
-        return git_merge_file_raw(base, ours, theirs, display_path);
-    };
-    let Some(theirs_map) = parse_yaml_mapping(theirs_fm_raw) else {
-        return git_merge_file_raw(base, ours, theirs, display_path);
-    };
+    let mut content = String::new();
+    content.push_str("---\n");
+    content.push_str(&format_frontmatter_yaml(&merged_map));
+    content.push_str("---\n");
+    content.push_str(&field_blocks);
+    content.push_str(&body);
 
-    let Some(merged_fm) = merge_frontmatter_mappings(&base_map, &ours_map, &theirs_map) else {
-        return git_merge_file_raw(base, ours, theirs, display_path);
-    };
+    // Last check: nothing either side added may go missing. Generated notes
+    // are exempt, since their text is rebuilt rather than merged and the
+    // ledger keeps both sides.
+    if !generated {
+        let missing = dt_index::facts::missing_facts(base, ours, theirs, &content, &removed);
+        if !missing.is_empty() {
+            let mut conflicts = Conflicts::new(ctx);
+            let block = conflicts.block(
+                "note",
+                "coverage",
+                &format!(
+                    "A merge of the parts would have lost {} fact(s), such as `{}`, so doctrack kept both full versions.",
+                    missing.len(),
+                    missing[0]
+                ),
+                base.map(str::to_string),
+                ours.to_string(),
+                theirs.to_string(),
+            );
+            return NoteMerge {
+                content: insert_after_frontmatter(ours, &block),
+                conflicts: conflicts.list,
+                decisions: Vec::new(),
+            };
+        }
+    }
 
-    let (merged_body, body_conflicts) = merge_body_3way(
-        base_body,
-        ours_body,
-        theirs_body,
-        display_path.unwrap_or("note.md"),
-    )?;
-
-    let yaml_block = format_frontmatter_yaml(&merged_fm);
-    let mut out = String::with_capacity(yaml_block.len() + merged_body.len() + 16);
-    out.push_str("---\n");
-    out.push_str(&yaml_block);
-    out.push_str("---\n");
-    out.push_str(&merged_body);
-
-    Ok((
-        out,
-        MergeOutcome {
-            had_conflicts: body_conflicts,
-            used_fallback: false,
-        },
-    ))
+    NoteMerge {
+        content,
+        conflicts: conflicts.list,
+        decisions,
+    }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Ours,
+    Theirs,
+}
+
+fn is_generated(map: &Mapping) -> bool {
+    match map.get(Value::String("generated".to_string())) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => matches!(s.as_str(), "true" | "yes"),
+        _ => false,
+    }
+}
+
+/// A generated note's body is never merged as text. One-sided changes win;
+/// when both sides changed it, ours stays and the ledger asks for a rebuild.
+fn merge_generated_body(
+    base: Option<&str>,
+    ours: &str,
+    theirs: &str,
+    conflicts: &mut Conflicts,
+) -> (String, Side) {
+    if ours == theirs || base == Some(theirs) {
+        return (ours.to_string(), Side::Ours);
+    }
+    if base == Some(ours) {
+        return (theirs.to_string(), Side::Theirs);
+    }
+    conflicts.ledger_only(
+        "note",
+        "generated",
+        "Both branches changed a generated note. Rebuild it from the merged code.",
+        base.map(str::to_string),
+        ours.to_string(),
+        theirs.to_string(),
+    );
+    (ours.to_string(), Side::Ours)
+}
+
+/// Frontmatter on some side doesn't parse. Merge the whole file as lines
+/// and, when that conflicts, keep ours with both full versions in a block.
+fn merge_unparsed(
+    base: Option<&str>,
+    ours: &str,
+    theirs: &str,
+    conflicts: &mut Conflicts,
+) -> String {
+    if let Some(b) = base {
+        let bl = lines_of(b);
+        let ol = lines_of(ours);
+        let tl = lines_of(theirs);
+        if let Some(merged) = diff3(&bl, &ol, &tl, |l: &String| l.trim().is_empty()) {
+            return join_lines(&merged, ours.ends_with('\n'));
+        }
+    }
+    let block = conflicts.block(
+        "note",
+        "malformed-frontmatter",
+        "The frontmatter on one side doesn't parse, so doctrack couldn't merge the note part by part and kept both versions.",
+        base.map(str::to_string),
+        ours.to_string(),
+        theirs.to_string(),
+    );
+    let mut out = ours.to_string();
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out.push_str(&block);
+    out
+}
+
+/// Put a block right after the frontmatter, or at the top when there is none.
+fn insert_after_frontmatter(content: &str, block: &str) -> String {
+    match split_frontmatter(content) {
+        Some((raw, body)) => format!("---\n{raw}---\n{block}\n{body}"),
+        None => format!("{block}\n{content}"),
+    }
+}
+
+const RETIRED: &[&str] = &["deprecated", "superseded", "rejected", "stale", "archived"];
+
+/// Lower is more cautious: retired, then draft, then everything else.
+fn caution_rank(status: &str) -> u8 {
+    if RETIRED.contains(&status) {
+        0
+    } else if matches!(status, "draft" | "proposed" | "wip") {
+        1
+    } else {
+        2
+    }
+}
+
+/// A note's status: the `status` field, or else its `doctrack/status/*` tag.
+fn note_status(map: &Mapping) -> Option<String> {
+    if let Some(s) = map
+        .get(Value::String("status".to_string()))
+        .and_then(Value::as_str)
+    {
+        return Some(s.to_string());
+    }
+    status_tags(map).into_iter().next()
+}
+
+fn status_tags(map: &Mapping) -> Vec<String> {
+    match map.get(Value::String("tags".to_string())) {
+        Some(Value::Sequence(seq)) => seq
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(|t| t.strip_prefix("doctrack/status/"))
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// When both sides changed the status differently, pick one and write it to
+/// the `status` field and the status tag. Returns a conflict block when no
+/// rule can pick.
+#[allow(clippy::too_many_arguments)]
+fn settle_status(
+    base: &Mapping,
+    ours: &Mapping,
+    theirs: &Mapping,
+    merged: &mut Mapping,
+    oracle: &dyn CodeOracle,
+    conflicts: &mut Conflicts,
+    decisions: &mut Vec<String>,
+    removed: &mut Vec<String>,
+) -> Option<String> {
+    let b = note_status(base);
+    let (Some(o), Some(t)) = (note_status(ours), note_status(theirs)) else {
+        return None;
+    };
+    if o == t || b.as_deref() == Some(o.as_str()) || b.as_deref() == Some(t.as_str()) {
+        // At most one side changed it. Field and tag merges already took
+        // that side; only a tag list holding both needs tidying.
+        let winner = if b.as_deref() == Some(o.as_str()) {
+            t
+        } else {
+            o
+        };
+        if status_tags(merged).len() > 1 {
+            set_status(merged, &winner);
+        }
+        // The side that changed the status replaced the old one.
+        if let Some(old) = &b {
+            removed.push(format!("tags:doctrack/status/{old}"));
+        }
+        return None;
+    }
+
+    let files: Vec<String> = match merged.get(Value::String("files".to_string())) {
+        Some(Value::Sequence(seq)) => seq
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    };
+    let code_gone = !files.is_empty()
+        && files
+            .iter()
+            .all(|f| oracle.exists_after_merge(f) == Some(false));
+
+    let o_retired = RETIRED.contains(&o.as_str());
+    let t_retired = RETIRED.contains(&t.as_str());
+    let loser_tag = |w: &str| {
+        let l = if w == o { &t } else { &o };
+        format!("tags:doctrack/status/{l}")
+    };
+    let pick = if code_gone && o_retired != t_retired {
+        let w = if o_retired { o.clone() } else { t.clone() };
+        decisions.push(format!(
+            "status: took `{w}` over `{}` because none of the note's files exist at the merged commit",
+            if o_retired { &t } else { &o }
+        ));
+        Some(w)
+    } else if caution_rank(&o) != caution_rank(&t) {
+        let w = if caution_rank(&o) < caution_rank(&t) {
+            o.clone()
+        } else {
+            t.clone()
+        };
+        decisions.push(format!(
+            "status: took `{w}`, the more cautious of `{o}` and `{t}`, because the code doesn't settle it"
+        ));
+        Some(w)
+    } else {
+        None
+    };
+
+    match pick {
+        Some(w) => {
+            set_status(merged, &w);
+            removed.push(loser_tag(&w));
+            None
+        }
+        None => {
+            set_status(merged, &o);
+            // The block keeps their status.
+            removed.push(format!("tags:doctrack/status/{t}"));
+            Some(conflicts.block(
+                "field:status",
+                "status",
+                &format!(
+                    "Both branches changed the status, to `{o}` and `{t}`, and neither the code nor the caution order settles it."
+                ),
+                b.map(|s| format!("status: {s}\n")),
+                format!("status: {o}\n"),
+                format!("status: {t}\n"),
+            ))
+        }
+    }
+}
+
+/// Write `status` into the field (when the note has one) and leave exactly
+/// one `doctrack/status/*` tag.
+fn set_status(merged: &mut Mapping, status: &str) {
+    let key = Value::String("status".to_string());
+    if merged.contains_key(&key) {
+        merged.insert(key, Value::String(status.to_string()));
+    }
+    let tags_key = Value::String("tags".to_string());
+    if let Some(Value::Sequence(seq)) = merged.get_mut(&tags_key) {
+        let Some(first) = seq.iter().position(|v| {
+            v.as_str()
+                .is_some_and(|t| t.starts_with("doctrack/status/"))
+        }) else {
+            return;
+        };
+        let wanted = Value::String(format!("doctrack/status/{status}"));
+        let mut out = Vec::with_capacity(seq.len());
+        for (i, v) in seq.iter().enumerate() {
+            let is_status = v
+                .as_str()
+                .is_some_and(|t| t.starts_with("doctrack/status/"));
+            if i == first {
+                out.push(wanted.clone());
+            } else if !is_status {
+                out.push(v.clone());
+            }
+        }
+        *seq = out;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Frontmatter merge
+// ---------------------------------------------------------------------------
 
 fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
     let rest = content
@@ -139,7 +791,22 @@ fn parse_yaml_mapping(raw: &str) -> Option<Mapping> {
     }
 }
 
-fn merge_frontmatter_mappings(base: &Mapping, ours: &Mapping, theirs: &Mapping) -> Option<Mapping> {
+/// A frontmatter field both branches changed in different ways.
+#[derive(Debug, Clone)]
+struct FieldConflict {
+    key: String,
+    base: Option<Value>,
+    ours: Option<Value>,
+    theirs: Option<Value>,
+}
+
+/// Merge frontmatter key by key. Fields that need judgment keep our value
+/// (or theirs when we removed the field) and come back as conflicts.
+fn merge_frontmatter_mappings(
+    base: &Mapping,
+    ours: &Mapping,
+    theirs: &Mapping,
+) -> (Mapping, Vec<FieldConflict>) {
     let mut ordered_keys: Vec<Value> = Vec::new();
     for k in ours.keys() {
         ordered_keys.push(k.clone());
@@ -151,34 +818,44 @@ fn merge_frontmatter_mappings(base: &Mapping, ours: &Mapping, theirs: &Mapping) 
     }
 
     let mut merged = Mapping::new();
+    let mut conflicts = Vec::new();
     for key in ordered_keys {
         let b = base.get(&key);
         let o = ours.get(&key);
         let t = theirs.get(&key);
         let key_str = key.as_str().unwrap_or("");
 
-        let resolved: Option<Value> = match key_str {
-            "doctrack_version" => resolve_semver_field(b, o, t)?,
-            "last_updated" => resolve_date_field(b, o, t)?,
-            "tags" => resolve_string_list_field(b, o, t, normalize_tag)?,
+        let resolved: Option<Option<Value>> = match key_str {
+            "doctrack_version" => resolve_semver_field(b, o, t),
+            "last_updated" => resolve_date_field(b, o, t),
+            "tags" => resolve_string_list_field(b, o, t, normalize_tag),
             "files" | "related_features" | "implementors" | "consumers" => {
-                resolve_string_list_field(b, o, t, |s| s.to_string())?
+                resolve_string_list_field(b, o, t, |s| s.to_string())
             }
-            _ => {
-                if let Some(seq_res) = try_resolve_any_string_list(b, o, t, |s| s.to_string()) {
-                    seq_res
-                } else {
-                    resolve_3way_value(b, o, t)?
-                }
-            }
+            _ => try_resolve_any_string_list(b, o, t, |s| s.to_string())
+                .or_else(|| resolve_3way_value(b, o, t)),
         };
 
-        if let Some(val) = resolved {
-            merged.insert(key, val);
+        match resolved {
+            Some(Some(val)) => {
+                merged.insert(key, val);
+            }
+            Some(None) => {}
+            None => {
+                conflicts.push(FieldConflict {
+                    key: key_str.to_string(),
+                    base: b.cloned(),
+                    ours: o.cloned(),
+                    theirs: t.cloned(),
+                });
+                if let Some(keep) = o.or(t) {
+                    merged.insert(key, keep.clone());
+                }
+            }
         }
     }
 
-    Some(merged)
+    (merged, conflicts)
 }
 
 fn resolve_3way_value(
@@ -455,275 +1132,754 @@ fn needs_yaml_quotes(s: &str) -> bool {
     s.contains(": ") || s.contains(" #") || s.contains('\n') || s.contains('\r')
 }
 
-fn merge_body_3way(base: &str, ours: &str, theirs: &str, label: &str) -> Result<(String, bool)> {
-    if ours == theirs {
-        return Ok((ours.to_string(), false));
-    }
-    if ours == base {
-        return Ok((theirs.to_string(), false));
-    }
-    if theirs == base {
-        return Ok((ours.to_string(), false));
-    }
+// ---------------------------------------------------------------------------
+// Body merge
+// ---------------------------------------------------------------------------
 
-    let (merged, outcome) = git_merge_file_raw(base, ours, theirs, Some(label))?;
-    Ok((merged, outcome.had_conflicts))
+fn lines_of(s: &str) -> Vec<String> {
+    s.lines().map(str::to_string).collect()
 }
 
-fn git_merge_file_raw(
-    base: &str,
-    ours: &str,
-    theirs: &str,
-    display_path: Option<&str>,
-) -> Result<(String, MergeOutcome)> {
-    let unique = format!(
-        "doctrack-merge-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    );
-    let tmp_dir = std::env::temp_dir().join(unique);
-    fs::create_dir_all(&tmp_dir)?;
-    let _guard = TempDirGuard(tmp_dir.clone());
+fn join_lines(lines: &[String], trailing_newline: bool) -> String {
+    let mut out = lines.join("\n");
+    if trailing_newline && !lines.is_empty() {
+        out.push('\n');
+    }
+    out
+}
 
-    let ours_p = tmp_dir.join("ours.md");
-    let base_p = tmp_dir.join("base.md");
-    let theirs_p = tmp_dir.join("theirs.md");
-    fs::write(&ours_p, ours)?;
-    fs::write(&base_p, base)?;
-    fs::write(&theirs_p, theirs)?;
+/// Takes `&String` to fit `diff3`'s item type.
+#[allow(clippy::ptr_arg)]
+fn is_blank(l: &String) -> bool {
+    l.trim().is_empty()
+}
 
-    let ours_label = display_path.unwrap_or("ours");
-    let output = Command::new("git")
-        .args([
-            "merge-file",
-            "-p",
-            "-L",
-            ours_label,
-            "-L",
-            "base",
-            "-L",
-            "theirs",
-        ])
-        .arg(&ours_p)
-        .arg(&base_p)
-        .arg(&theirs_p)
-        .output()
-        .context("running `git merge-file`")?;
+/// A body split at its ATX headings. The first entry holds the lines before
+/// the first heading and has no heading.
+struct Section {
+    /// `level|text|occurrence`, so two headings with the same text stay apart.
+    key: String,
+    /// Heading text for conflict part names. Empty for the preamble.
+    title: String,
+    /// All lines, the heading line first.
+    lines: Vec<String>,
+}
 
-    let code = output.status.code().unwrap_or(-1);
-    if !(0..=127).contains(&code) {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        bail!("`git merge-file` failed (exit {code}): {}", stderr.trim());
+fn heading_of(line: &str) -> Option<(usize, String)> {
+    let level = line.chars().take_while(|&c| c == '#').count();
+    if !(1..=6).contains(&level) || !line[level..].starts_with(' ') {
+        return None;
+    }
+    Some((
+        level,
+        line[level..]
+            .trim()
+            .trim_end_matches('#')
+            .trim()
+            .to_string(),
+    ))
+}
+
+fn split_sections(body: &str) -> Vec<Section> {
+    let mut sections = vec![Section {
+        key: "preamble".to_string(),
+        title: String::new(),
+        lines: Vec::new(),
+    }];
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut in_fence = false;
+    for line in body.lines() {
+        let t = line.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            in_fence = !in_fence;
+        }
+        if !in_fence && let Some((level, title)) = heading_of(line) {
+            let base_key = format!("{level}|{title}");
+            let n = seen.entry(base_key.clone()).or_insert(0);
+            *n += 1;
+            sections.push(Section {
+                key: format!("{base_key}|{n}"),
+                title,
+                lines: vec![line.to_string()],
+            });
+            continue;
+        }
+        sections
+            .last_mut()
+            .expect("preamble")
+            .lines
+            .push(line.to_string());
+    }
+    sections
+}
+
+fn section_part(s: &Section) -> String {
+    if s.key == "preamble" {
+        "preamble".to_string()
+    } else {
+        format!("section:{}", s.title)
+    }
+}
+
+/// Merge two bodies section by section.
+fn merge_body(base: Option<&str>, ours: &str, theirs: &str, conflicts: &mut Conflicts) -> String {
+    if ours == theirs || base == Some(theirs) {
+        return ours.to_string();
+    }
+    if base == Some(ours) {
+        return theirs.to_string();
+    }
+    let trailing = ours.ends_with('\n') || (ours.is_empty() && theirs.ends_with('\n'));
+    let b_secs = base.map(split_sections).unwrap_or_default();
+    let o_secs = split_sections(ours);
+    let t_secs = split_sections(theirs);
+    let find = |secs: &[Section], key: &str| secs.iter().position(|s| s.key == key);
+
+    // Ours order, with sections only theirs has placed after the section
+    // that precedes them on their side.
+    let mut order: Vec<String> = o_secs.iter().map(|s| s.key.clone()).collect();
+    for (i, s) in t_secs.iter().enumerate() {
+        if order.contains(&s.key) {
+            continue;
+        }
+        let after = t_secs[..i]
+            .iter()
+            .rev()
+            .find_map(|p| order.iter().position(|k| *k == p.key));
+        match after {
+            Some(pos) => order.insert(pos + 1, s.key.clone()),
+            None => order.push(s.key.clone()),
+        }
     }
 
-    let merged = String::from_utf8(output.stdout).context("non-UTF8 output from git merge-file")?;
-    Ok((
-        merged,
-        MergeOutcome {
-            had_conflicts: code > 0,
-            used_fallback: true,
-        },
-    ))
+    let mut out: Vec<String> = Vec::new();
+    for key in &order {
+        let b = find(&b_secs, key).map(|i| &b_secs[i]);
+        let o = find(&o_secs, key).map(|i| &o_secs[i]);
+        let t = find(&t_secs, key).map(|i| &t_secs[i]);
+        match (b, o, t) {
+            (_, Some(o), Some(t)) => out.extend(merge_section(b, o, t, conflicts)),
+            (None, Some(o), None) => out.extend(o.lines.iter().cloned()),
+            (None, None, Some(t)) => out.extend(t.lines.iter().cloned()),
+            (Some(b), Some(kept), None) | (Some(b), None, Some(kept)) => {
+                if kept.lines == b.lines {
+                    // Removed on one side and untouched on the other.
+                    continue;
+                }
+                let kept_is_ours = o.is_some();
+                let body = section_text(kept);
+                let (ours_text, theirs_text) = if kept_is_ours {
+                    (body, String::new())
+                } else {
+                    (String::new(), body)
+                };
+                let block = conflicts.block(
+                    &section_part(kept),
+                    "modify-delete",
+                    "One branch removed this section and the other changed it.",
+                    Some(section_text(b)),
+                    ours_text,
+                    theirs_text,
+                );
+                out.extend(with_block(kept, &block));
+            }
+            (_, None, None) => {}
+        }
+    }
+    // A block at the end leaves a blank line ours didn't have.
+    if !ours.ends_with("\n\n") {
+        while out.last().is_some_and(is_blank) {
+            out.pop();
+        }
+    }
+    join_lines(&out, trailing)
+}
+
+/// Lines after the heading (all lines for the preamble).
+fn content_lines(s: &Section) -> &[String] {
+    if s.key == "preamble" {
+        &s.lines
+    } else {
+        &s.lines[1..]
+    }
+}
+
+/// A section's text without its heading and without blank lines at either
+/// end, as shown in a conflict block and kept in the ledger.
+fn section_text(s: &Section) -> String {
+    let lines = content_lines(s);
+    let start = lines
+        .iter()
+        .position(|l| !is_blank(l))
+        .unwrap_or(lines.len());
+    let end = lines
+        .iter()
+        .rposition(|l| !is_blank(l))
+        .map_or(start, |e| e + 1);
+    join_lines(&lines[start..end], true)
+}
+
+/// The heading (if any), a blank line, the block, and a blank line.
+fn with_block(s: &Section, block: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if s.key != "preamble" {
+        out.push(s.lines[0].clone());
+        out.push(String::new());
+    }
+    out.extend(block.lines().map(str::to_string));
+    out.push(String::new());
+    out
+}
+
+fn merge_section(
+    base: Option<&Section>,
+    ours: &Section,
+    theirs: &Section,
+    conflicts: &mut Conflicts,
+) -> Vec<String> {
+    let b_lines = base.map(|b| &b.lines);
+    if ours.lines == theirs.lines || b_lines == Some(&theirs.lines) {
+        return ours.lines.clone();
+    }
+    if b_lines == Some(&ours.lines) {
+        return theirs.lines.clone();
+    }
+    let part = section_part(ours);
+    let Some(base) = base else {
+        let block = conflicts.block(
+            &part,
+            "add-add",
+            "Both branches added this part with different text.",
+            None,
+            section_text(ours),
+            section_text(theirs),
+        );
+        return with_block(ours, &block);
+    };
+
+    if let Some(merged) = diff3(&base.lines, &ours.lines, &theirs.lines, is_blank) {
+        return merged;
+    }
+    if let Some(merged) = merge_keyed(base, ours, theirs, conflicts) {
+        return merged;
+    }
+    let block = conflicts.block(
+        &part,
+        "prose",
+        "Both branches rewrote this part in different ways.",
+        Some(section_text(base)),
+        section_text(ours),
+        section_text(theirs),
+    );
+    with_block(ours, &block)
+}
+
+/// Key for a line that can merge as a row: a table row keyed by its first
+/// cell, or a top-level bullet keyed by its first code span or wikilink.
+fn row_key(line: &str) -> Option<String> {
+    let t = line.trim_end();
+    if let Some(cells) = t.strip_prefix('|') {
+        if t.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t')) {
+            return None;
+        }
+        let first = cells.split('|').next().unwrap_or("").trim();
+        return (!first.is_empty()).then(|| format!("|{first}"));
+    }
+    let item = t.strip_prefix("- ").or_else(|| t.strip_prefix("* "))?;
+    let code = item
+        .split('`')
+        .nth(1)
+        .filter(|_| item.matches('`').count() >= 2);
+    let link = item
+        .find("[[")
+        .and_then(|i| item[i + 2..].split("]]").next())
+        .map(|l| {
+            l.split(['|', '#'])
+                .next()
+                .unwrap_or(l)
+                .trim_end_matches('\\')
+        });
+    let key = match (item.find('`'), item.find("[[")) {
+        (Some(c), Some(l)) if l < c => link,
+        (Some(_), _) => code,
+        (None, Some(_)) => link,
+        (None, None) => None,
+    }?;
+    (!key.trim().is_empty()).then(|| format!("-{}", key.trim()))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Tok {
+    Row(String),
+    Line(String),
+}
+
+/// Merge a section whose differing lines are table rows or keyed bullets.
+/// Rows merge by key; a row both sides changed keeps ours in place and gets
+/// a conflict block at the end of the section.
+fn merge_keyed(
+    base: &Section,
+    ours: &Section,
+    theirs: &Section,
+    conflicts: &mut Conflicts,
+) -> Option<Vec<String>> {
+    fn tokenize(lines: &[String]) -> Option<(Vec<Tok>, HashMap<String, String>)> {
+        let mut toks = Vec::new();
+        let mut rows = HashMap::new();
+        for l in lines {
+            match row_key(l) {
+                Some(k) => {
+                    if rows.insert(k.clone(), l.clone()).is_some() {
+                        return None; // Keys must be unique to merge by key.
+                    }
+                    toks.push(Tok::Row(k));
+                }
+                None => toks.push(Tok::Line(l.clone())),
+            }
+        }
+        Some((toks, rows))
+    }
+    let (bt, br) = tokenize(&base.lines)?;
+    let (ot, or) = tokenize(&ours.lines)?;
+    let (tt, tr) = tokenize(&theirs.lines)?;
+    if br.is_empty() && or.is_empty() && tr.is_empty() {
+        return None;
+    }
+    let skeleton = diff3(
+        &bt,
+        &ot,
+        &tt,
+        |t| matches!(t, Tok::Line(l) if l.trim().is_empty()),
+    )?;
+
+    let mut out = Vec::new();
+    let mut row_blocks = Vec::new();
+    let mut emitted = HashSet::new();
+    for tok in skeleton {
+        match tok {
+            Tok::Line(l) => out.push(l),
+            Tok::Row(k) => {
+                if !emitted.insert(k.clone()) {
+                    continue;
+                }
+                let (b, o, t) = (br.get(&k), or.get(&k), tr.get(&k));
+                let line = match (o, t) {
+                    (Some(o), Some(t)) if o == t || b == Some(t) => o.clone(),
+                    (Some(o), Some(t)) if b == Some(o) => t.clone(),
+                    (Some(o), Some(t)) => {
+                        let label = k[1..].trim_matches('`').to_string();
+                        row_blocks.push(conflicts.block(
+                            &format!("row:{}:{label}", ours.title),
+                            "row",
+                            "Both branches changed this row. Rebuild the columns that come from code and keep every fact from both.",
+                            b.map(|l| format!("{l}\n")),
+                            format!("{o}\n"),
+                            format!("{t}\n"),
+                        ));
+                        o.clone()
+                    }
+                    (Some(o), None) => o.clone(),
+                    (None, Some(t)) => t.clone(),
+                    (None, None) => continue,
+                };
+                out.push(line);
+            }
+        }
+    }
+    if !row_blocks.is_empty() {
+        let trailing_blank = out.iter().rev().take_while(|l| l.trim().is_empty()).count();
+        let tail = out.split_off(out.len() - trailing_blank);
+        for block in row_blocks {
+            out.push(String::new());
+            out.extend(block.lines().map(str::to_string));
+        }
+        if tail.is_empty() {
+            out.push(String::new());
+        } else {
+            out.extend(tail);
+        }
+    }
+    Some(out)
+}
+
+/// Pairs of indices `(i, j)` where `a[i] == b[j]` on a longest common
+/// subsequence.
+fn lcs_pairs<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
+    let (n, m) = (a.len(), b.len());
+    let mut dp = vec![vec![0u32; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            dp[i][j] = if a[i] == b[j] {
+                dp[i + 1][j + 1] + 1
+            } else {
+                dp[i + 1][j].max(dp[i][j + 1])
+            };
+        }
+    }
+    let mut pairs = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if a[i] == b[j] {
+            pairs.push((i, j));
+            i += 1;
+            j += 1;
+        } else if dp[i + 1][j] >= dp[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    pairs
+}
+
+/// Three-way merge of sequences. Where only one side changed a stretch, it
+/// takes that side. Where both sides inserted at the same spot, it keeps
+/// both, ours first, and drops their items that ours already inserted there
+/// (blank items are never dropped). Returns `None` when both sides changed
+/// the same stretch of the base.
+fn diff3<T: PartialEq + Clone>(
+    base: &[T],
+    ours: &[T],
+    theirs: &[T],
+    blank: impl Fn(&T) -> bool,
+) -> Option<Vec<T>> {
+    let mo: HashMap<usize, usize> = lcs_pairs(base, ours).into_iter().collect();
+    let mt: HashMap<usize, usize> = lcs_pairs(base, theirs).into_iter().collect();
+    let mut out = Vec::new();
+    let (mut i, mut j, mut k) = (0usize, 0usize, 0usize);
+    loop {
+        // Next base item matched on both sides, past where we are.
+        let stable = (i..base.len()).find_map(|m| match (mo.get(&m), mt.get(&m)) {
+            (Some(&oj), Some(&tk)) if oj >= j && tk >= k => Some((m, oj, tk)),
+            _ => None,
+        });
+        let (bm, oj, tk) = stable.unwrap_or((base.len(), ours.len(), theirs.len()));
+        let (bc, oc, tc) = (&base[i..bm], &ours[j..oj], &theirs[k..tk]);
+        if oc == bc {
+            out.extend_from_slice(tc);
+        } else if tc == bc || oc == tc {
+            out.extend_from_slice(oc);
+        } else if bc.is_empty() {
+            out.extend_from_slice(oc);
+            let extra: Vec<&T> = tc.iter().filter(|x| blank(x) || !oc.contains(x)).collect();
+            if extra.iter().any(|x| !blank(x)) {
+                out.extend(extra.into_iter().cloned());
+            }
+        } else {
+            return None;
+        }
+        if stable.is_none() {
+            return Some(out);
+        }
+        out.push(base[bm].clone());
+        i = bm + 1;
+        j = oj + 1;
+        k = tk + 1;
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dt_index::conflict::parse_conflict_blocks;
+    use dt_index::vault::conflict_marker_lines;
 
-    #[test]
-    fn semantic_frontmatter_and_non_overlapping_body_merge_cleanly() {
-        let base = "\
----
-feature: auth
-type: feature
-doctrack_version: \"3.0.0\"
-files:
-  - src/a.rs
-  - src/b.rs
-last_updated: \"2026-12-01\"
-status: active
-tags:
-  - doctrack/type/feature
-  - doctrack/status/active
-  - doctrack/audience/claude
----
-# Auth
-
-## Section A
-
-Original A.
-
-## Section B
-
-Original B.
-";
-
-        // Main migrated to v4, removed src/b.rs, added src/c.rs, updated Section A
-        let ours = "\
----
-feature: auth
-type: feature
-doctrack_version: \"4.0.0\"
-files:
-  - src/a.rs
-  - src/c.rs
-last_updated: \"2026-12-09\"
-status: active
-tags:
-  - doctrack/type/feature
-  - doctrack/status/active
-  - doctrack/audience/agent
----
-# Auth
-
-## Section A
-
-Updated A on main.
-
-## Section B
-
-Original B.
-";
-
-        // Outdated branch kept v3 claude tag, added src/d.rs, newer date, updated Section B
-        let theirs = "\
----
-feature: auth
-type: feature
-doctrack_version: \"3.0.0\"
-files:
-  - src/a.rs
-  - src/b.rs
-  - src/d.rs
-last_updated: \"2026-12-10\"
-status: active
-tags:
-  - doctrack/type/feature
-  - doctrack/status/active
-  - doctrack/audience/claude
-  - doctrack/package/core
----
-# Auth
-
-## Section A
-
-Original A.
-
-## Section B
-
-Updated B on feature branch.
-";
-
-        let (merged, outcome) =
-            merge_vault_note_contents(base, ours, theirs, Some("features/auth.md")).unwrap();
-        assert!(!outcome.had_conflicts);
-        assert!(!outcome.used_fallback);
-
-        // Frontmatter checks
-        assert!(merged.contains("doctrack_version: \"4.0.0\""));
-        assert!(merged.contains("last_updated: \"2026-12-10\""));
-        assert!(merged.contains("  - doctrack/audience/agent"));
-        assert!(!merged.contains("doctrack/audience/claude"));
-        assert!(merged.contains("  - doctrack/package/core"));
-        // src/b.rs was deleted on ours, src/c.rs added on ours, src/d.rs added on theirs
-        assert!(merged.contains("  - src/a.rs"));
-        assert!(!merged.contains("  - src/b.rs"));
-        assert!(merged.contains("  - src/c.rs"));
-        assert!(merged.contains("  - src/d.rs"));
-
-        // Body checks
-        assert!(merged.contains("Updated A on main."));
-        assert!(merged.contains("Updated B on feature branch."));
-
-        // Round-trip parse with dt-index & serde_yaml
-        let roundtrip_dir =
-            std::env::temp_dir().join(format!("doctrack-merge-rt-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&roundtrip_dir);
-        fs::create_dir_all(&roundtrip_dir).unwrap();
-        let _rt_guard = TempDirGuard(roundtrip_dir.clone());
-        let note_file = roundtrip_dir.join("auth.md");
-        fs::write(&note_file, &merged).unwrap();
-        let parsed = dt_index::vault::parse_note(&note_file).unwrap();
-        assert_eq!(
-            parsed.frontmatter.last_updated.as_deref(),
-            Some("2026-12-10")
-        );
-        assert_eq!(
-            parsed.frontmatter.files,
-            vec!["src/a.rs", "src/c.rs", "src/d.rs"]
-        );
-        let (fm_yaml, _) = split_frontmatter(&merged).unwrap();
-        let yaml_map = parse_yaml_mapping(fm_yaml).unwrap();
-        assert_eq!(
-            yaml_map.get(Value::String("doctrack_version".to_string())),
-            Some(&Value::String("4.0.0".to_string()))
-        );
+    fn ctx() -> MergeContext {
+        MergeContext {
+            note: "features/auth.md".to_string(),
+            ours: SideInfo::new("main", Some("1111111aaaa")),
+            theirs: SideInfo::new("feature", Some("2222222bbbb")),
+        }
     }
 
-    #[test]
-    fn conflicting_body_keeps_clean_frontmatter_and_marks_only_body() {
-        let base = "\
----
-feature: auth
-type: feature
-doctrack_version: \"3.0.0\"
-last_updated: \"2026-12-01\"
-status: active
-tags:
-  - doctrack/type/feature
-  - doctrack/status/active
-  - doctrack/audience/claude
----
-# Auth
+    /// Oracle that answers from a fixed list of files present after merge.
+    struct Present(Vec<&'static str>);
+    impl CodeOracle for Present {
+        fn exists_after_merge(&self, path: &str) -> Option<bool> {
+            Some(self.0.contains(&path))
+        }
+    }
 
-Original line.
-";
-        let ours = base
+    fn merge(base: Option<&str>, ours: &str, theirs: &str) -> NoteMerge {
+        merge_note(base, ours, theirs, &ctx(), &NoOracle)
+    }
+
+    fn assert_clean_note(m: &NoteMerge) {
+        assert!(
+            conflict_marker_lines(&m.content).is_empty(),
+            "markers in:\n{}",
+            m.content
+        );
+        let (fm, _) = split_frontmatter(&m.content).expect("frontmatter");
+        assert!(parse_yaml_mapping(fm).is_some(), "bad YAML:\n{fm}");
+    }
+
+    const BASE: &str = "---\nfeature: auth\ntype: feature\ndoctrack_version: \"3.0.0\"\nfiles:\n  - src/a.rs\n  - src/b.rs\nlast_updated: \"2026-12-01\"\nsummary: Signs people in.\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/claude\n---\n# Auth\n\n## Overview\n\nBase overview.\n\n## Details\n\nBase details.\n\n- `login` checks the password\n- `logout` clears the session\n\n## Key Symbols\n\n| Symbol | File | Purpose |\n|---|---|---|\n| `login` | src/a.rs | Checks the password |\n| `logout` | src/a.rs | Clears the session |\n";
+
+    #[test]
+    fn frontmatter_rules_and_one_sided_sections_merge_cleanly() {
+        let ours = BASE
             .replace("3.0.0", "4.0.0")
             .replace("2026-12-01", "2026-12-09")
             .replace("doctrack/audience/claude", "doctrack/audience/agent")
-            .replace("Original line.", "Ours line.");
-        let theirs = base
+            .replace("  - src/b.rs\n", "  - src/c.rs\n")
+            .replace("Base overview.", "Updated overview on main.");
+        let theirs = BASE
             .replace("2026-12-01", "2026-12-10")
-            .replace("Original line.", "Theirs line.");
-
-        let (merged, outcome) =
-            merge_vault_note_contents(base, &ours, &theirs, Some("features/auth.md")).unwrap();
-        assert!(outcome.had_conflicts);
-        assert!(!outcome.used_fallback);
-
-        let (fm, body) = split_frontmatter(&merged).unwrap();
-        assert!(!fm.contains("<<<<<<<"));
-        assert!(fm.contains("doctrack_version: \"4.0.0\""));
-        assert!(fm.contains("last_updated: \"2026-12-10\""));
-        assert!(fm.contains("doctrack/audience/agent"));
-        assert!(body.contains("<<<<<<<"));
-        assert!(body.contains("Ours line."));
-        assert!(body.contains("Theirs line."));
+            .replace("  - src/b.rs\n", "  - src/b.rs\n  - src/d.rs\n")
+            .replace("Base details.", "Updated details on feature.");
+        let m = merge(Some(BASE), &ours, &theirs);
+        assert!(m.conflicts.is_empty(), "{:?}", m.conflicts);
+        assert_clean_note(&m);
+        let c = &m.content;
+        assert!(c.contains("doctrack_version: \"4.0.0\""));
+        assert!(c.contains("last_updated: \"2026-12-10\""));
+        assert!(c.contains("doctrack/audience/agent") && !c.contains("audience/claude"));
+        assert!(c.contains("  - src/c.rs\n  - src/d.rs\n") && !c.contains("src/b.rs"));
+        assert!(
+            c.contains("Updated overview on main.") && c.contains("Updated details on feature.")
+        );
     }
 
     #[test]
-    fn conflicting_scalar_frontmatter_falls_back_safely() {
-        let base = "\
----
-feature: auth
-type: feature
-status: active
----
-# Auth
-";
-        let ours = base.replace("status: active", "status: deprecated");
-        let theirs = base.replace("status: active", "status: draft");
+    fn lines_both_sides_add_to_one_section_are_all_kept() {
+        let ours = BASE.replace(
+            "- `logout` clears the session\n",
+            "- `logout` clears the session\n- `refresh` renews the token\n",
+        );
+        let theirs = BASE.replace(
+            "- `logout` clears the session\n",
+            "- `logout` clears the session\n- `revoke` ends every session\n- `refresh` renews the token\n",
+        );
+        let m = merge(Some(BASE), &ours, &theirs);
+        assert!(m.conflicts.is_empty(), "{:?}", m.conflicts);
+        let c = &m.content;
+        let refresh = c.find("`refresh`").unwrap();
+        let revoke = c.find("`revoke`").unwrap();
+        assert!(refresh < revoke, "ours first:\n{c}");
+        assert_eq!(c.matches("`refresh` renews").count(), 1, "deduped:\n{c}");
+    }
 
-        let (merged, outcome) =
-            merge_vault_note_contents(base, &ours, &theirs, Some("features/auth.md")).unwrap();
-        assert!(outcome.had_conflicts);
-        assert!(outcome.used_fallback);
-        assert!(merged.contains("<<<<<<<"));
-        assert!(merged.contains("status: deprecated"));
-        assert!(merged.contains("status: draft"));
+    #[test]
+    fn rows_merge_by_key_and_a_row_both_changed_gets_a_block() {
+        let ours = BASE
+            .replace("| Checks the password |", "| Checks the password hash |")
+            .replace(
+                "| `logout` | src/a.rs | Clears the session |\n",
+                "| `logout` | src/a.rs | Clears the session |\n| `refresh` | src/b.rs | Renews the token |\n",
+            );
+        let theirs = BASE
+            .replace("| Checks the password |", "| Verifies credentials |")
+            .replace(
+                "| `logout` | src/a.rs | Clears the session |\n",
+                "| `logout` | src/c.rs | Clears the session |\n| `revoke` | src/b.rs | Ends every session |\n",
+            );
+        let m = merge(Some(BASE), &ours, &theirs);
+        assert_clean_note(&m);
+        assert_eq!(m.conflicts.len(), 1, "{:?}", m.conflicts);
+        let conflict = &m.conflicts[0];
+        assert_eq!(conflict.part, "row:Key Symbols:login");
+        assert_eq!(conflict.rule, "row");
+        let c = &m.content;
+        assert!(c.contains("| `login` | src/a.rs | Checks the password hash |"));
+        assert!(c.contains("| `logout` | src/c.rs | Clears the session |"));
+        assert!(c.contains("| `refresh` |") && c.contains("| `revoke` |"));
+        let blocks = parse_conflict_blocks(c);
+        assert_eq!(blocks.len(), 1);
+        assert!(blocks[0].theirs_text.contains("Verifies credentials"));
+    }
+
+    #[test]
+    fn prose_both_rewrote_becomes_a_block_with_both_sides() {
+        let ours = BASE.replace("Base overview.", "Ours overview.");
+        let theirs = BASE.replace("Base overview.", "Theirs overview.");
+        let m = merge(Some(BASE), &ours, &theirs);
+        assert_clean_note(&m);
+        assert_eq!(m.conflicts.len(), 1);
+        let conflict = &m.conflicts[0];
+        assert_eq!(conflict.part, "section:Overview");
+        assert_eq!(conflict.rule, "prose");
+        assert_eq!(conflict.base.as_deref(), Some("Base overview.\n"));
+        let blocks = parse_conflict_blocks(&m.content);
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].id, conflict.id);
+        assert!(blocks[0].ours_text.contains("Ours overview."));
+        assert!(blocks[0].theirs_text.contains("Theirs overview."));
+        assert_eq!(blocks[0].ours_label, "main @ 1111111");
+        // The heading stays outside the block, and the rest of the note is intact.
+        assert!(m.content.contains("## Overview\n\n<!-- doctrack:conflict"));
+        assert!(m.content.contains("Base details."));
+    }
+
+    #[test]
+    fn a_field_both_changed_keeps_ours_and_parses() {
+        let ours = BASE.replace("Signs people in.", "Signs people in with a password.");
+        let theirs = BASE.replace("Signs people in.", "Signs people in with a passkey.");
+        let m = merge(Some(BASE), &ours, &theirs);
+        assert_clean_note(&m);
+        assert_eq!(m.conflicts.len(), 1);
+        assert_eq!(m.conflicts[0].part, "field:summary");
+        assert!(
+            m.content
+                .contains("summary: Signs people in with a password.\n")
+        );
+        let (_, body) = split_frontmatter(&m.content).unwrap();
+        assert!(body.starts_with("<!-- doctrack:conflict"), "{body}");
+        let blocks = parse_conflict_blocks(&m.content);
+        assert_eq!(
+            blocks[0].theirs_text,
+            "summary: Signs people in with a passkey.\n"
+        );
+    }
+
+    #[test]
+    fn status_takes_the_more_cautious_or_what_the_code_shows() {
+        let ours = BASE.replace("doctrack/status/active", "doctrack/status/deprecated");
+        let theirs = BASE.replace("doctrack/status/active", "doctrack/status/draft");
+        let m = merge(Some(BASE), &ours, &theirs);
+        assert!(m.conflicts.is_empty(), "{:?}", m.conflicts);
+        assert!(m.content.contains("doctrack/status/deprecated"));
+        assert!(!m.content.contains("doctrack/status/draft"));
+        assert!(m.decisions[0].contains("more cautious"));
+
+        // Files gone at the merged commit: the code settles it.
+        let gone = merge_note(Some(BASE), &ours, &theirs, &ctx(), &Present(vec![]));
+        assert!(gone.decisions[0].contains("none of the note's files exist"));
+        assert!(gone.content.contains("doctrack/status/deprecated"));
+
+        // Two retired statuses: no rule picks, so both are kept.
+        let theirs = BASE.replace("doctrack/status/active", "doctrack/status/superseded");
+        let tie = merge(Some(BASE), &ours, &theirs);
+        assert_eq!(tie.conflicts.len(), 1);
+        assert_eq!(tie.conflicts[0].part, "field:status");
+        assert_eq!(tie.content.matches("doctrack/status/").count(), 1);
+        let b = &parse_conflict_blocks(&tie.content)[0];
+        assert_eq!(b.theirs_text, "status: superseded\n");
+    }
+
+    #[test]
+    fn generated_notes_keep_ours_and_ask_for_a_rebuild() {
+        let gen_base = BASE.replace(
+            "summary: Signs people in.\n",
+            "summary: Signs people in.\ngenerated: true\ngenerated_hash: sha256:base\n",
+        );
+        let ours = gen_base
+            .replace("Base overview.", "Ours regenerated.")
+            .replace("sha256:base", "sha256:ours");
+        let theirs = gen_base
+            .replace("Base details.", "Theirs regenerated.")
+            .replace("sha256:base", "sha256:theirs");
+        let m = merge(Some(&gen_base), &ours, &theirs);
+        assert_eq!(m.conflicts.len(), 1);
+        assert_eq!(m.conflicts[0].rule, "generated");
+        assert!(!m.conflicts[0].has_block);
+        assert!(
+            m.content.contains("Ours regenerated.") && !m.content.contains("Theirs regenerated.")
+        );
+        assert!(m.content.contains("generated_hash: sha256:ours"));
+        assert!(parse_conflict_blocks(&m.content).is_empty());
+
+        // Only one side changed the body: take it with its hash.
+        let one = merge(
+            Some(&gen_base),
+            &gen_base.replace("sha256:base", "sha256:x"),
+            &theirs,
+        );
+        assert!(one.conflicts.is_empty());
+        assert!(
+            one.content.contains("Theirs regenerated.") && one.content.contains("sha256:theirs")
+        );
+    }
+
+    #[test]
+    fn both_sides_adding_the_same_note_keeps_shared_parts_and_blocks_the_rest() {
+        let ours = "---\ntype: feature\ntags:\n  - doctrack/type/feature\n---\n# Billing\n\n## Overview\n\nOurs overview.\n\n## Files\n\n- `src/pay.rs`\n";
+        let theirs = "---\ntype: feature\ntags:\n  - doctrack/type/feature\n  - doctrack/package/core\n---\n# Billing\n\n## Overview\n\nTheirs overview.\n\n## Files\n\n- `src/pay.rs`\n";
+        let m = merge(None, ours, theirs);
+        assert_clean_note(&m);
+        assert_eq!(m.conflicts.len(), 1, "{:?}", m.conflicts);
+        assert_eq!(m.conflicts[0].rule, "add-add");
+        assert!(m.content.contains("doctrack/package/core"));
+        assert_eq!(m.content.matches("`src/pay.rs`").count(), 1);
+    }
+
+    #[test]
+    fn a_section_removed_on_one_side_and_changed_on_the_other_is_kept() {
+        let ours = BASE.replace("## Overview\n\nBase overview.\n\n", "");
+        let theirs = BASE.replace("Base overview.", "Theirs overview.");
+        let m = merge(Some(BASE), &ours, &theirs);
+        assert_clean_note(&m);
+        assert_eq!(m.conflicts.len(), 1);
+        assert_eq!(m.conflicts[0].rule, "modify-delete");
+        let b = &parse_conflict_blocks(&m.content)[0];
+        assert_eq!(b.ours_text, "");
+        assert!(b.theirs_text.contains("Theirs overview."));
+
+        // Removed on one side, untouched on the other: the removal wins.
+        let gone = merge(
+            Some(BASE),
+            &ours,
+            &BASE.replace("Base details.", "New details."),
+        );
+        assert!(gone.conflicts.is_empty());
+        assert!(!gone.content.contains("## Overview"));
+    }
+
+    #[test]
+    fn malformed_frontmatter_never_writes_markers() {
+        let bad = "---\ntitle: [unclosed\n---\n# Note\n\nBase.\n";
+        let ours = bad.replace("Base.", "Ours.");
+        let theirs = bad.replace("Base.", "Theirs.");
+        let m = merge(Some(bad), &ours, &theirs);
+        assert!(conflict_marker_lines(&m.content).is_empty());
+        assert_eq!(m.conflicts[0].rule, "malformed-frontmatter");
+        let b = &parse_conflict_blocks(&m.content)[0];
+        assert!(b.theirs_text.contains("Theirs."));
+
+        // Changes in different places still merge as text.
+        let ours = format!("{bad}\nOurs tail.\n");
+        let theirs = bad.replace("# Note", "# Note title");
+        let m = merge(Some(bad), &ours, &theirs);
+        assert!(m.conflicts.is_empty());
+        assert!(m.content.contains("# Note title") && m.content.contains("Ours tail."));
+    }
+
+    #[test]
+    fn every_merge_keeps_every_added_fact() {
+        let ours = BASE
+            .replace("Base overview.", "Ours overview with [[sessions]].")
+            .replace("  - src/b.rs\n", "  - src/b.rs\n  - src/o.rs\n");
+        let theirs = BASE
+            .replace("Base overview.", "Theirs overview with `token_store`.")
+            .replace(
+                "## Key Symbols",
+                "## Notes\n\nTheirs note.\n\n## Key Symbols",
+            );
+        let m = merge(Some(BASE), &ours, &theirs);
+        let missing = dt_index::facts::missing_facts(Some(BASE), &ours, &theirs, &m.content, &[]);
+        assert!(missing.is_empty(), "{missing:?}\n{}", m.content);
+    }
+
+    #[test]
+    fn diff3_unions_inserts_and_refuses_overlapping_edits() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let base = s(&["a", "b", "c"]);
+        assert_eq!(
+            diff3(
+                &base,
+                &s(&["a", "x", "b", "c"]),
+                &s(&["a", "y", "b", "c"]),
+                is_blank
+            ),
+            Some(s(&["a", "x", "y", "b", "c"]))
+        );
+        assert_eq!(
+            diff3(&base, &s(&["a", "c"]), &s(&["a", "b", "c", "d"]), is_blank),
+            Some(s(&["a", "c", "d"]))
+        );
+        assert_eq!(
+            diff3(&base, &s(&["a", "B", "c"]), &s(&["a", "b2", "c"]), is_blank),
+            None
+        );
     }
 }

@@ -4,7 +4,7 @@ type: component
 files:
   - crates/dt-cli/src/merge_driver.rs
   - .doctrack/.gitattributes
-last_updated: "2026-12-10"
+last_updated: "2026-12-13"
 status: active
 tags:
   - doctrack/type/component
@@ -16,35 +16,64 @@ implements:
   - "[[interfaces/cli-surface|CLI Surface]]"
 related:
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
+  - "[[components/dt-index/conflict-blocks|Conflict Blocks and Ledger]]"
 aliases:
   - "Semantic Vault Merge Driver"
-summary: "Implements doctrack merge-driver in crates/dt-cli/src/merge_driver.rs so Git merges across migrated (v4.0.0) and outdated (v2/v3) branches resolve .doctrack/ YAML frontmatter conflicts automatically while running standard 3-way merge on Markdown note bodies."
+summary: "Merges .doctrack/ notes for git by field, section and table row, and keeps both versions in a conflict block plus a ledger entry when both sides changed the same part, so vault merges never write git markers."
 ---
 # Semantic Vault Merge Driver
 
-## Responsibility
+> [!abstract] At a glance
+> `doctrack merge-driver %O %A %B %P` runs for every `.doctrack/*.md` file git merges. It settles what it can, keeps both versions in a conflict block where both sides changed the same part, writes a ledger entry for each block, and always exits 0 so git never writes `<<<<<<<` markers into a note.
 
-Implements `doctrack merge-driver` in `crates/dt-cli/src/merge_driver.rs` so Git merges across migrated (`v4.0.0`) and outdated (`v2`/`v3`) branches resolve `.doctrack/` YAML frontmatter conflicts automatically while running standard 3-way merge on Markdown note bodies.
+## Rules
 
-## Internal Logic
+| What changed | Result |
+| --- | --- |
+| `doctrack_version` | Newer semver wins. |
+| `last_updated` | Newer date wins. |
+| `files`, `tags` and other list fields | Union with deletions applied. `doctrack/audience/claude` becomes `agent`. |
+| One side only | That side wins, for a field or a whole section. |
+| Both sides added lines to one section | All lines kept, ours first. |
+| Both changed different table rows or bullets | Merged by row key: the first cell, or the first code span or wikilink of a bullet. |
+| Both changed the same row | Ours kept, plus a row conflict block at the end of the section. |
+| Both rewrote the same prose or field | Ours kept, plus a conflict block. |
+| `status` on both sides | The code's state when every file is gone, else the more cautious status, else ours plus a block. |
+| `generated: true` note | Ours kept and a ledger entry asks for a rebuild, with no block. |
+| Malformed frontmatter | Clean line merge if possible, else ours plus a whole-note block. |
 
-`run_merge_driver` reads `base` (`%O`), `ours` (`%A`), and `theirs` (`%B`), invokes `merge_vault_note_contents`, and writes the merged note back to `ours`. `split_frontmatter` and `parse_yaml_mapping` extract leading YAML mappings; `merge_frontmatter_mappings` resolves `doctrack_version` via `parse_semver_tuple` + `resolve_semver_field` (max semver), `last_updated` via `is_iso_date` + `resolve_date_field` (newest date), `tags` via `normalize_tag` (`doctrack/audience/claude` → `doctrack/audience/agent`) + `merge_string_lists_3way`, sequence fields (`files`, `related_features`, `implementors`, `consumers`) via `resolve_string_list_field` / `try_resolve_any_string_list`, and scalar fields via `resolve_3way_value`. Malformed YAML or conflicting non-set scalars fall back cleanly to `git_merge_file_raw` (`git merge-file -p`), while clean frontmatter pairs with `merge_body_3way` (rendered via `format_frontmatter_yaml` / `format_scalar_str` / `needs_yaml_quotes`).
+Before it writes, the driver checks with `missing_facts` that every fact either side added is still in the result. If one is missing, it keeps ours and adds a whole-note block with both versions.
+
+## Flow
 
 ```mermaid
 flowchart TD
-    In[Base / Ours / Theirs] --> Split[split_frontmatter]
-    Split --> ValidYAML{Valid YAML mappings?}
-    ValidYAML -->|no| Raw[git_merge_file_raw fallback]
-    ValidYAML -->|yes| FM[merge_frontmatter_mappings]
-    FM -->|scalar conflict| Raw
-    FM -->|clean| Body[merge_body_3way via git merge-file]
-    Body --> Write[Write merged note to ours path]
+    In[Base / Ours / Theirs] --> FM[Frontmatter fields]
+    FM --> Status[settle_status]
+    Status --> Gen{generated?}
+    Gen -->|yes| GenBody[merge_generated_body]
+    Gen -->|no| Body[merge_body by section]
+    Body --> Sec[merge_section: lines, rows, or block]
+    Sec --> Check[missing_facts coverage check]
+    GenBody --> Write
+    Check --> Write[Write note + ledger entries]
 ```
 
-## Key Symbols
+## Git limits
 
-- `MergeOutcome`, `TempDirGuard` (`Drop::drop`), `run_merge_driver`, `merge_vault_note_contents`.
-- Frontmatter helpers: `split_frontmatter`, `parse_yaml_mapping`, `merge_frontmatter_mappings`, `resolve_3way_value`, `value_as_string`, `parse_semver_tuple`, `resolve_semver_field`, `is_iso_date`, `resolve_date_field`, `normalize_tag`, `extract_string_list`, `resolve_string_list_field`, `try_resolve_any_string_list`, `merge_string_lists_3way`, `format_frontmatter_yaml`, `format_scalar_str`, `needs_yaml_quotes`.
-- Body merge: `merge_body_3way`, `git_merge_file_raw`.
-- Unit tests (`tests`): `semantic_frontmatter_and_non_overlapping_body_merge_cleanly`, `conflicting_body_keeps_clean_frontmatter_and_marks_only_body`, `conflicting_scalar_frontmatter_falls_back_safely`.
+Git does not run the driver for modify/delete or rename/rename. Those merges stop as tree conflicts with no markers in any note. The driver cannot stage files during a merge, so the pre-commit hook stages `.doctrack/.conflicts/` on the next commit. `GitOracle` checks whether a note's files exist in base, ours and theirs, which the status rule uses.
 
+## Key symbols
+
+| Symbol | Role |
+| --- | --- |
+| `run_merge_driver` | Reads the three files, labels the sides from git, writes the note and ledger, prints a summary. |
+| `merge_note`, `NoteMerge`, `NoteConflict`, `MergeContext`, `SideInfo` | The pure merge, testable without git. |
+| `CodeOracle`, `GitOracle`, `NoOracle` | Whether a file exists after the merge. |
+| `merge_frontmatter_mappings`, `settle_status`, `set_status` | Field rules. |
+| `split_sections`, `merge_body`, `merge_section`, `merge_keyed`, `row_key` | Section and row merges. |
+| `merge_generated_body`, `merge_unparsed` | Generated and malformed notes. |
+| `diff3`, `lcs_pairs` | Line and token three-way merge. |
+| `Conflicts` | Collects blocks and ledger-only conflicts, deduped by ID. |
+
+Fixture tests in `crates/dt-cli/tests/merge_fixtures.rs` run one real `git merge` per design rule.

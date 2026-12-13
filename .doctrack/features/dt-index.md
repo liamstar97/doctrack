@@ -11,8 +11,10 @@ files:
   - crates/dt-index/src/symbols.rs
   - crates/dt-index/src/matching.rs
   - crates/dt-index/src/shape.rs
+  - crates/dt-index/src/conflict.rs
+  - crates/dt-index/src/facts.rs
   - crates/dt-index/tests/index_integration.rs
-last_updated: "2026-12-10"
+last_updated: "2026-12-13"
 status: active
 tags:
   - doctrack/type/feature
@@ -49,6 +51,7 @@ flowchart TD
 - [[components/dt-index/symbol-extractor|Symbol Extractor]] — Tree-sitter AST queries for Rust, Python, JS, TS, Go, Java, C, and C++.
 - [[components/dt-index/doc-matcher|Doc Matcher]] — Three-tier linking (`Exact`, `Strong`, `Fuzzy`) with fan-out caps and nucleo scoring.
 - [[components/dt-index/note-shape-checks|Note Shape Checks]] — `shape::scan` for the LONG BULLET and LONG LIST warnings.
+- [[components/dt-index/conflict-blocks|Conflict Blocks and Ledger]] — Conflict blocks, the `.conflicts/` ledger, and the merge coverage check.
 - [[components/dt-index/index-integration-tests|Index Integration Tests]] — 22 fixture-based end-to-end tests covering full builds, `build_vault_only`, wikilinks, cache invalidation/flush/clear, validation, and incremental relinking.
 
 ## Key Files
@@ -61,6 +64,8 @@ flowchart TD
 - `crates/dt-index/src/symbols.rs` — `CodeSymbol`, `SymbolKind`, `extract_symbols`, `SUPPORTED_EXTENSIONS`.
 - `crates/dt-index/src/matching.rs` — `link_all`, `link_note`.
 - `crates/dt-index/src/shape.rs` — `scan`, `Shape`, `BULLET_MAX_WORDS`, `LIST_MAX_ITEMS`.
+- `crates/dt-index/src/conflict.rs` — `render_conflict_block`, `parse_conflict_blocks`, `LedgerEntry`, `write_ledger_entry`, `read_ledger`.
+- `crates/dt-index/src/facts.rs` — `note_facts`, `missing_facts`.
 - `crates/dt-index/tests/index_integration.rs` — On-disk fixture integration suite.
 
 ## Dependencies

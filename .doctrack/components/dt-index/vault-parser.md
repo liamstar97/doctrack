@@ -48,7 +48,7 @@ flowchart TD
 
 ## Key Symbols
 
-- `VaultNote` (`property_links`), `Frontmatter` (`aliases`, `summary`, `generated`, `generated_hash`), `bool_like`, `generated_body_hash`, `unescaped_table_links`, `escape_table_link_pipes`, `conflict_marker_lines` (git markers outside fenced code, kept on `VaultNote::conflict_markers`; `=======` counts only inside an open block, since alone it underlines a heading), `extract_property_links`, `collect_strings`, `string_or_seq`, `NON_LINK_PROPERTIES`, `extract_wikilinks`, `FileRef`, `FileRefSource` (`Frontmatter`, `RegistryTable`, `InlineCode`), `VAULT_SKIP_DIRS`.
+- `VaultNote` (`property_links`), `Frontmatter` (`aliases`, `summary`, `generated`, `generated_hash`), `bool_like`, `generated_body_hash`, `unescaped_table_links`, `escape_table_link_pipes`, `conflict_marker_lines` (git markers outside fenced code, kept on `VaultNote::conflict_markers`; doctrack conflict blocks are kept on `VaultNote::conflict_blocks` via `parse_conflict_blocks`; `=======` counts only inside an open block, since alone it underlines a heading), `extract_property_links`, `collect_strings`, `string_or_seq`, `NON_LINK_PROPERTIES`, `extract_wikilinks`, `FileRef`, `FileRefSource` (`Frontmatter`, `RegistryTable`, `InlineCode`), `VAULT_SKIP_DIRS` (includes the `.conflicts` ledger folder).
 - Extraction helpers: `normalize_wikilink_target`, `backtick_spans`, `CODE_EXTENSIONS`, `looks_like_path`, `looks_like_identifier`, `parse_file_ref`, `strip_code_spans`.
 - Boundary-aware matching helpers: `ref_matches_path` (component-suffix comparison) and `mentions_identifier` (ASCII word-boundary scan used by `refresh`).
 

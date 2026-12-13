@@ -820,7 +820,8 @@ fn real_git_merge_with_doctrack_merge_driver() {
     assert!(merged_auth.contains("Updated overview on main (`c`)."));
     assert!(merged_auth.contains("Updated details on feature branch (`d`)."));
 
-    // Now test genuine overlapping body conflict: frontmatter stays clean, body gets markers
+    // Overlapping body edits: the merge completes, frontmatter stays clean,
+    // and the body keeps both versions in a conflict block, never markers.
     assert!(git(&["checkout", "-b", "conflict-branch"]).status.success());
     let conflict_theirs = merged_auth.replace(
         "Updated overview on main (`c`).",
@@ -848,16 +849,28 @@ fn real_git_merge_with_doctrack_merge_driver() {
     );
 
     let merge_conflict = git(&["merge", "--no-edit", "conflict-branch"]);
-    assert!(!merge_conflict.status.success());
+    assert!(
+        merge_conflict.status.success(),
+        "{}",
+        stderr(&merge_conflict)
+    );
     let conflicted_auth = fx
         .root
         .join(".doctrack/features/auth.md")
         .read_to_string()
         .unwrap();
     assert!(conflicted_auth.contains("last_updated: \"2026-12-11\""));
-    assert!(conflicted_auth.contains("<<<<<<<"));
+    assert!(!conflicted_auth.contains("<<<<<<<"));
+    assert!(conflicted_auth.contains("<!-- doctrack:conflict id="));
     assert!(conflicted_auth.contains("Conflicting overview from main."));
     assert!(conflicted_auth.contains("Conflicting overview from branch."));
+    let blocks = dt_index::conflict::parse_conflict_blocks(&conflicted_auth);
+    assert_eq!(blocks.len(), 1);
+    assert!(
+        fx.root
+            .join(format!(".doctrack/.conflicts/{}.json", blocks[0].id))
+            .exists()
+    );
 }
 
 #[test]

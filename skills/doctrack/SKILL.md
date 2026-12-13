@@ -103,7 +103,7 @@ Run only when the user asks (`doctrack migrate` may suggest it for notes older t
 ## Merging Branches & Resolving Vault Conflicts
 
 - **Before merging an outdated branch:** Run `doctrack migrate` on the branch first (deterministic hunks auto-merge cleanly with `main`), or enable the semantic `.doctrack/` merge driver (`doctrack setup-hooks git`).
-- **Resolving divergent `.doctrack/` prose conflicts:** Resolve code conflicts first so the source tree is final, resolve note body conflicts against the merged code, then run `doctrack validate --all --strict` and `doctrack refresh` (see [references/migrations.md](references/migrations.md)).
+- **Resolving divergent `.doctrack/` prose conflicts:** Resolve code conflicts first so the source tree is final, settle each `OPEN CONFLICT` block against the merged code, then run `doctrack validate --all --strict` and `doctrack refresh` (see [references/migrations.md](references/migrations.md)).
 
 ## `doctrack` CLI Reference
 
@@ -124,7 +124,7 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack obsidian [--check\|--dry-run]` | Fast vault-only | Write the map canvas, folder overview notes, folder colors, graph colors and bookmarks for people browsing in Obsidian; `--check` exits 1 when any is out of date |
 | `doctrack setup-hooks [TARGET] [--install-script]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` (skip silently without doctrack); `--install-script` adds a session-start installer |
 | `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Fast vault-only | Check/apply v2/v3 → v4 upgrades (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
-| `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Instant | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/` |
+| `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Instant | Git merge driver for `.doctrack/`: merges fields, sections and rows, and keeps both versions in a conflict block plus a `.doctrack/.conflicts/` ledger entry instead of git markers |
 | `doctrack cache [status \| clear]` | Instant | Inspect or clear the `.doctrack/.cache/` symbol cache |
 | `doctrack install-skill [-g\|--global]` | Instant | Install the embedded doctrack Agent Skill into `.agents/skills/doctrack/` and link `.claude/skills/doctrack` to it |
 | `doctrack update [--check] [--no-lsp] [--from-source]` | Network | Check for or install `doctrack` and `doctrack-lsp` updates from GitHub Releases |
