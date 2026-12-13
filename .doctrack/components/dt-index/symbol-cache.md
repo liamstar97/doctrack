@@ -1,5 +1,5 @@
 ---
-feature: dt-index
+feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/cache.rs
@@ -9,6 +9,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[components/dt-cli/commands|CLI Commands]]"
+implements:
+  - "[[interfaces/dt-index-api|dt-index API]]"
+related:
+  - "[[concepts/incremental-reindexing|Incremental Reindexing]]"
+aliases:
+  - "Symbol Cache"
+summary: "Persists tree-sitter symbol extraction results per source file in .doctrack/.cache/ (symbols-v1.json) keyed by (mtime_secs, mtime_nanos, size) so warm doctrack CLI and doctrack-lsp builds skip..."
 ---
 # Symbol Cache
 

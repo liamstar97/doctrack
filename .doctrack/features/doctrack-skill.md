@@ -1,7 +1,7 @@
 ---
 feature: doctrack-skill
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - skills/doctrack/SKILL.md
   - skills/doctrack/references/templates.md
@@ -15,6 +15,7 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+summary: "skills/doctrack/SKILL.md and skills/doctrack/references/ implement the Agent Skills-compliant behavioral specification for coding agents."
 ---
 # doctrack-skill
 
@@ -31,7 +32,6 @@ flowchart TD
     Version -->|no| Migrate[doctrack migrate]
     Version -->|yes| CLI[doctrack coverage / refresh]
     CLI --> Write[Native File Tools + doctrack mv / validate]
-    class Migrate,CLI,Write internal-link;
 ```
 
 ## Key Files

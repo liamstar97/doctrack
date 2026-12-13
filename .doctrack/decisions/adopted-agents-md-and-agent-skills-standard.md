@@ -3,13 +3,16 @@ type: decision
 status: accepted
 date: "2026-12-10"
 related_features:
-  - doctrack-skill
-  - dt-cli
+  - "[[features/doctrack-skill]]"
+  - "[[features/dt-cli]]"
 last_updated: "2026-12-10"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Adopted AGENTS.md and Agent Skills Standard"
+summary: "Doctrack v3 coupled its distribution and runtime instructions to one LLM and harness: CLAUDE.md only, .claude/skills/, doctrack/audience/claude, a 1,032-char SKILL.md description (exceeding the..."
 ---
 # Decision: Adopted AGENTS.md and Agent Skills Standard
 

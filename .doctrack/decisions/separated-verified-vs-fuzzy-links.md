@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: "2026-07-26"
 related_features:
-  - dt-index
+  - "[[features/dt-index]]"
   - dt-mcp
-  - dt-lsp
+  - "[[features/dt-lsp]]"
 last_updated: "2026-12-01"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Separated Verified vs Fuzzy Links"
+summary: "Originally, DocLink did not carry MatchConfidence, so Tier 3 fuzzy title-similarity guesses were counted identically to explicit file references in coverage_report, check_impact, and refresh_docs."
 ---
 # Decision: Separated Verified vs Fuzzy Links
 

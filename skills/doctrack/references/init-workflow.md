@@ -20,6 +20,7 @@ Use a **depth-first, write-as-you-go, resumable** workflow so progress survives 
      .obsidian/graph.json
      .cache/
      ```
+   - After the first notes exist, run `doctrack migrate --vault-only` once. It writes `.doctrack/_views.base`, the default Bases views (Bases is an Obsidian core plugin), and fills any missing `aliases` and `summary` properties.
 4. **Detect monorepo indicators:**
    - JS/TS (`workspaces` in `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`), Rust (`[workspace]` in `Cargo.toml`), Java/Kotlin (`<modules>` in `pom.xml`, `settings.gradle*`), Go (multiple `go.mod`), `.gitmodules`, or `packages/`/`apps/`/`services/` sub-projects.
 

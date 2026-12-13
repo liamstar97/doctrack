@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: "2026-11-30"
 related_features:
-  - doctrack-skill
-  - dt-index
+  - "[[features/doctrack-skill]]"
+  - "[[features/dt-index]]"
   - dt-mcp
 last_updated: "2026-12-01"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Unfreeze Standalone Doctrack"
+summary: "In May 2026, standalone doctrack was marked frozen/EOL in favor of Switchyard, where dt-index was vendored as a bundled plugin."
 ---
 # Decision: Unfreeze Standalone Doctrack
 

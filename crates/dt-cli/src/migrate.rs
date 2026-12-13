@@ -11,7 +11,7 @@ use crate::hooks::{has_legacy_claude_hooks, install_claude_hooks};
 
 pub const MARKER_START: &str = "<!-- doctrack:start -->";
 pub const MARKER_END: &str = "<!-- doctrack:end -->";
-pub const TARGET_VERSION: &str = "4.0.0";
+pub const TARGET_VERSION: &str = "4.1.0";
 
 /// Scope for `doctrack migrate` (full migration or two-phase rollout).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -696,6 +696,51 @@ fn migrate_vault(
         ));
     }
 
+    // 3. Schema 4.1: relationships as link properties, aliases, summaries, Bases views.
+    let up = crate::properties::upgrade_vault(&vault_root, dry_run)?;
+    let w = |would: &str, did: &str| {
+        if dry_run {
+            format!("Would {would}")
+        } else {
+            did.to_string()
+        }
+    };
+    if up.features_linked + up.related_features_linked > 0 {
+        actions.push(format!(
+            "{} {} `feature` / `related_features` value(s) into links (`\"[[features/...]]\"`).",
+            w("turn", "Turned"),
+            up.features_linked + up.related_features_linked
+        ));
+    }
+    if up.relationship_notes > 0 {
+        actions.push(format!(
+            "{} `## Relationships` bullets into `used_by` / `depends_on` / `implements` / `related` properties in {} note(s).",
+            w("copy", "Copied"),
+            up.relationship_notes
+        ));
+    }
+    if up.aliases_added > 0 {
+        actions.push(format!(
+            "{} the note title as an `aliases` entry in {} note(s).",
+            w("add", "Added"),
+            up.aliases_added
+        ));
+    }
+    if up.summaries_added > 0 {
+        actions.push(format!(
+            "{} a one-line `summary` property in {} note(s) (review these).",
+            w("draft", "Drafted"),
+            up.summaries_added
+        ));
+    }
+    if up.views_written {
+        actions.push(format!(
+            "{} `.doctrack/{}` (Bases views).",
+            w("write", "Wrote"),
+            crate::properties::VIEWS_FILE
+        ));
+    }
+
     Ok(())
 }
 
@@ -816,6 +861,14 @@ pub fn check_migration_notices(root: &Path) -> Vec<String> {
         if stale_versions > 0 {
             notices.push(format!(
                 "{stale_versions} note(s) with `doctrack_version` != `{TARGET_VERSION}`"
+            ));
+        }
+        if let Ok(up) = crate::properties::upgrade_vault(&vault_root, true)
+            && up.features_linked + up.related_features_linked + up.relationship_notes > 0
+        {
+            notices.push(format!(
+                "{} note(s) keep relationships outside link properties (schema 4.1)",
+                up.notes_changed
             ));
         }
     }

@@ -11,7 +11,7 @@ compatibility: >
   Works with any coding agent that can read/write files. Optional doctrack and
   doctrack-lsp binaries add tree-sitter code-to-doc indexing and validation.
 metadata:
-  version: "4.0.5"
+  version: "4.1.0"
   author: liamstar97
 ---
 
@@ -34,14 +34,14 @@ Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsid
 | **References** | `references/{name}.md` | Imported pre-existing docs | Agent |
 
 **Rules for every note:**
-- **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Avoid orphan notes.
-- **Mermaid for all diagrams:** Never use ASCII art. Use `class A,B internal-link;` with node labels matching note filenames/titles for clickable graph links. **Never** put `[[wikilinks]]` or `#hex` colors (`#e1f5fe`) inside Mermaid code fences (Obsidian turns `#hex` into spurious tags).
+- **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Avoid orphan notes. Put structural relationships in quoted link properties (`feature: "[[features/auth]]"`, `depends_on`, `used_by`, `implements`) and give each note an `aliases` title and a one-line `summary`, as in [references/templates.md](references/templates.md) "Properties and Links". Obsidian's graph, backlinks and the Bases views in `_views.base` read those properties.
+- **Mermaid for all diagrams:** Never use ASCII art. Use `class A,B internal-link;` with node labels matching note paths or titles for clickable graph links (`doctrack validate` warns about ones that match no note). **Never** put `[[wikilinks]]` or `#hex` colors (`#e1f5fe`) inside Mermaid code fences (Obsidian turns `#hex` into spurious tags).
 - **Controlled `doctrack/` tag taxonomy:** Every note carries three frontmatter tags:
   - `doctrack/type/{index|feature|component|concept|decision|interface|guide|spec|reference}`
-  - `doctrack/status/{active|accepted|rejected|deprecated|draft}`
+  - `doctrack/status/{active|accepted|rejected|superseded|deprecated|draft}`
   - `doctrack/audience/{agent|human|machine}` *(legacy `doctrack/audience/claude` is accepted in unmigrated vaults)*
   - Optional: `doctrack/project/{name}`, `doctrack/package/{name}`. Never invent domain-specific tags.
-- **Accurate file references:** Put full project-relative paths in YAML `files:` and `_project.md`'s File Registry table. Keep illustrative/non-existent example filenames inside fenced code blocks (not inline backticks in prose, which the indexer treats as real file references).
+- **Accurate file references:** Put full project-relative paths in YAML `files:` and the File Registry table (`references/file-registry.md`, or `_project.md` in small projects). Keep illustrative/non-existent example filenames inside fenced code blocks (not inline backticks in prose, which the indexer treats as real file references).
 
 ## When to Use Doctrack
 
@@ -58,7 +58,7 @@ Runs at session start when `.doctrack/` exists (idempotent):
 1. **Check init state:** Read `.doctrack/_project.md`.
    - If `.doctrack/` exists without `_project.md`, or `Current phase` is not `complete`, tell the user init was interrupted and offer to resume from [references/init-workflow.md](references/init-workflow.md).
 2. **Check schema version & legacy setup:**
-   - `doctrack coverage` automatically surfaces migration notices, or run `doctrack migrate --check` explicitly (`doctrack_version` < `4.0.0`, legacy `.mcp.json`, `doctrack-mcp` hooks, or `doctrack/audience/claude`). If migration is needed, inform the user and offer `doctrack migrate --dry-run` (or `doctrack migrate --harness-only` when active pre-v4 branches exist).
+   - `doctrack coverage` automatically surfaces migration notices, or run `doctrack migrate --check` explicitly (`doctrack_version` < `4.1.0`, legacy `.mcp.json`, `doctrack-mcp` hooks, or `doctrack/audience/claude`). If migration is needed, inform the user and offer `doctrack migrate --dry-run` (or `doctrack migrate --harness-only` when active pre-v4 branches exist).
 3. **Verify `doctrack` CLI (optional but recommended):**
    ```bash
    doctrack --version 2>/dev/null
@@ -72,7 +72,7 @@ Runs at session start when `.doctrack/` exists (idempotent):
 
 1. **Before editing:** Run `doctrack docs <file>` (or `doctrack search <query>`) and read the linked feature, component, concept, and decision notes.
 2. **After editing:** Run `doctrack impact <file>` to list vault notes referencing that file or its symbols.
-3. **Edit notes directly:** Update changed architecture, symbols, interfaces, or `_project.md` File Registry entries, and set `last_updated` to today's UTC date. Write the prose by the numbered rules in [references/writing.md](references/writing.md); load it only when writing or updating notes. When you edit an existing note for any reason, also bring that note's prose in line with the rules, keeping its meaning, `[[wikilinks]]`, file references and frontmatter intact.
+3. **Edit notes directly:** Update changed architecture, symbols, interfaces, or File Registry entries, and set `last_updated` to today's UTC date. Write the prose by the numbered rules in [references/writing.md](references/writing.md); load it only when writing or updating notes. When you edit an existing note for any reason, also bring that note's prose in line with the rules, keeping its meaning, `[[wikilinks]]`, file references and frontmatter intact.
 4. **Record choices:** Create a note in `decisions/` for non-trivial choices or rejected alternatives.
 5. **Rename safely:** Use `doctrack mv <old> <new>` instead of bare filesystem renames so all incoming `[[wikilinks]]` update automatically with `#anchor` and `|alias` preserved.
 6. **Validate:** Run `doctrack validate <note>` (or `doctrack validate --all`) to verify file refs, wikilinks, tags, and Mermaid hygiene.

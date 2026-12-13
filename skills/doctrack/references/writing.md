@@ -11,6 +11,16 @@ The rules cover prose only. Keep frontmatter, headings from [templates.md](templ
 - **Rule 27.** Name the mechanism. Say which function, file, flag or number does the work, not how the design feels.
 - **Rule 28.** One idea per sentence. Split a sentence the reader has to reread.
 
+## Callouts
+
+Obsidian renders `> [!type] Title` blocks as callouts. Use them sparingly, one or two per note, for text a reader must not miss:
+
+- `[!warning]` for a rule that breaks things when ignored ("Do not call `flush()` from the render loop").
+- `[!caution]` for a superseded decision or a deprecated path, with what replaced it.
+- `[!note]` for a non-obvious constraint, such as a platform limit.
+
+Don't wrap ordinary explanation in a callout, and don't stack callouts.
+
 ## Rules
 
 Rule numbers are stable ids. A removed rule leaves a gap.

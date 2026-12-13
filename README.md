@@ -20,7 +20,8 @@ Notes are connected via `[[wikilinks]]` and visualized in Obsidian's graph view.
 - **Harness & LLM agnostic** — Follows the open [Agent Skills](https://agentskills.io) and `AGENTS.md` standards; works with native file read/write tools and the `doctrack` CLI across Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, Antigravity, Windsurf, and more
 - **Proactive documentation** — Automatically updates docs after code changes
 - **Code↔doc index** — Tree-sitter symbol extraction across 8 languages, graded confidence tiers, and an atomic `.doctrack/.cache/` for fast warm CLI and LSP queries
-- **Link integrity** — Obsidian-accurate wikilink resolution (`#heading`, `#^block`, stems), `doctrack mv` with automatic backlink rewriting, and schema/Mermaid validation
+- **Link integrity** — Obsidian-accurate wikilink resolution (`#heading`, `#^block`, stems), `doctrack mv` with automatic backlink rewriting, and schema/Mermaid validation, including diagram nodes that link to no note
+- **Obsidian-native notes** — Relationships live in quoted link properties (`feature`, `depends_on`, `used_by`, `implements`) that Obsidian's graph, backlinks and Bases read, plus `aliases`, one-line `summary` properties and ready-made Bases views in `.doctrack/_views.base`
 - **Monorepo support** — Per-package documentation with cross-package concepts and interfaces
 - **Decision tracking** — Records why decisions were made AND why alternatives were rejected
 

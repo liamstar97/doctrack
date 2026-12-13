@@ -9,6 +9,8 @@ tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Contributing Reference"
 ---
 # Contributing Reference
 

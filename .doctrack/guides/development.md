@@ -6,6 +6,9 @@ tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+aliases:
+  - "Development Guide"
+summary: "Step-by-step workflow for building, testing, and running doctrack and doctrack-lsp locally."
 ---
 # Development Guide
 

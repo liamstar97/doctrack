@@ -4,13 +4,16 @@ status: superseded
 superseded_by: dropped-mcpvault-and-moved-cli-first
 date: "2026-03-30"
 related_features:
-  - doctrack-skill
-  - dt-cli
+  - "[[features/doctrack-skill]]"
+  - "[[features/dt-cli]]"
 last_updated: "2026-12-10"
 tags:
   - doctrack/type/decision
   - doctrack/status/deprecated
   - doctrack/audience/agent
+aliases:
+  - "Decision: Delegated Vault I/O to mcpvault"
+summary: "In v1.x, doctrack wrote markdown directly to .claude_docs/ and docs/ without Obsidian graph integration, tag management, or vault search tools."
 ---
 # Decision: Delegated Vault I/O to mcpvault
 

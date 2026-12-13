@@ -1,5 +1,5 @@
 ---
-feature: dt-cli
+feature: "[[features/dt-cli]]"
 type: component
 files:
   - crates/dt-cli/src/update_check.rs
@@ -9,6 +9,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-cli/cli-entrypoint|CLI Entrypoint]]"
+  - "[[components/dt-cli/commands|CLI Commands]]"
+implements:
+  - "[[interfaces/cli-surface|CLI Surface]]"
+related:
+  - "[[components/dt-cli/install-skill|Skill Installer and Release Distribution]]"
+  - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
+aliases:
+  - "Release Update Checker and Skill Drift Detection"
+summary: "Provides non-blocking GitHub Release update notifications (check_for_update_cached in doctrack coverage, check_for_update_now for doctrack update --check) and Agent Skill version-drift detection..."
 ---
 # Release Update Checker and Skill Drift Detection
 

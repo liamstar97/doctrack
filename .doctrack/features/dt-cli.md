@@ -1,7 +1,7 @@
 ---
 feature: dt-cli
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - crates/dt-cli/build.rs
   - crates/dt-cli/src/lib.rs
@@ -12,14 +12,16 @@ files:
   - crates/dt-cli/src/hooks.rs
   - crates/dt-cli/src/merge_driver.rs
   - crates/dt-cli/src/migrate.rs
+  - crates/dt-cli/src/properties.rs
   - crates/dt-cli/src/update_check.rs
   - crates/dt-cli/tests/cli_integration.rs
-last_updated: "2026-12-12"
+last_updated: "2026-12-13"
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+summary: "dt-cli (package doctrack) compiles the standalone doctrack CLI binary, replacing the legacy dt-mcp server with a fast, zero-daemon, harness-agnostic command-line interface supporting --json output,..."
 ---
 # dt-cli
 

@@ -3,12 +3,15 @@ type: decision
 status: accepted
 date: "2026-12-12"
 related_features:
-  - dt-cli
+  - "[[features/dt-cli]]"
 last_updated: "2026-12-12"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Guarded Hooks and Opt-In Session Installer"
+summary: "Hook configs written by doctrack setup-hooks are committed to the repository, but the doctrack binary is not."
 ---
 # Decision: Guarded Hooks and Opt-In Session Installer
 

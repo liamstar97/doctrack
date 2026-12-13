@@ -1,5 +1,5 @@
 ---
-feature: dt-lsp
+feature: "[[features/dt-lsp]]"
 type: component
 files:
   - crates/dt-lsp/src/diagnostics.rs
@@ -9,6 +9,15 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-lsp/lsp-server|LSP Server]]"
+depends_on:
+  - "[[components/dt-index/index-store|Index Store]]"
+implements:
+  - "[[interfaces/lsp-protocol-surface|LSP Protocol Surface]]"
+aliases:
+  - "Vault Diagnostics"
+summary: "Validates a .doctrack/ vault note on open, save, or filesystem watch events and produces LSP Diagnostic items for unresolved file references, out-of-range line numbers, and broken or ambiguous..."
 ---
 # Vault Diagnostics
 

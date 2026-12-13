@@ -9,6 +9,8 @@ tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Analysis Backlog Reference"
 ---
 # Analysis Backlog Reference
 

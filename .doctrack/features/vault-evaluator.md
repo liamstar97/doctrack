@@ -1,7 +1,7 @@
 ---
 feature: vault-evaluator
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - scripts/evaluate_vault.py
 last_updated: "2026-12-10"
@@ -10,6 +10,7 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+summary: "scripts/evaluate_vault.py is a standalone Python benchmark tool that evaluates any .doctrack/ vault across node coverage, graph density, content depth, Mermaid compliance, tag taxonomy, frontmatter..."
 ---
 # vault-evaluator
 

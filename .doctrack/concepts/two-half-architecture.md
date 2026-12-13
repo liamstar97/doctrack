@@ -1,15 +1,18 @@
 ---
 type: concept
 related_features:
-  - doctrack-skill
-  - dt-cli
-  - dt-lsp
+  - "[[features/doctrack-skill]]"
+  - "[[features/dt-cli]]"
+  - "[[features/dt-lsp]]"
 last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Two-Half Architecture"
+summary: "Doctrack splits responsibilities across a portable prompt skill (skills/doctrack/SKILL.md + references/, defining *what* to document via native file read/write tools) and companion Rust binaries..."
 ---
 # Two-Half Architecture
 

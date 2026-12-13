@@ -12,6 +12,8 @@ tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: dt-index API"
 ---
 # Interface: dt-index API
 

@@ -241,6 +241,47 @@ fn mv_and_backlinks_rewrite_preserving_anchors_and_aliases() {
 }
 
 #[test]
+fn property_links_count_for_backlinks_validate_and_mv() {
+    let fx = Fixture::new("proplinks");
+    fx.note(
+        "features/auth.md",
+        "---\ntype: feature\nstatus: active\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Auth\n",
+    );
+    let comp = fx.note(
+        "components/auth/token-store.md",
+        "---\ntype: component\nfeature: \"[[features/auth]]\"\ndepends_on:\n  - \"[[features/auth|Auth]]\"\n  - \"[[features/gone]]\"\naliases:\n  - Auth\nsummary: \"Keeps tokens.\"\nstatus: active\ntags:\n  - doctrack/type/component\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Token Store\n\nNo body links here.\n",
+    );
+
+    // A frontmatter-only link shows up as a backlink.
+    let bl = fx.run(&["backlinks", "features/auth.md", "--json"]);
+    assert!(bl.status.success(), "{}", stderr(&bl));
+    let bl_json: serde_json::Value = serde_json::from_str(&stdout(&bl)).unwrap();
+    assert_eq!(bl_json["backlinks"].as_array().unwrap().len(), 1);
+
+    // A broken property link is reported with its property; the alias clash warns.
+    let val = fx.run(&["validate", "components/auth/token-store.md", "--json"]);
+    let text = stdout(&val);
+    assert!(
+        text.contains("[[features/gone]] (in property `depends_on`)"),
+        "{text}"
+    );
+    assert!(text.contains("alias_collision"), "{text}");
+
+    // mv rewrites links inside frontmatter too.
+    let mv_out = fx.run(&["mv", "features/auth.md", "features/identity.md", "--json"]);
+    assert!(mv_out.status.success(), "{}", stderr(&mv_out));
+    let updated = fs::read_to_string(&comp).unwrap();
+    assert!(
+        updated.contains("feature: \"[[features/identity]]\""),
+        "{updated}"
+    );
+    assert!(
+        updated.contains("  - \"[[features/identity|Auth]]\""),
+        "{updated}"
+    );
+}
+
+#[test]
 fn setup_hooks_supports_all_harnesses_and_git_idempotently() {
     let fx = Fixture::new("hooks");
     fs::create_dir_all(fx.root.join(".git/hooks")).unwrap();
@@ -453,7 +494,7 @@ fn migrate_handles_all_instruction_collision_cases_and_vault_upgrades() {
 
         // Frontmatter tag and version updated, prose left untouched
         let proj = fs::read_to_string(fx.root.join(".doctrack/_project.md")).unwrap();
-        assert!(proj.contains("doctrack_version: \"4.0.0\""));
+        assert!(proj.contains("doctrack_version: \"4.1.0\""));
         assert!(proj.contains("- doctrack/audience/agent"));
         assert!(proj.contains("Prose mentions doctrack/audience/claude explicitly."));
 
@@ -637,7 +678,7 @@ fn migrate_check_and_two_phase_flags_and_coverage_notice() {
         .unwrap();
     assert!(note_after_vault.contains("doctrack/audience/agent"));
     assert!(!note_after_vault.contains("doctrack/audience/claude"));
-    assert!(note_after_vault.contains("doctrack_version: \"4.0.0\""));
+    assert!(note_after_vault.contains("doctrack_version: \"4.1.0\""));
 
     // Everything is now clean: --check exits 0 and coverage has no migration_notices
     assert_eq!(fx.run(&["migrate", "--check"]).status.code(), Some(0));

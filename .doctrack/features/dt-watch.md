@@ -1,7 +1,7 @@
 ---
 feature: dt-watch
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - crates/dt-watch/src/lib.rs
   - crates/dt-watch/src/watcher.rs
@@ -11,6 +11,7 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+summary: "dt-watch provides debounced recursive filesystem watching over both .doctrack/ and the project root, keeping the shared Index current in long-lived server processes (dt-mcp and dt-lsp) and emitting..."
 ---
 # dt-watch
 

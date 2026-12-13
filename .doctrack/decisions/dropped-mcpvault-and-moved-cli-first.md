@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: "2026-12-10"
 related_features:
-  - dt-cli
-  - dt-index
-  - doctrack-skill
+  - "[[features/dt-cli]]"
+  - "[[features/dt-index]]"
+  - "[[features/doctrack-skill]]"
 last_updated: "2026-12-10"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Dropped mcpvault and Moved CLI-First"
+summary: "doctrack v3 required two MCP servers (bitbonsai/mcpvault over npx and doctrack-mcp), a .mcp.json restart loop during doctrack init, and Claude Code-specific mcpobsidian* hook matchers."
 ---
 # Decision: Dropped mcpvault and Moved CLI-First
 

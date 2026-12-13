@@ -1,5 +1,5 @@
 ---
-feature: dt-cli
+feature: "[[features/dt-cli]]"
 type: component
 files:
   - crates/dt-cli/src/mv.rs
@@ -9,6 +9,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-cli/cli-entrypoint|CLI Entrypoint]]"
+depends_on:
+  - "[[components/dt-cli/commands|CLI Commands]]"
+  - "[[components/dt-index/index-store|Index Store]]"
+implements:
+  - "[[interfaces/cli-surface|CLI Surface]]"
+aliases:
+  - "Note Mover"
+summary: "Safely moves or renames a .doctrack/ markdown note (move_note) and rewrites every incoming wikilink across the vault while preserving #heading/#^block anchors and |alias text and leaving..."
 ---
 # Note Mover
 

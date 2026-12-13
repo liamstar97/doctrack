@@ -3,15 +3,18 @@ type: decision
 status: accepted
 date: "2026-04-09"
 related_features:
-  - dt-index
-  - dt-watch
+  - "[[features/dt-index]]"
+  - "[[features/dt-watch]]"
   - dt-mcp
-  - dt-lsp
-last_updated: "2026-12-01"
+  - "[[features/dt-lsp]]"
+last_updated: "2026-12-13"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Tree-sitter and DashMap"
+summary: "doctrack-mcp and doctrack-lsp need fast, local, multi-language symbol extraction across 8 languages (Rust, Python, JS, TS, Go, Java, C, C++) plus concurrent read/write access from MCP request..."
 ---
 # Decision: Chose Tree-sitter and DashMap
 
@@ -33,7 +36,7 @@ flowchart LR
     TS --> DM[DashMap Concurrent Maps]
     DM --> MCP[dt-mcp]
     DM --> LSP[dt-lsp]
-    class MCP,LSP internal-link;
+    class LSP internal-link;
 ```
 
 ## Alternatives considered

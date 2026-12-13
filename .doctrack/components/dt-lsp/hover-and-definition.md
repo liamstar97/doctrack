@@ -1,5 +1,5 @@
 ---
-feature: dt-lsp
+feature: "[[features/dt-lsp]]"
 type: component
 files:
   - crates/dt-lsp/src/hover.rs
@@ -10,6 +10,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-lsp/lsp-server|LSP Server]]"
+depends_on:
+  - "[[components/dt-index/index-store|Index Store]]"
+implements:
+  - "[[interfaces/lsp-protocol-surface|LSP Protocol Surface]]"
+related:
+  - "[[concepts/tiered-confidence-matching|Tiered Confidence Matching]]"
+aliases:
+  - "Hover and Definition"
+summary: "Implements bidirectional IDE navigation in dt-lsp: handle_hover displays vault note summaries over code symbols and linked symbols over vault notes, while handle_goto_definition jumps between code..."
 ---
 # Hover and Definition
 

@@ -1,5 +1,5 @@
 ---
-feature: dt-index
+feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/symbols.rs
@@ -9,6 +9,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[components/dt-watch/debounced-watcher|Debounced Watcher]]"
+implements:
+  - "[[interfaces/dt-index-api|dt-index API]]"
+related:
+  - "[[decisions/chose-tree-sitter-and-dashmap|Chose Tree-sitter and DashMap]]"
+aliases:
+  - "Symbol Extractor"
+summary: "Extracts typed CodeSymbol definitions (name, SymbolKind, start_line, end_line) from source files across 8 programming languages using tree-sitter S-expression queries."
 ---
 # Symbol Extractor
 

@@ -1,5 +1,5 @@
 ---
-feature: dt-index
+feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/matching.rs
@@ -9,6 +9,15 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+related:
+  - "[[components/dt-index/vault-parser|Vault Parser]]"
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[concepts/tiered-confidence-matching|Tiered Confidence Matching]]"
+  - "[[concepts/incremental-reindexing|Incremental Reindexing]]"
+  - "[[decisions/separated-verified-vs-fuzzy-links|Separated Verified vs Fuzzy Links]]"
+aliases:
+  - "Doc Matcher"
+summary: "Links parsed VaultNote records and extracted CodeSymbol definitions into bidirectional sym_to_docs and doc_to_syms maps using three ordered confidence tiers (Exact, Strong, Fuzzy)."
 ---
 # Doc Matcher
 

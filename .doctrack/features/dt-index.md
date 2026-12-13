@@ -1,7 +1,7 @@
 ---
 feature: dt-index
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - crates/dt-index/src/lib.rs
   - crates/dt-index/src/index.rs
@@ -17,6 +17,7 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+summary: "dt-index is the core bidirectional code↔documentation indexing library."
 ---
 # dt-index
 

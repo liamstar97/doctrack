@@ -1,5 +1,5 @@
 ---
-feature: dt-cli
+feature: "[[features/dt-cli]]"
 type: component
 files:
   - crates/dt-cli/src/merge_driver.rs
@@ -10,6 +10,15 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-cli/cli-entrypoint|CLI Entrypoint]]"
+implements:
+  - "[[interfaces/cli-surface|CLI Surface]]"
+related:
+  - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
+aliases:
+  - "Semantic Vault Merge Driver"
+summary: "Implements doctrack merge-driver in crates/dt-cli/src/merge_driver.rs so Git merges across migrated (v4.0.0) and outdated (v2/v3) branches resolve .doctrack/ YAML frontmatter conflicts..."
 ---
 # Semantic Vault Merge Driver
 

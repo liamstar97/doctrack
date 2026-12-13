@@ -1,5 +1,5 @@
 ---
-feature: dt-cli
+feature: "[[features/dt-cli]]"
 type: component
 files:
   - crates/dt-cli/src/install_skill.rs
@@ -14,6 +14,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-cli/cli-entrypoint|CLI Entrypoint]]"
+implements:
+  - "[[interfaces/cli-surface|CLI Surface]]"
+related:
+  - "[[components/dt-cli/commands|CLI Commands]]"
+  - "[[features/doctrack-skill|doctrack-skill]]"
+aliases:
+  - "Skill Installer and Release Distribution"
+summary: "Embeds the skills/doctrack/ Agent Skill directly inside the doctrack binary (install-skill) and pairs it with zero-publish single-command installers (npx github:liamstar97/doctrack, install.sh,..."
 ---
 # Skill Installer and Release Distribution
 

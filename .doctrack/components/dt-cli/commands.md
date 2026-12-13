@@ -1,5 +1,5 @@
 ---
-feature: dt-cli
+feature: "[[features/dt-cli]]"
 type: component
 files:
   - crates/dt-cli/src/commands.rs
@@ -9,6 +9,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-cli/cli-entrypoint|CLI Entrypoint]]"
+depends_on:
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[components/dt-index/vault-validator|Vault Validator]]"
+  - "[[components/dt-index/symbol-cache|Symbol Cache]]"
+implements:
+  - "[[interfaces/cli-surface|CLI Surface]]"
+  - "[[interfaces/dt-index-api|dt-index API]]"
+aliases:
+  - "CLI Commands"
+summary: "Implements all read-only query, validation, search, refresh-planning, and self-update subcommands (coverage, validate, impact, docs_for_file, resolve_symbol, stale, refresh, search, backlinks,..."
 ---
 # CLI Commands
 

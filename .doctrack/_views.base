@@ -1,0 +1,49 @@
+# Doctrack views. Open this file in Obsidian (Bases core plugin) or embed a
+# single view in a note with ![[_views.base#View name]].
+views:
+  - type: table
+    name: Components by feature
+    filters:
+      and:
+        - file.inFolder("components")
+    groupBy:
+      property: note.feature
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+  - type: table
+    name: Decisions
+    filters:
+      and:
+        - file.inFolder("decisions")
+    groupBy:
+      property: note.status
+      direction: ASC
+    order:
+      - file.name
+      - date
+      - summary
+  - type: table
+    name: Features
+    filters:
+      and:
+        - file.inFolder("features")
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+  - type: table
+    name: Not updated in 90 days
+    filters:
+      and:
+        - 'note.last_updated < now() - "90 days"'
+    groupBy:
+      property: note.type
+      direction: ASC
+    order:
+      - file.name
+      - last_updated

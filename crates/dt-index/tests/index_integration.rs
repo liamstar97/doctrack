@@ -620,7 +620,7 @@ fn validate_note_checks_refs_wikilinks_tags_and_mermaid() {
     fx.write("src/ok.rs", "pub fn ok() {}\n");
     let valid_agent = fx.note(
         "features/valid-agent.md",
-        "---\ntype: feature\nstatus: active\nfiles:\n  - src/ok.rs\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n\n# Valid Agent\n\nSee [[legacy-claude#Details|Legacy]].\n\n```mermaid\ngraph TD\n    A[Valid Agent] --> B[Legacy]\n    class A,B internal-link;\n```\n",
+        "---\ntype: feature\nstatus: active\nfiles:\n  - src/ok.rs\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n\n# Valid Agent\n\nSee [[legacy-claude#Details|Legacy]].\n\n```mermaid\ngraph TD\n    A[Valid Agent] --> B[Legacy Claude]\n    class A,B internal-link;\n```\n",
     );
     let legacy_claude = fx.note(
         "features/legacy-claude.md",
@@ -628,7 +628,7 @@ fn validate_note_checks_refs_wikilinks_tags_and_mermaid() {
     );
     let bad = fx.note(
         "features/bad.md",
-        "---\ntype: feature\nfiles:\n  - src/missing.rs\n  - src/ok.rs:99\ntags:\n  - doctrack/type/feature\n  - custom/stray\n---\n\n# Bad\n\nBroken [[nowhere]].\n\n```mermaid\ngraph TD\n    A[[Bad]] --> B\n    classDef x fill:#e1f5fe\n```\n",
+        "---\ntype: feature\nfiles:\n  - src/missing.rs\n  - src/ok.rs:99\ntags:\n  - doctrack/type/feature\n  - custom/stray\n---\n\n# Bad\n\nBroken [[nowhere]].\n\n```mermaid\ngraph TD\n    A[[Bad]] --> B\n    classDef x fill:#e1f5fe\n    class B internal-link;\n```\n",
     );
 
     let index = Index::new(fx.root.clone(), fx.root.join(".doctrack"));
@@ -657,6 +657,7 @@ fn validate_note_checks_refs_wikilinks_tags_and_mermaid() {
     assert!(kinds.contains(&IssueKind::MissingTagCategory));
     assert!(kinds.contains(&IssueKind::MermaidWikilink));
     assert!(kinds.contains(&IssueKind::MermaidHexColor));
+    assert!(kinds.contains(&IssueKind::MermaidDeadLink));
 }
 
 #[test]

@@ -1,5 +1,5 @@
 ---
-feature: dt-index
+feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/tests/index_integration.rs
@@ -9,6 +9,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+related:
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[components/dt-index/doc-matcher|Doc Matcher]]"
+  - "[[components/dt-index/vault-parser|Vault Parser]]"
+  - "[[components/dt-index/symbol-extractor|Symbol Extractor]]"
+  - "[[components/dt-index/symbol-cache|Symbol Cache]]"
+  - "[[components/dt-index/vault-validator|Vault Validator]]"
+  - "[[concepts/incremental-reindexing|Incremental Reindexing]]"
+  - "[[concepts/tiered-confidence-matching|Tiered Confidence Matching]]"
+  - "[[guides/development|Development Guide]]"
+aliases:
+  - "Index Integration Tests"
+summary: "Provides 21 fixture-based end-to-end tests in crates/dt-index/tests/index_integration.rs verifying full and vault-only Index::build, file reference resolution, Obsidian wikilink resolution, symbol..."
 ---
 # Index Integration Tests
 

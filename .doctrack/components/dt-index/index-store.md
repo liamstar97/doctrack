@@ -1,5 +1,5 @@
 ---
-feature: dt-index
+feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/index.rs
@@ -10,6 +10,20 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+implements:
+  - "[[interfaces/dt-index-api|dt-index API]]"
+related:
+  - "[[components/dt-index/vault-parser|Vault Parser]]"
+  - "[[components/dt-index/symbol-extractor|Symbol Extractor]]"
+  - "[[components/dt-index/doc-matcher|Doc Matcher]]"
+  - "[[components/dt-index/symbol-cache|Symbol Cache]]"
+  - "[[concepts/incremental-reindexing|Incremental Reindexing]]"
+  - "[[concepts/tiered-confidence-matching|Tiered Confidence Matching]]"
+  - "[[decisions/chose-tree-sitter-and-dashmap|Chose Tree-sitter and DashMap]]"
+  - "[[decisions/separated-verified-vs-fuzzy-links|Separated Verified vs Fuzzy Links]]"
+aliases:
+  - "Index Store"
+summary: "Owns the thread-safe concurrent Index state (DashMap tables), executes full or vault-only project builds, caches tree-sitter results via Symbol Cache, resolves file references and Obsidian..."
 ---
 # Index Store
 
