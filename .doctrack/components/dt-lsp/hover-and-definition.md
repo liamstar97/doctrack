@@ -20,7 +20,7 @@ related:
   - "[[concepts/tiered-confidence-matching|Tiered Confidence Matching]]"
 aliases:
   - "Hover and Definition"
-summary: "Implements bidirectional IDE navigation in dt-lsp: handle_hover displays vault note summaries over code symbols and linked symbols over vault notes."
+summary: "Implements bidirectional IDE navigation in dt-lsp."
 ---
 # Hover and Definition
 

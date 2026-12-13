@@ -20,7 +20,7 @@ related:
   - "[[components/dt-watch/debounced-watcher|Debounced Watcher]]"
 aliases:
   - "LSP Server"
-summary: "Hosts the tower-lsp DoctrackServer, manages atomic index swapping via ArcSwap<Index>, handles workspace initialization and document lifecycle events, spawns the background file watcher."
+summary: "Hosts the tower-lsp DoctrackServer, manages atomic index swapping via ArcSwap<Index>, handles workspace initialization and document lifecycle events, spawns the background file watcher, and provides the doctrack-lsp --check index inspection CLI."
 ---
 # LSP Server
 

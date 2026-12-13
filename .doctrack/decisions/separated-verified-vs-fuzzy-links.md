@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Separated Verified vs Fuzzy Links"
-summary: "Add confidence: MatchConfidence to DocLink, introduce MatchConfidence::is_verified and Index::verified_docs_for_symbol, restrict Tier 3 Fuzzy matching in Doc Matcher to notes lacking any Exact link."
+summary: "Add confidence: MatchConfidence to DocLink, introduce MatchConfidence::is_verified and Index::verified_docs_for_symbol, restrict Tier 3 Fuzzy matching in Doc Matcher to notes lacking any Exact link, and require all factual reporting consumers to filter on is_verified."
 ---
 # Decision: Separated Verified vs Fuzzy Links
 

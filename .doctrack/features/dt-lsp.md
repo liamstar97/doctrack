@@ -16,7 +16,7 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
-summary: "dt-lsp compiles the doctrack-lsp binary, implementing an LSP server via tower-lsp so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and .doctrack/ notes."
+summary: "dt-lsp compiles the doctrack-lsp binary, implementing an LSP server via tower-lsp so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and .doctrack/ notes, and live stale-reference and Obsidian-accurate wikilink diagnostics on vault notes."
 ---
 # dt-lsp
 

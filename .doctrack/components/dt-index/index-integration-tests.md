@@ -21,7 +21,7 @@ related:
   - "[[guides/development|Development Guide]]"
 aliases:
   - "Index Integration Tests"
-summary: "Provides 21 fixture-based end-to-end tests in crates/dt-index/tests/index_integration.rs verifying full and vault-only Index::build, file reference resolution, Obsidian wikilink resolution, symbol caching."
+summary: "Provides 21 fixture-based end-to-end tests in crates/dt-index/tests/index_integration.rs verifying full and vault-only Index::build, file reference resolution, Obsidian wikilink resolution, symbol caching, schema validation, confidence tiering, multi-language symbol extraction, and incremental relink/remove invariants."
 ---
 # Index Integration Tests
 
