@@ -1,7 +1,7 @@
 ---
 feature: vault-regression-eval
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - eval/run.py
   - eval/doctrack_eval/cli.py

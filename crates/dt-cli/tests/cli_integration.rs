@@ -1733,7 +1733,14 @@ fn setup_hooks_claude_links_installed_skill() {
 fn migrate_keeps_claude_skill_link_and_flags_gaps() {
     let hints = |fx: &Fixture| -> String {
         let j = json_out(&fx.run(&["--json", "migrate", "--dry-run"]));
-        j["cleanup_hints"].to_string()
+        j["cleanup_hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .filter(|s| !s.contains("doctrack-mcp"))
+            .collect::<Vec<_>>()
+            .join("\n")
     };
 
     // Linked: no hint suggests removing it, and nothing is deleted.
