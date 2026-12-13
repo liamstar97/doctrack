@@ -540,6 +540,23 @@ fn install_copilot_hooks(root: &Path) -> Result<InstalledHook> {
     })
 }
 
+/// POSIX `sh` lines that reject staged vault notes holding git conflict
+/// markers. They read the staged blob with `git show`, not the working tree,
+/// and need only git and awk, so the check runs on machines without doctrack
+/// too. The awk rules match `vault::conflict_marker_lines`: markers inside
+/// fenced code are examples, and `=======` counts only inside an open block.
+pub const GIT_MARKER_CHECK: &str = r#"if [ -d .doctrack ]; then
+  dt_marked=$(git diff --cached --name-only --diff-filter=ACMR -- .doctrack | grep '\.md$' | grep -v -e '/\.obsidian/' -e '/\.cache/' -e '/\.trash/' | while IFS= read -r dt_f; do
+    if git show ":$dt_f" 2>/dev/null | awk '/^[ \t]*(```|~~~)/ { fence = !fence; next } fence { next } /^<<<<<<<([ \t]|$)/ { open = 1; hit = 1 } /^>>>>>>>([ \t]|$)/ { open = 0; hit = 1 } /^[|][|][|][|][|][|][|]([ \t]|$)/ { hit = 1 } open && /^=======[ \t]*$/ { hit = 1 } END { exit hit ? 0 : 1 }'; then printf '  %s\n' "$dt_f"; fi
+  done)
+  if [ -n "$dt_marked" ]; then
+    echo "doctrack: these staged notes still hold git conflict markers:" >&2
+    printf '%s\n' "$dt_marked" >&2
+    echo "Settle each conflict and remove the markers, then stage the notes again." >&2
+    exit 1
+  fi
+fi"#;
+
 fn install_git_hooks(
     root: &Path,
     installed: &mut Vec<InstalledHook>,
@@ -552,8 +569,9 @@ fn install_git_hooks(
 
     let pre_commit_block = format!(
         "{GIT_MARKER_START}\n\
+         {GIT_MARKER_CHECK}\n\
          if [ -d .doctrack ] && {DOCTRACK_AVAILABLE_TEST} && git diff --cached --name-only | grep -q '^\\.doctrack/'; then\n  \
-           DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all\n\
+           DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all || exit 1\n\
          fi\n\
          {GIT_MARKER_END}"
     );
@@ -571,9 +589,10 @@ fn install_git_hooks(
 
     let pre_merge_block = format!(
         "{GIT_PRE_MERGE_START}\n\
+         {GIT_MARKER_CHECK}\n\
          if [ -d .doctrack ] && {DOCTRACK_AVAILABLE_TEST}; then\n  \
            if git diff --cached --name-only | grep -q '^\\.doctrack/'; then\n    \
-             DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all\n  \
+             DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all || exit 1\n  \
            fi\n  \
            DOCTRACK_ROOT=\"$(pwd)\" doctrack migrate --check >/dev/null 2>&1 || echo \"Doctrack: merged branch introduced legacy v2/v3 notes — run 'doctrack migrate --vault-only' to normalize.\"\n\
          fi\n\

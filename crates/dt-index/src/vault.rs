@@ -46,6 +46,9 @@ pub struct VaultNote {
     pub code_idents: Vec<String>,
     pub summary: String,
     pub body: String,
+    /// 1-based file lines (frontmatter included) that hold a git conflict
+    /// marker outside fenced code. See [`conflict_marker_lines`].
+    pub conflict_markers: Vec<usize>,
 }
 
 /// YAML frontmatter from a doctrack note.
@@ -263,6 +266,7 @@ pub fn parse_note(path: &Path) -> Result<VaultNote> {
         code_idents,
         summary,
         body: body.to_string(),
+        conflict_markers: conflict_marker_lines(&content),
     })
 }
 
@@ -583,6 +587,43 @@ fn for_each_unfenced_line(content: &str, mut f: impl FnMut(&str, &str, usize, bo
     }
 }
 
+/// Lines that hold a git conflict marker, 1-based over the whole file,
+/// frontmatter included.
+///
+/// `<<<<<<<`, `|||||||` and `>>>>>>>` count wherever they start a line,
+/// followed by a space or the end of the line. `=======` counts only between
+/// an opening `<<<<<<<` and its closing `>>>>>>>`, because on its own it is a
+/// Markdown heading underline. Lines inside fenced code are skipped, so a note
+/// can show what a conflict looks like.
+pub fn conflict_marker_lines(content: &str) -> Vec<usize> {
+    fn is_marker(line: &str, ch: char) -> bool {
+        let rest = line.trim_end_matches(['\r', '\n']);
+        let run = rest.chars().take_while(|&c| c == ch).count();
+        run == 7
+            && rest[7..]
+                .chars()
+                .next()
+                .is_none_or(|c| c == ' ' || c == '\t')
+    }
+    let mut found = Vec::new();
+    let mut open = false;
+    for_each_unfenced_line(content, |line, _, n, fenced| {
+        if fenced {
+            return;
+        }
+        if is_marker(line, '<') {
+            open = true;
+            found.push(n);
+        } else if is_marker(line, '>') {
+            open = false;
+            found.push(n);
+        } else if is_marker(line, '|') || (open && line.trim_end() == "=======") {
+            found.push(n);
+        }
+    });
+    found
+}
+
 /// Table-row wikilinks whose alias pipe is not escaped, as `(line, link)`.
 /// See [`escape_table_link_pipes`] for the fix.
 pub fn unescaped_table_links(content: &str) -> Vec<(usize, String)> {
@@ -830,6 +871,34 @@ mod tests {
         assert_eq!(a, generated_body_hash("\r\n# T\r\nbody\r\n\r\n"));
         assert_ne!(a, generated_body_hash("\n# T\nbody edited\n"));
         assert!(a.starts_with("sha256:") && a.len() == 7 + 64);
+    }
+
+    #[test]
+    fn conflict_markers_found_in_frontmatter_and_body() {
+        let note = "---\ntitle: A\n<<<<<<< ours\nsummary: one\n=======\nsummary: two\n>>>>>>> theirs\n---\n# A\n";
+        assert_eq!(conflict_marker_lines(note), vec![3, 5, 7]);
+        let body = "# A\n\n<<<<<<< HEAD\nmine\n||||||| base\nold\n=======\nyours\n>>>>>>> branch\n";
+        assert_eq!(conflict_marker_lines(body), vec![3, 5, 7, 9]);
+    }
+
+    #[test]
+    fn conflict_markers_ignore_fences_and_headings() {
+        // A setext heading underline is not a marker without an open block.
+        assert!(conflict_marker_lines("Title\n=======\n\nText\n").is_empty());
+        // Marker-like lines inside fenced code are examples.
+        let fenced = "# Git\n\n```text\n<<<<<<< HEAD\na\n=======\nb\n>>>>>>> other\n```\n";
+        assert!(conflict_marker_lines(fenced).is_empty());
+        let tilde = "~~~\n<<<<<<< HEAD\n~~~\n";
+        assert!(conflict_marker_lines(tilde).is_empty());
+        // Longer or shorter runs, or text glued on, are not markers.
+        assert!(conflict_marker_lines("<<<<<<<< x\n<<<<<< x\n<<<<<<<x\n").is_empty());
+        // Indented lines are not markers (git writes them at column 0).
+        assert!(conflict_marker_lines("  <<<<<<< HEAD\n").is_empty());
+        // CRLF endings still match.
+        assert_eq!(
+            conflict_marker_lines("<<<<<<< HEAD\r\n=======\r\n>>>>>>> b\r\n"),
+            vec![1, 2, 3]
+        );
     }
 
     #[test]
