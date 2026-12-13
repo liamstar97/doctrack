@@ -33,6 +33,10 @@ pub const EMBEDDED_SKILL_FILES: &[EmbeddedSkillFile] = &[
         rel_path: "references/templates.md",
         content: include_str!("../../../skills/doctrack/references/templates.md"),
     },
+    EmbeddedSkillFile {
+        rel_path: "references/writing.md",
+        content: include_str!("../../../skills/doctrack/references/writing.md"),
+    },
 ];
 
 /// Options controlling where and how `doctrack install-skill` writes files.

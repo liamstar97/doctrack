@@ -69,6 +69,8 @@ curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh
 
 `doctrack update` upgrades both binaries from GitHub Releases (falling back to `cargo install` if needed).
 
+The skill bundles numbered writing rules for note prose (`skills/doctrack/references/writing.md`, adapted from Cursor's MIT-licensed `unslop` skill). Agents load them only when writing notes and apply them to any note they edit. For older vaults, `doctrack migrate` suggests an optional one-time "Rewrite notes for style" pass that the agent delivers as one reviewable change; migrate never rewrites prose itself.
+
 ## The `doctrack` CLI & code↔doc index
 
 `doctrack` maintains a bidirectional index between source symbols (parsed with

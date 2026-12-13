@@ -11,7 +11,7 @@ compatibility: >
   Works with any coding agent that can read/write files. Optional doctrack and
   doctrack-lsp binaries add tree-sitter code-to-doc indexing and validation.
 metadata:
-  version: "4.0.4"
+  version: "4.0.5"
   author: liamstar97
 ---
 
@@ -72,7 +72,7 @@ Runs at session start when `.doctrack/` exists (idempotent):
 
 1. **Before editing:** Run `doctrack docs <file>` (or `doctrack search <query>`) and read the linked feature, component, concept, and decision notes.
 2. **After editing:** Run `doctrack impact <file>` to list vault notes referencing that file or its symbols.
-3. **Edit notes directly:** Update changed architecture, symbols, interfaces, or `_project.md` File Registry entries, and set `last_updated` to today's UTC date.
+3. **Edit notes directly:** Update changed architecture, symbols, interfaces, or `_project.md` File Registry entries, and set `last_updated` to today's UTC date. Write the prose by the numbered rules in [references/writing.md](references/writing.md); load it only when writing or updating notes. When you edit an existing note for any reason, also bring that note's prose in line with the rules, keeping its meaning, `[[wikilinks]]`, file references and frontmatter intact.
 4. **Record choices:** Create a note in `decisions/` for non-trivial choices or rejected alternatives.
 5. **Rename safely:** Use `doctrack mv <old> <new>` instead of bare filesystem renames so all incoming `[[wikilinks]]` update automatically with `#anchor` and `|alias` preserved.
 6. **Validate:** Run `doctrack validate <note>` (or `doctrack validate --all`) to verify file refs, wikilinks, tags, and Mermaid hygiene.
@@ -85,6 +85,14 @@ When asked to refresh or sync docs:
 2. Work through stale notes in priority order: read the note and changed source files, patch the note, update `last_updated`, and run `doctrack validate <note>`.
 3. Document any newly added code files as component/feature notes and register them in `_project.md`.
 4. Re-run `doctrack refresh` until it reports `"All documentation is up to date. No refresh needed."`
+
+## Rewrite Notes for Style (optional, one-time)
+
+Run only when the user asks (`doctrack migrate` may suggest it for notes older than the writing rules). `doctrack migrate` never rewrites prose itself.
+
+1. Work on a new branch and load [references/writing.md](references/writing.md).
+2. Rewrite each note's prose by the rules. Keep meaning, frontmatter (except `last_updated`, set to today's UTC date), headings, `[[wikilinks]]`, file references, Mermaid and code unchanged.
+3. Run `doctrack validate --all --strict`, then deliver the whole pass as one reviewable change (a single PR or diff) for the user to approve.
 
 ## Merging Branches & Resolving Vault Conflicts
 
@@ -128,3 +136,4 @@ Parsed tree-sitter symbols are cached atomically in `.doctrack/.cache/symbols-v1
 - **Resumable 4-phase init & monorepos (`doctrack init`):** [references/init-workflow.md](references/init-workflow.md)
 - **Version history & v1/v2/v3 → v4 migration:** [references/migrations.md](references/migrations.md)
 - **Cross-harness install, `AGENTS.md`, hooks & LSP:** [references/harness-integration.md](references/harness-integration.md)
+- **Writing rules for note prose (load when writing or updating notes):** [references/writing.md](references/writing.md)
