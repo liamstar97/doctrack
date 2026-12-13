@@ -25,7 +25,7 @@ related:
   - "[[decisions/guarded-hooks-and-opt-in-session-installer|Guarded Hooks and Opt-In Session Installer]]"
 aliases:
   - "Hooks and Migrate"
-summary: "Implements multi-harness lifecycle hook installation and deterministic v2/v3 → v4 repository migration, verified by crates/dt-cli/tests/cli_integration.rs."
+summary: "Implements multi-harness lifecycle hook installation (setup_hooks for claude, gemini, cursor, codex, copilot, git, and auto) and deterministic v2/v3 → v4 repository migration (migrate with a 6-case AGENTS.md/CLAUDE.md collision state machine), verified by crates/dt-cli/tests/cli_integration.rs."
 ---
 # Hooks and Migrate
 

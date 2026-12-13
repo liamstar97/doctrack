@@ -737,16 +737,17 @@ fn migrate_vault(
     }
     if up.summaries_redrafted > 0 {
         actions.push(format!(
-            "{} {} summary property(ies) that the first 4.1.0 drafter cut off or took from a decision's Context.",
+            "{} {} summary property(ies) that an older drafter cut short, took from a decision's Context, or ended before its last list item.",
             w("redraft", "Redrafted"),
             up.summaries_redrafted
         ));
     }
     if up.relationship_sections_trimmed > 0 {
         actions.push(format!(
-            "{} link-only `## Relationships` bullets from {} note(s); the link properties now hold them.",
+            "{} relationship links that only repeat the link properties from {} note(s) ({} inside bullets that keep other links); the properties now hold them.",
             w("remove", "Removed"),
-            up.relationship_sections_trimmed
+            up.relationship_sections_trimmed,
+            up.relationship_links_removed
         ));
     }
     if up.copies_replaced > 0 {

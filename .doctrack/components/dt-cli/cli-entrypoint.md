@@ -22,7 +22,7 @@ related:
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
 aliases:
   - "CLI Entrypoint"
-summary: "Parses global options and subcommands, then dispatches to dt_cli modules and formats human or JSON output."
+summary: "Parses global options (--json, --root <DIR>, -V/--version, -h/--help) and subcommands (including legacy --coverage, --validate-note, --check-impact, --setup-hooks, and --update flags), then dispatches to dt_cli modules and formats human or JSON output."
 ---
 # CLI Entrypoint
 

@@ -20,7 +20,7 @@ related:
   - "[[concepts/knowledge-graph-schema|Knowledge Graph Schema]]"
 aliases:
   - "Vault Parser"
-summary: "Parses .doctrack/ markdown notes into structured VaultNote records containing YAML Frontmatter, deduplicated FileRef entries, normalized wikilinks, inline code identifiers."
+summary: "Parses .doctrack/ markdown notes into structured VaultNote records containing YAML Frontmatter, deduplicated FileRef entries, normalized wikilinks (normalize_wikilink_target), inline code identifiers, and UTF-8-safe summaries while ignoring .obsidian, .trash, .git, .smart-env, and .cache."
 ---
 # Vault Parser
 

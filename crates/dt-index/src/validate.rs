@@ -31,7 +31,14 @@ pub enum IssueKind {
     AliasCollision,
     /// A File Registry row names a feature or component that has no note.
     MissingRegistryNote,
+    /// A `summary` property longer than `SUMMARY_MAX_WORDS` words. doctrack
+    /// never cuts a summary to fit, so a long one is a note to rewrite.
+    LongSummary,
 }
+
+/// The most words a `summary` should have. Rule 28 of the writing rules calls
+/// a sentence over 40 words too long, and a summary is one sentence.
+pub const SUMMARY_MAX_WORDS: usize = 40;
 
 /// Single validation issue discovered in a vault note.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -178,6 +185,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
     check_mermaid(&vault_note.body, &mut issues);
     check_mermaid_links(index, &vault_note.body, &mut issues);
     check_registry(index, &vault_note.body, &mut issues);
+    check_summary(vault_note.frontmatter.summary.as_deref(), &mut issues);
     check_aliases(
         index,
         note_path,
@@ -192,6 +200,20 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
         unchecked_file_refs,
         wikilinks: vault_note.wikilinks.len(),
     })
+}
+
+/// Warn when the `summary` property runs past `SUMMARY_MAX_WORDS` words.
+fn check_summary(summary: Option<&str>, issues: &mut Vec<ValidationIssue>) {
+    let words = summary.map_or(0, |s| s.split_whitespace().count());
+    if words > SUMMARY_MAX_WORDS {
+        issues.push(ValidationIssue {
+            severity: IssueSeverity::Warning,
+            kind: IssueKind::LongSummary,
+            message: format!(
+                "LONG SUMMARY: {words} words; rewrite it as one sentence of {SUMMARY_MAX_WORDS} words or fewer"
+            ),
+        });
+    }
 }
 
 /// The feature and component names that a File Registry table assigns to
@@ -716,6 +738,19 @@ fn check_aliases(
 #[cfg(test)]
 mod mermaid_tests {
     use super::*;
+
+    #[test]
+    fn summaries_over_40_words_warn() {
+        let mut issues = Vec::new();
+        check_summary(Some(&"word ".repeat(40)), &mut issues);
+        check_summary(None, &mut issues);
+        assert!(issues.is_empty());
+        check_summary(Some(&"word ".repeat(41)), &mut issues);
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].kind, IssueKind::LongSummary);
+        assert_eq!(issues[0].severity, IssueSeverity::Warning);
+        assert!(issues[0].message.starts_with("LONG SUMMARY: 41 words"));
+    }
 
     #[test]
     fn targets_use_labels_or_ids() {

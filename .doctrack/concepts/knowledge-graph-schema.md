@@ -12,7 +12,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Knowledge Graph Schema"
-summary: "Doctrack organizes project memory as an Obsidian vault at .doctrack/ composed of typed nodes, connected via wikilinks, annotated with a strict three-axis doctrack/ tag taxonomy."
+summary: "Doctrack keeps project memory as an Obsidian vault in .doctrack/ made of typed notes, linked by wikilinks, tagged on three doctrack/ axes (type, status and audience) and illustrated with Mermaid diagrams."
 ---
 # Knowledge Graph Schema
 

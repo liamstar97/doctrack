@@ -20,7 +20,7 @@ implements:
   - "[[interfaces/dt-index-api|dt-index API]]"
 aliases:
   - "CLI Commands"
-summary: "Implements all read-only query, validation, search, refresh-planning, and self-update subcommands along with their JSON-serializable report structs and text formatters."
+summary: "Implements all read-only query, validation, search, refresh-planning, and self-update subcommands (coverage, validate, impact, docs_for_file, resolve_symbol, stale, refresh, search, backlinks, run_update) along with their JSON-serializable report structs and text formatters."
 ---
 # CLI Commands
 

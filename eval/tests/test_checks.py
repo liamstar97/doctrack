@@ -36,6 +36,7 @@ EXPECTED = {
     "prose_dashes": 1,
     "prose_arrows": 2,
     "long_sentences": 1,
+    "summaries_over_40_words": 1,
 }
 
 

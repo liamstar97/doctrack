@@ -24,7 +24,7 @@ related:
   - "[[decisions/separated-verified-vs-fuzzy-links|Separated Verified vs Fuzzy Links]]"
 aliases:
   - "Index Store"
-summary: "Owns the thread-safe concurrent Index state, executes full or vault-only project builds, caches tree-sitter results via Symbol Cache, resolves file references and Obsidian wikilinks."
+summary: "Owns the thread-safe concurrent Index state (DashMap tables), executes full or vault-only project builds, caches tree-sitter results via Symbol Cache, resolves file references and Obsidian wikilinks (WikilinkResolution, backlinks_for_note), and performs deadlock-free incremental relinking and removal."
 ---
 # Index Store
 
