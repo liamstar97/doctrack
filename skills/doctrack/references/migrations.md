@@ -10,7 +10,7 @@ Current schema and skill version: **`4.1.0`**.
 | **2.0** | Local Obsidian vault (`.doctrack/`), knowledge graph node types, Mermaid diagrams, `mcpvault` delegation. |
 | **3.0** | Companion `doctrack-mcp` & `doctrack-lsp` Rust binaries with tree-sitter bidirectional index and Claude Code hooks. |
 | **4.0** | Harness- & LLM-agnostic CLI-first `doctrack` binary, `agentskills.io` progressive disclosure, `AGENTS.md` standard, `doctrack/audience/agent`, Obsidian-accurate wikilinks, `mv`/`backlinks`, shared `.doctrack/.cache/`, multi-harness hooks, and `doctrack migrate`. |
-| **4.1** | Obsidian-native notes: relationships as quoted link properties (`feature`, `depends_on`, `used_by`, `implements`, `related`), `aliases`, one-line `summary`, `_views.base` Bases views, callouts, `references/file-registry.md`, link notes in place of copied repo docs, one home for relationships, and validate warnings for dead Mermaid `internal-link` nodes, alias collisions and summaries over 40 words. |
+| **4.1** | Obsidian-native notes: relationships as quoted link properties (`feature`, `depends_on`, `used_by`, `implements`, `related`), `aliases`, one-line `summary`, `_views.base` Bases views, callouts, `references/file-registry.md`, link notes in place of copied repo docs, one home for relationships, and validate warnings for dead Mermaid `internal-link` nodes, alias collisions and summaries over 40 words. 4.1.2 escapes table link pipes (`[[a\|b]]`), retires `doctrack/audience/machine` in favor of `generated: true` with a `generated_hash`, and warns about unescaped table links and hand-edited generated notes. |
 
 ## Automated v2/v3 → v4 Migration (`doctrack migrate`)
 
@@ -48,6 +48,8 @@ What `doctrack migrate` handles automatically:
    - The note's H1 title is added to `aliases` when it differs from the file name and no other note goes by that name.
    - A one-line `summary` is drafted from the first prose paragraph (skipping `## Status` sections, tables and lists). Review the drafts.
    - `.doctrack/_views.base` is written if missing.
+   - In every note, a wikilink in a table row gets its alias pipe escaped (`[[a|b]]` becomes `[[a\|b]]`), with any padding a formatter put around the pipe removed. A bare pipe ends the table cell and breaks the link. This edits note bodies, outside fenced blocks and inline code.
+   - `doctrack/audience/machine` becomes `doctrack/audience/agent`, and the note gets `generated: true`. A generated note with no `generated_hash` gets one for its current body, and a hash that matched before migrate changed the body is refreshed. A hash that already failed to match is kept, so validate still reports the hand edit.
    - Running migrate again changes nothing.
 6. **Cleanup hints:** Detects optional legacy artifacts (`doctrack-mcp` on `PATH`, `.agents/skills/obsidian`) without deleting external/global state silently. A `.claude/skills/doctrack` symlink to `.agents/skills/doctrack` is the v4 layout and is kept; migrate suggests `doctrack install-skill` when that link is missing and `doctrack install-skill --force` when `.claude/skills/doctrack` is a separate copy.
 

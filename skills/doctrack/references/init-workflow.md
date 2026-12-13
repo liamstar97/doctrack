@@ -20,7 +20,7 @@ Use a **depth-first, write-as-you-go, resumable** workflow so progress survives 
      .obsidian/graph.json
      .cache/
      ```
-   - After the first notes exist, run `doctrack migrate --vault-only` once. It writes `.doctrack/_views.base`, the default Bases views (Bases is an Obsidian core plugin), and fills any missing `aliases` and `summary` properties.
+   - After the first notes exist, run `doctrack migrate --vault-only` once. It writes `.doctrack/_views.base`, the default Bases views (Bases is an Obsidian core plugin), and fills any missing `aliases` and `summary` properties. It also runs `doctrack obsidian`, which writes the map canvas, folder overviews, a folder color snippet and a bookmarks group. Commit `.obsidian/bookmarks.json` and `.obsidian/snippets/`; graph colors and the snippet switch stay in the personal files above, so each person runs `doctrack obsidian` once after cloning.
 4. **Detect monorepo indicators:**
    - JS/TS (`workspaces` in `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`), Rust (`[workspace]` in `Cargo.toml`), Java/Kotlin (`<modules>` in `pom.xml`, `settings.gradle*`), Go (multiple `go.mod`), `.gitmodules`, or `packages/`/`apps/`/`services/` sub-projects.
 
@@ -63,7 +63,8 @@ Update `Current phase` to `phase-4` in `_project.md`, then run:
 1. `doctrack validate --all --strict` — fix any broken file refs, broken wikilinks, missing/stray tags, or Mermaid issues.
 2. `doctrack coverage` and `doctrack refresh` — confirm 0 undocumented code files and `"All documentation is up to date."`
 3. Check graph density (0 orphan notes, strong cross-type links between features, concepts, decisions, and interfaces).
-4. Set `Current phase: **complete**` in `_project.md`.
+4. `doctrack obsidian` — refresh the map canvas and folder overviews so they include every note.
+5. Set `Current phase: **complete**` in `_project.md`.
 
 ## Monorepo Layout
 

@@ -2,6 +2,7 @@ pub mod cache;
 pub mod gitignore;
 pub mod index;
 pub mod matching;
+pub mod shape;
 pub mod symbols;
 pub mod validate;
 pub mod vault;

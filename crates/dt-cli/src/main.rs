@@ -13,6 +13,7 @@ use dt_cli::install_skill::{self, InstallSkillOptions, format_install_skill};
 use dt_cli::merge_driver;
 use dt_cli::migrate::{self, MigrateOptions, MigrateScope, format_migrate};
 use dt_cli::mv::{self, format_move};
+use dt_cli::obsidian::{self, ObsidianOptions, format_obsidian};
 use dt_cli::update_check;
 
 fn main() -> Result<()> {
@@ -149,6 +150,22 @@ fn main() -> Result<()> {
             }
             let report = mv::move_note(&root, paths[0], paths[1], dry_run)?;
             emit(&report, json, format_move)?;
+        }
+        "obsidian" => {
+            let mut opts = ObsidianOptions::default();
+            for arg in rest {
+                match arg.as_str() {
+                    "--dry-run" => opts.dry_run = true,
+                    "--check" => opts.check = true,
+                    other => fail_usage(&format!("unknown option `{other}` for `obsidian`")),
+                }
+            }
+            let report = obsidian::obsidian(&root, opts)?;
+            let stale = report.stale;
+            emit(&report, json, format_obsidian)?;
+            if opts.check && stale {
+                std::process::exit(1);
+            }
         }
         "backlinks" => {
             let note = require_single_arg(cmd, rest)?;
@@ -403,6 +420,9 @@ COMMANDS:
     search <QUERY>                 Fuzzy search vault notes (incl. body) and symbols
     mv <OLD> <NEW> [--dry-run]     Move/rename a note and rewrite incoming wikilinks
     backlinks <NOTE>               List notes whose wikilinks resolve to NOTE
+    obsidian [--check|--dry-run]   Write the Obsidian browsing layer: _map.canvas, a
+                                   _overview.md per folder, bookmarks, folder and graph
+                                   colors. --check exits 1 when a shared file is stale
     setup-hooks [TARGET]           Install hooks for auto|claude|gemini|cursor|codex|copilot|git
             [--install-script]     (hooks skip silently when doctrack is not on PATH)
                                    --install-script also writes .doctrack/hooks/session-start.sh,

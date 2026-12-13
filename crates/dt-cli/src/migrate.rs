@@ -757,11 +757,55 @@ fn migrate_vault(
             up.copies_replaced
         ));
     }
+    if up.table_links_escaped > 0 {
+        actions.push(format!(
+            "{} the alias pipe in {} table link(s) across {} note(s) (`[[a|b]]` to `[[a\\|b]]`), so each link stays in its cell.",
+            w("escape", "Escaped"),
+            up.table_links_escaped,
+            up.table_link_notes
+        ));
+    }
+    if up.machine_retagged > 0 {
+        actions.push(format!(
+            "{} `doctrack/audience/machine` with `doctrack/audience/agent` and `generated: true` in {} note(s).",
+            w("replace", "Replaced"),
+            up.machine_retagged
+        ));
+    }
+    if up.generated_hashes_written > 0 {
+        actions.push(format!(
+            "{} `generated_hash` for {} generated note(s), so validate can catch hand edits.",
+            w("record", "Recorded"),
+            up.generated_hashes_written
+        ));
+    }
     if up.views_written {
         actions.push(format!(
             "{} `.doctrack/{}` (Bases views).",
             w("write", "Wrote"),
             crate::properties::VIEWS_FILE
+        ));
+    }
+
+    // 4. Browsing aids for people: the map canvas, folder overviews and
+    //    shared Obsidian colors and bookmarks.
+    let ob = crate::obsidian::obsidian(
+        root,
+        crate::obsidian::ObsidianOptions {
+            dry_run,
+            check: false,
+        },
+    )?;
+    let touched = ob.written.len() + ob.removed.len();
+    if touched > 0 {
+        actions.push(format!(
+            "{} the project map, {} and the shared Obsidian colors and bookmarks ({touched} file(s); `doctrack obsidian` keeps them current).",
+            w("write", "Wrote"),
+            if ob.overviews == 1 {
+                "1 folder overview".to_string()
+            } else {
+                format!("{} folder overviews", ob.overviews)
+            }
         ));
     }
 
@@ -887,13 +931,25 @@ pub fn check_migration_notices(root: &Path) -> Vec<String> {
                 "{stale_versions} note(s) with `doctrack_version` != `{TARGET_VERSION}`"
             ));
         }
-        if let Ok(up) = crate::properties::upgrade_vault(&vault_root, true)
-            && up.features_linked + up.related_features_linked + up.relationship_notes > 0
-        {
-            notices.push(format!(
-                "{} note(s) keep relationships outside link properties (schema 4.1)",
-                up.notes_changed
-            ));
+        if let Ok(up) = crate::properties::upgrade_vault(&vault_root, true) {
+            if up.features_linked + up.related_features_linked + up.relationship_notes > 0 {
+                notices.push(format!(
+                    "{} note(s) keep relationships outside link properties (schema 4.1)",
+                    up.notes_changed
+                ));
+            }
+            if up.table_links_escaped > 0 {
+                notices.push(format!(
+                    "{} table link(s) in {} note(s) break across cells (unescaped `|`)",
+                    up.table_links_escaped, up.table_link_notes
+                ));
+            }
+            if up.machine_retagged > 0 {
+                notices.push(format!(
+                    "{} note(s) tagged `doctrack/audience/machine`",
+                    up.machine_retagged
+                ));
+            }
         }
     }
 

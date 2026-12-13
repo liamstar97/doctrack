@@ -139,7 +139,10 @@ pub fn format_move(r: &MoveReport) -> String {
 
 /// Replace the note path portion of a wikilink while preserving `#anchor` and `|alias`.
 fn replace_wikilink_target(inner: &str, new_target: &str) -> String {
+    // In a table the alias pipe is escaped (`[[a\|b]]`); keep the backslash
+    // with the alias so the rewritten link stays in its cell.
     let (before_alias, alias_part) = match inner.find('|') {
+        Some(idx) if inner[..idx].ends_with('\\') => (&inner[..idx - 1], Some(&inner[idx - 1..])),
         Some(idx) => (&inner[..idx], Some(&inner[idx..])),
         None => (inner, None),
     };
@@ -222,4 +225,20 @@ where
     }
 
     (out, changes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_alias_and_table_escape() {
+        assert_eq!(replace_wikilink_target("old/a|A", "new/a"), "new/a|A");
+        assert_eq!(replace_wikilink_target("old/a\\|A", "new/a"), "new/a\\|A");
+        assert_eq!(
+            replace_wikilink_target("old/a#h\\|A", "new/a"),
+            "new/a#h\\|A"
+        );
+        assert_eq!(replace_wikilink_target("old/a", "new/a"), "new/a");
+    }
 }

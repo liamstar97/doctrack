@@ -1,0 +1,71 @@
+{
+  "items": [
+    {
+      "ctime": 1765584000000,
+      "items": [
+        {
+          "ctime": 1765584000000,
+          "path": "_project.md",
+          "title": "Project index",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "_map.canvas",
+          "title": "Project map",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "_views.base",
+          "title": "Views",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "features/_overview.md",
+          "title": "Features",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "components/_overview.md",
+          "title": "Components",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "concepts/_overview.md",
+          "title": "Concepts",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "decisions/_overview.md",
+          "title": "Decisions",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "interfaces/_overview.md",
+          "title": "Interfaces",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "guides/_overview.md",
+          "title": "Guides",
+          "type": "file"
+        },
+        {
+          "ctime": 1765584000000,
+          "path": "references/_overview.md",
+          "title": "References",
+          "type": "file"
+        }
+      ],
+      "title": "Doctrack",
+      "type": "group"
+    }
+  ]
+}

@@ -55,7 +55,7 @@ tags:
 
 | Source File | Feature | Component |
 |------------|---------|-----------|
-| src/auth/session.rs | auth | [[components/auth/session-manager|Session Manager]] |
+| src/auth/session.rs | auth | [[components/auth/session-manager\|Session Manager]] |
 ```
 
 `doctrack` reads registry tables in any note, so moving the table out of `_project.md` keeps code↔doc links intact.
@@ -149,10 +149,10 @@ tags:
 
 # Component Name
 
-## Responsibility
-Single-sentence summary.
+> [!abstract] At a glance
+> One to three sentences: what this component is responsible for and when someone would open it.
 
-## Internal Logic
+## How it works
 
 ```mermaid
 stateDiagram-v2
@@ -161,12 +161,24 @@ stateDiagram-v2
     Active --> Idle : complete()
 ```
 
+- Short bullets, one idea each, under 60 words.
+- Name the file or symbol that does the work.
+
 ## Key Symbols
-List key types and functions accurately so `doctrack refresh` detects symbol drift cleanly.
+
+| Symbol | File | Role |
+| --- | --- | --- |
+| `trigger` | `src/path/to/component.ts` | Starts a run. |
+| `complete` | `src/path/to/component.ts` | Ends a run and saves the result. |
 
 ## Relationships
 - **Depends on**: [[components/parent-feature/other-component|Other Component]] for token lookup (`lookup()`).
+
+> [!info]- Details: edge cases
+> Long detail that most readers can skip goes in a collapsed callout like this one, so the note stays short when it opens.
 ```
+
+Keep key symbols accurate so `doctrack refresh` detects symbol drift cleanly. A component with one or two symbols can list them in a sentence instead of a table.
 
 The link properties are the list of relationships. The body section adds what a property can't hold: why the link exists and which symbol carries it. Leave the body section out when it would only repeat the properties.
 
@@ -296,6 +308,28 @@ classDiagram
 Key invariants on the boundary.
 ```
 
+## Note Shape for People
+
+People open notes in Obsidian to understand a part of the project quickly, so every note should read well at a glance. Agents read the same notes, and short, structured notes serve them too.
+
+| Do | Instead of |
+| --- | --- |
+| Open with a `> [!abstract] At a glance` callout of one to three sentences. | A long first paragraph or a one-sentence "Responsibility" section that runs 80 words. |
+| Use a table for anything with a repeated shape: files, symbols, options, settings, routes, decisions. | A bullet per item, each with the same three facts in a different order. |
+| Keep bullets to one idea and under 60 words. | A paragraph written as a bullet. |
+| Keep lists to 15 items or fewer, or split them under headings. | One long list that scrolls past the screen. |
+| Put long detail in a collapsed `> [!info]- Details: topic` callout at the end of its section. | Per-file walkthroughs that push the main points below the fold. |
+| Keep sections short, with `##` headings a person can scan in the outline. | One section that holds everything. |
+
+`doctrack validate` warns about bullets over 60 words (LONG BULLET) and lists over 15 items (LONG LIST). Callouts and fenced code don't count toward either, so moving detail into a collapsed callout is a fix, not a workaround.
+
+## Generated Notes (`_overview.md`, `_map.canvas`)
+
+`doctrack obsidian` writes these; never edit them by hand, since the next run overwrites them. Change the notes they list, then run it again.
+
+- **`_map.canvas`:** one box per feature holding its components, side columns for concepts, decisions and the other note types, and arrows to the features each one uses most. Cards come from `aliases`, `summary`, `status`, `feature`, `depends_on` and `used_by`, so good properties make a good map.
+- **`<folder>/_overview.md`:** a landing note for each folder with two or more notes. It opens with an at-a-glance callout and lists the folder's notes in a table with their summaries. Frontmatter: `type: overview`, `generated: true` and `generated_hash`, tags `doctrack/type/overview`, `doctrack/status/active`, `doctrack/audience/human`. Validate warns if someone edits one by hand.
+
 ## Guide (`guides/{name}.md`) & Reference (`references/{name}.md`)
 
 - **Guides** (`doctrack/type/guide`, `doctrack/status/active`, `doctrack/audience/human`): procedural step-by-step instructions only (`setup.md`, `development.md`, `testing.md`, `deployment.md`).
@@ -308,6 +342,8 @@ Obsidian treats a quoted wikilink in frontmatter as a real link: it appears in t
 - Quote every link in a property: `feature: "[[features/auth]]"`. An unquoted `[[...]]` is a YAML list, not a link.
 - Use lists for many-valued relationships (`depends_on`, `used_by`, `implements`, `related`, `related_features`, `implementors`, `consumers`, `supersedes`, `superseded_by`). Keep `feature` a single link on components. On a feature note, `feature` stays the plain slug, since it is the note's own id.
 - `aliases` holds the note's display title when it differs from the file name. Aliases show up in Obsidian's link suggestions and quick switcher. Obsidian inserts `[[path|Alias]]` from a suggestion, and doctrack does not resolve a bare `[[Alias]]`, so write links with the path. `doctrack validate` warns when two notes share an alias.
+- In a table, write a link with an alias as `[[path\|Alias]]`. A bare `|` ends the cell, so Obsidian and GitHub split the link across two cells and it breaks. `doctrack validate` warns about these and `doctrack migrate --vault-only` escapes them.
+- `generated: true` marks a note that a script or tool writes, such as a file registry or an endpoint inventory. Keep the audience tag that says who reads it (usually `agent`). The generator also writes `generated_hash: "sha256:<hex>"`, the SHA-256 of the body after the frontmatter with line endings as `\n` and outer whitespace trimmed. `doctrack validate` skips the summary length check on generated notes and warns when the body no longer matches the hash, which means someone edited it by hand. `doctrack migrate --vault-only` records a missing hash from the current body.
 - `summary` is one sentence, under about 200 characters, written to the rules in [writing.md](writing.md). Bases views and `doctrack search` show it. `doctrack migrate` drafts summaries from each note's first paragraph; review and rewrite the drafts.
 - `.doctrack/_views.base` holds vault-wide views (components by feature, decisions, features, notes not updated in 90 days). Embed one view with `![[_views.base#View name]]`, or put a ```` ```base ```` block in a note; inside an embedded base, `this.file` is the embedding note.
 

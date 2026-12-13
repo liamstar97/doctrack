@@ -13,13 +13,24 @@ The rules cover prose only. Keep frontmatter, headings from [templates.md](templ
 
 ## Callouts
 
-Obsidian renders `> [!type] Title` blocks as callouts. Use them sparingly, one or two per note, for text a reader must not miss:
+Obsidian renders `> [!type] Title` blocks as callouts. Two kinds give a note its shape, as in [templates.md](templates.md) "Note Shape for People":
+
+- `> [!abstract] At a glance` opens the note: one to three sentences on what it covers and when to read it.
+- `> [!info]- Details: topic` is collapsed until clicked. Put long detail here, such as per-file walkthroughs, edge cases or full option lists, so the note stays short when it opens.
+
+Use the alert kinds sparingly, one or two per note, for text a reader must not miss:
 
 - `[!warning]` for a rule that breaks things when ignored ("Do not call `flush()` from the render loop").
 - `[!caution]` for a superseded decision or a deprecated path, with what replaced it.
 - `[!note]` for a non-obvious constraint, such as a platform limit.
 
-Don't wrap ordinary explanation in a callout, and don't stack callouts.
+Don't wrap ordinary explanation in an alert callout, and don't stack callouts.
+
+## Bullets and lists
+
+- One idea per bullet, under 60 words. A bullet that needs two sentences of explanation is a paragraph or a table row.
+- When several bullets repeat the same facts (name, file, role), make them a table.
+- Keep a list to 15 items or fewer. Split a longer one under headings or turn it into a table.
 
 ## Rules
 

@@ -30,7 +30,7 @@ Provides shared, machine-readable vault note validation (`validate_note` and `va
 
 ## Internal Logic
 
-`validate_note` inspects a `VaultNote` against `Index`: file refs resolve via `resolve_file_ref`, wikilinks via `resolve_wikilink`, tags via `check_tags` (accepting `doctrack/audience/agent`, `human`, `machine`, and legacy `claude`, while flagging missing categories or stray non-`doctrack/` tags), and fenced Mermaid blocks via `check_mermaid` + `contains_hex_color` (flagging `[[wikilinks]]` and `#hex` colors).
+`validate_note` inspects a `VaultNote` against `Index`: file refs resolve via `resolve_file_ref`, wikilinks via `resolve_wikilink`, tags via `check_tags` (accepting `doctrack/audience/agent`, `human` and legacy `claude`, and flagging missing categories, stray non-`doctrack/` tags and the retired `doctrack/audience/machine`), and fenced Mermaid blocks via `check_mermaid` + `contains_hex_color` (flagging `[[wikilinks]]` and `#hex` colors).
 
 ```mermaid
 flowchart TD
@@ -47,7 +47,7 @@ flowchart TD
 ## Key Symbols
 
 - `IssueSeverity` (`Error`, `Warning`), `IssueKind`, `ValidationIssue`, `NoteValidation` (`has_errors`, `has_issues`).
-- Functions: `validate_note`, `validate_vault`, `check_tags`, `check_mermaid`, `contains_hex_color`, `check_mermaid_links`, `mermaid_blocks`, `mermaid_link_targets`, `mermaid_node_labels`, `is_id_char`, `check_aliases`, `check_summary`.
+- Functions: `validate_note`, `validate_vault`, `check_tags`, `check_mermaid`, `contains_hex_color`, `check_mermaid_links`, `mermaid_blocks`, `mermaid_link_targets`, `mermaid_node_labels`, `is_id_char`, `check_aliases`, `check_summary`, `check_table_links` (an unescaped `|` inside a table-row wikilink splits the cell), `check_generated` (a `generated: true` note whose body no longer matches `generated_hash`; such notes skip `check_summary`).
 - Schema 4.1 kinds: `MermaidDeadLink` warns when a node with the `internal-link` class has a label (or, without a label, an ID) that resolves to no note. `AliasCollision` warns when an `aliases` entry matches another note's alias, title or file stem. Broken and ambiguous wikilinks that come from frontmatter name their property in the message.
 - Registry check: `MissingRegistryNote` warns when a File Registry table (a table with a file column and a Feature or Component column) names a feature or component that has no note. `registry_names` reads those tables and `missing_registry_names` returns each missing name with its row count, which `coverage` sums into `registry_rows_without_note`.
 - Summary check: `LongSummary` warns when the `summary` property runs past `SUMMARY_MAX_WORDS` (40) words. The migrate drafter never cuts a summary, so a long one is flagged for rewriting instead.

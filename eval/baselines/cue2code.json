@@ -6,7 +6,7 @@
     "repo": "https://github.com/Imminent-Latency/cue2code",
     "commit": "64c27a02dc05cb685c436c0004e41b74734fd385"
   },
-  "doctrack": "doctrack 4.1.2 (3278a30)",
+  "doctrack": "doctrack 4.1.2 (d448fdd)",
   "steps": [
     {
       "command": "migrate --vault-only",
@@ -251,6 +251,16 @@
         "explained_repeats_kept": 148
       }
     },
+    "table_links_unescaped_pipe": {
+      "value": 0,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "structure",
+      "description": "Wikilinks in table rows whose alias pipe is not escaped ([[a|b]] instead of [[a\\|b]]); the pipe ends the cell, so the link breaks across two cells",
+      "detail": {
+        "notes_affected": 0
+      }
+    },
     "decision_summaries_describe_context": {
       "value": 0,
       "direction": "lower",
@@ -356,7 +366,7 @@
       }
     },
     "prose_words": {
-      "value": 85638,
+      "value": 85585,
       "direction": "info",
       "tolerance": 0,
       "group": "writing",
