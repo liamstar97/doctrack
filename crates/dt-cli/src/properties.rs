@@ -81,10 +81,12 @@ pub struct NoteUpgrade {
     pub relationship_keys: Vec<String>,
     pub alias_added: bool,
     pub summary_added: bool,
-    /// A summary the first 4.1.0 drafter wrote was replaced by a better draft.
+    /// A summary an older drafter wrote (4.1.0 or 4.1.1) was replaced by a better draft.
     pub summary_redrafted: bool,
     /// Body `## Relationships` bullets dropped because the properties hold them.
     pub relationship_bullets_removed: usize,
+    /// Links dropped from relationship bullets that keep other, explained links.
+    pub relationship_links_removed: usize,
     /// A full copy of a repo doc was replaced by a note that links to it.
     pub copy_replaced_by_link: bool,
 }
@@ -106,6 +108,8 @@ pub struct VaultUpgrade {
     pub summaries_added: usize,
     pub summaries_redrafted: usize,
     pub relationship_sections_trimmed: usize,
+    /// Links dropped from inside relationship bullets that stay.
+    pub relationship_links_removed: usize,
     pub copies_replaced: usize,
     pub views_written: bool,
 }
@@ -156,8 +160,10 @@ pub fn upgrade_vault(vault_root: &Path, dry_run: bool) -> Result<VaultUpgrade> {
         report.aliases_added += usize::from(change.alias_added);
         report.summaries_added += usize::from(change.summary_added);
         report.summaries_redrafted += usize::from(change.summary_redrafted);
-        report.relationship_sections_trimmed +=
-            usize::from(change.relationship_bullets_removed > 0);
+        report.relationship_sections_trimmed += usize::from(
+            change.relationship_bullets_removed + change.relationship_links_removed > 0,
+        );
+        report.relationship_links_removed += change.relationship_links_removed;
         report.copies_replaced += usize::from(change.copy_replaced_by_link);
         if !dry_run {
             std::fs::write(path, updated)?;
@@ -415,14 +421,17 @@ fn upgrade_note_inner(content: &str, rel_path: &Path, names: &NameIndex) -> (Str
         change.summary_added = true;
     }
 
-    // 6. A summary written by the first 4.1.0 drafter (it cut sentences at 200
-    //    characters and used a decision's Context) gets the new draft. A
-    //    summary anyone edited no longer matches that output and is kept.
+    // 6. A summary written by an earlier drafter gets the new draft: the first
+    //    4.1.0 drafter cut sentences at 200 characters and used a decision's
+    //    Context, and the 4.1.0 to 4.1.1 drafter often left out a long
+    //    sentence's last list item. A summary anyone edited no longer matches
+    //    that output and is kept.
     if let Some(current) = map
         .get(serde_yaml::Value::String("summary".into()))
         .and_then(|v| v.as_str())
         && SUMMARY_TYPES.contains(&note_type.as_str())
-        && legacy_draft_summary(body).as_deref() == Some(current)
+        && (legacy_draft_summary(body).as_deref() == Some(current)
+            || draft_summary_with(body, &note_type, Drafter::V41).as_deref() == Some(current))
         && let Some(better) = draft_summary(body, &note_type)
         && better != current
         && let Some(line) = lines.iter_mut().find(|l| l.starts_with("summary:"))
@@ -445,13 +454,25 @@ fn upgrade_note_inner(content: &str, rel_path: &Path, names: &NameIndex) -> (Str
     for line in &additions {
         covered.extend(extract_wikilinks(line));
     }
+    // A link in `feature` or `related_features` is a relationship too. Read
+    //    them from the updated lines: steps 1 and 2 may have just made them links.
+    let updated: serde_yaml::Value =
+        serde_yaml::from_str(&lines.join("\n")).unwrap_or(serde_yaml::Value::Null);
+    for key in ["feature", "related_features"] {
+        if let Some(v) = updated.get(key) {
+            for item in yaml_strings(v) {
+                covered.extend(extract_wikilinks(&item));
+            }
+        }
+    }
     let has_feature = has("feature");
     let (new_body, removed) = trim_relationships(body, &covered, has_feature);
 
-    if change.is_empty() && removed == 0 {
+    if change.is_empty() && removed == Trimmed::default() {
         return (content.to_string(), change);
     }
-    change.relationship_bullets_removed = removed;
+    change.relationship_bullets_removed = removed.bullets;
+    change.relationship_links_removed = removed.links;
 
     // Drop trailing blank lines inside the fence before appending.
     while lines.last().is_some_and(|l| l.trim().is_empty()) && lines.len() > 1 {
@@ -483,100 +504,257 @@ fn yaml_strings(v: &serde_yaml::Value) -> Vec<String> {
     }
 }
 
-/// Drop bullets under `## Relationships` whose text is nothing but links that
-/// `covered` already holds (or, for `Part of`, the `feature` property). The
-/// heading goes too when nothing is left under it. Returns the new body and
-/// how many bullets were dropped.
-fn trim_relationships(body: &str, covered: &HashSet<String>, has_feature: bool) -> (String, usize) {
-    let lines: Vec<&str> = body.split_inclusive('\n').collect();
-    let mut keep = vec![true; lines.len()];
-    let mut removed = 0usize;
-    let mut section: Option<(usize, usize)> = None; // (heading index, end)
+/// Sections whose bullets may repeat what the link properties hold. Decisions
+/// often list their `related_features` again under `## Related Documentation`.
+const TRIMMED_SECTIONS: &[&str] = &[
+    "relationships",
+    "dependencies",
+    "related",
+    "related documentation",
+];
+
+/// What `trim_relationships` dropped.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct Trimmed {
+    /// Whole bullets dropped.
+    bullets: usize,
+    /// Links dropped from inside a bullet that keeps other links.
+    links: usize,
+}
+
+/// A wikilink in a bullet's text: byte range and inner text.
+struct LinkSpan {
+    start: usize,
+    end: usize,
+    inner: String,
+}
+
+/// `[[...]]` spans outside backticks, as byte ranges into `s`.
+fn link_spans(s: &str) -> Vec<LinkSpan> {
+    let mut out = Vec::new();
+    let mut tick = false;
     let mut i = 0;
-    while i < lines.len() {
-        let t = lines[i].trim();
-        if t.starts_with('#')
-            && t.trim_start_matches('#')
-                .trim()
-                .eq_ignore_ascii_case("relationships")
-        {
-            let level = t.chars().take_while(|c| *c == '#').count();
-            let mut j = i + 1;
-            while j < lines.len() {
-                let u = lines[j].trim();
-                if u.starts_with('#') && u.chars().take_while(|c| *c == '#').count() <= level {
-                    break;
+    let bytes = s.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            tick = !tick;
+            i += 1;
+            continue;
+        }
+        if !tick && bytes[i] == b'[' && bytes.get(i + 1) == Some(&b'[') {
+            if let Some(len) = s[i + 2..].find("]]") {
+                let inner = s[i + 2..i + 2 + len].trim();
+                if !inner.is_empty() && !inner.starts_with('#') {
+                    out.push(LinkSpan {
+                        start: i,
+                        end: i + 2 + len + 2,
+                        inner: inner.replace("\\|", "|"),
+                    });
                 }
-                j += 1;
+                i += 2 + len + 2;
+                continue;
             }
-            section = Some((i, j));
             break;
         }
         i += 1;
     }
-    let Some((start, end)) = section else {
-        return (body.to_string(), 0);
+    out
+}
+
+/// Text that adds nothing to the link before it: separators and "and".
+fn is_bare(text: &str) -> bool {
+    text.split(|c: char| matches!(c, ',' | ';' | '.' | ':') || c.is_whitespace())
+        .all(|w| w.is_empty() || w == "and" || w == "&")
+}
+
+/// Text after a link that is either bare or one parenthetical explanation,
+/// such as "(`lib/http.ts`)", between separators. Anything else is prose that
+/// runs on into the next link ("..., and all routes across [[x]]"), so the
+/// links in that bullet are left alone.
+fn is_list_tail(text: &str) -> bool {
+    let t = text.trim_start_matches(|c: char| matches!(c, ',' | ';' | ':') || c.is_whitespace());
+    if is_bare(t) {
+        return true;
+    }
+    let Some(inner) = t.strip_prefix('(') else {
+        return false;
     };
-    for k in start + 1..end {
-        let t = lines[k].trim();
-        let Some(rest) = t.strip_prefix("- ") else {
-            continue;
-        };
-        let (label, value) = match rest.strip_prefix("**").and_then(|r| r.split_once("**")) {
-            Some((l, v)) => (l.trim_end_matches(':').trim().to_lowercase(), v),
-            None => (String::new(), rest),
-        };
-        let links = raw_wikilinks(value);
-        if links.is_empty() {
+    let mut depth = 1usize;
+    for (i, c) in inner.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return is_bare(&inner[i + 1..]);
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Trailing separators and a dangling "and" left after dropping links.
+fn trim_separators(s: &str) -> &str {
+    let mut t = s;
+    loop {
+        let before = t;
+        t = t.trim_end_matches([',', ';', ' ', '\t']);
+        for word in [" and", " &"] {
+            if let Some(stripped) = t.strip_suffix(word) {
+                t = stripped;
+            }
+        }
+        if t == before {
+            return t;
+        }
+    }
+}
+
+/// Drop links under `## Relationships`, `## Dependencies` and `## Related`
+/// headings that `covered` already holds (or, for `Part of`, the `feature`
+/// property), so each relationship lives in one place. A link followed by its
+/// own explanation, such as the files it uses, stays. A bullet left with no
+/// links goes, and so does a heading left with nothing under it.
+fn trim_relationships(
+    body: &str,
+    covered: &HashSet<String>,
+    has_feature: bool,
+) -> (String, Trimmed) {
+    let lines: Vec<&str> = body.split_inclusive('\n').collect();
+    let mut keep = vec![true; lines.len()];
+    let mut replaced: Vec<Option<String>> = vec![None; lines.len()];
+    let mut trimmed = Trimmed::default();
+
+    // (heading index, end) for every trimmed section, outside code fences.
+    let mut sections: Vec<(usize, usize)> = Vec::new();
+    let mut in_fence = false;
+    let mut i = 0;
+    while i < lines.len() {
+        let t = lines[i].trim();
+        if t.starts_with("```") {
+            in_fence = !in_fence;
+        }
+        let name = t.trim_start_matches('#').trim().to_lowercase();
+        if !in_fence && t.starts_with('#') && TRIMMED_SECTIONS.contains(&name.as_str()) {
+            let level = t.chars().take_while(|c| *c == '#').count();
+            let mut j = i + 1;
+            let mut fence = false;
+            while j < lines.len() {
+                let u = lines[j].trim();
+                if u.starts_with("```") {
+                    fence = !fence;
+                }
+                if !fence
+                    && u.starts_with('#')
+                    && u.chars().take_while(|c| *c == '#').count() <= level
+                {
+                    break;
+                }
+                j += 1;
+            }
+            sections.push((i, j));
+            i = j;
             continue;
         }
-        let mut leftover = value.to_string();
-        while let Some(a) = leftover.find("[[") {
-            let Some(b) = leftover[a..].find("]]") else {
-                break;
+        i += 1;
+    }
+
+    for &(start, end) in &sections {
+        let mut fence = false;
+        let mut changed = false;
+        for k in start + 1..end {
+            let line = lines[k];
+            let t = line.trim();
+            if t.starts_with("```") {
+                fence = !fence;
+            }
+            if fence {
+                continue;
+            }
+            let Some(rest) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")) else {
+                continue;
             };
-            leftover.replace_range(a..a + b + 2, "");
+            let (label, value) = match rest.strip_prefix("**").and_then(|r| r.split_once("**")) {
+                Some((l, v)) => (l.trim_end_matches(':').trim().to_lowercase(), v),
+                None => (String::new(), rest),
+            };
+            let spans = link_spans(value);
+            if spans.is_empty() {
+                continue;
+            }
+            let is_part_of = relationship_key(&label).is_none() && !label.is_empty();
+            let is_covered = |inner: &str| {
+                let target = extract_wikilinks(&format!("[[{inner}]]"));
+                (is_part_of && has_feature)
+                    || (!target.is_empty() && target.iter().all(|t| covered.contains(t)))
+            };
+            let tail = |n: usize| {
+                let to = spans.get(n + 1).map_or(value.len(), |next| next.start);
+                &value[spans[n].end..to]
+            };
+            let prefix = &value[..spans[0].start];
+            if !is_bare(prefix) || !(0..spans.len()).all(|n| is_list_tail(tail(n))) {
+                continue;
+            }
+            let drop: Vec<bool> = (0..spans.len())
+                .map(|n| is_covered(&spans[n].inner) && is_bare(tail(n)))
+                .collect();
+            let dropped = drop.iter().filter(|d| **d).count();
+            if dropped == 0 {
+                continue;
+            }
+            if dropped == spans.len() {
+                keep[k] = false;
+                trimmed.bullets += 1;
+                changed = true;
+                continue;
+            }
+            let mut new_value = prefix.to_string();
+            for n in (0..spans.len()).filter(|n| !drop[*n]) {
+                new_value.push_str(&value[spans[n].start..spans[n].end]);
+                new_value.push_str(tail(n));
+            }
+            let new_value = trim_separators(new_value.trim_end());
+            // `value` is a suffix of the trimmed line; keep the line's indent,
+            // bullet marker and label, and its line ending.
+            let value_at = line.trim_end().len() - value.len();
+            let ending = &line[line.trim_end().len()..];
+            replaced[k] = Some(format!("{}{}{}", &line[..value_at], new_value, ending));
+            trimmed.links += dropped;
+            changed = true;
         }
-        let only_links = leftover
-            .trim_start_matches(':')
-            .split(|c: char| c == ',' || c.is_whitespace())
-            .all(|w| w.is_empty() || w == "and" || w == "&");
-        if !only_links {
+        if changed {
+            let anything_left = (start + 1..end).any(|k| keep[k] && !lines[k].trim().is_empty());
+            if !anything_left {
+                for flag in keep.iter_mut().take(end).skip(start) {
+                    *flag = false;
+                }
+            }
+        }
+    }
+    if trimmed == Trimmed::default() {
+        return (body.to_string(), trimmed);
+    }
+    let mut out = String::with_capacity(body.len());
+    for (k, line) in lines.iter().enumerate() {
+        if !keep[k] {
             continue;
         }
-        let is_part_of = relationship_key(&label).is_none() && !label.is_empty();
-        let all_covered = links.iter().all(|l| {
-            let target = extract_wikilinks(&format!("[[{l}]]"));
-            (is_part_of && has_feature) || target.iter().all(|t| covered.contains(t))
-        });
-        if all_covered {
-            keep[k] = false;
-            removed += 1;
+        match &replaced[k] {
+            Some(r) => out.push_str(r),
+            None => out.push_str(line),
         }
     }
-    if removed == 0 {
-        return (body.to_string(), 0);
-    }
-    let anything_left = (start + 1..end).any(|k| keep[k] && !lines[k].trim().is_empty());
-    if !anything_left {
-        for flag in keep.iter_mut().take(end).skip(start) {
-            *flag = false;
-        }
-    }
-    let mut out: String = lines
-        .iter()
-        .zip(&keep)
-        .filter(|(_, k)| **k)
-        .map(|(l, _)| *l)
-        .collect();
-    // Avoid a run of blank lines where the section was.
+    // Avoid a run of blank lines where a section was.
     while out.contains("\n\n\n") {
         out = out.replace("\n\n\n", "\n\n");
     }
     if body.ends_with('\n') && !out.ends_with('\n') {
         out.push('\n');
     }
-    (out, removed)
+    (out, trimmed)
 }
 
 /// Text that marks a `references/` note as a link to a repo doc, not a copy.
@@ -756,15 +934,36 @@ fn skipped_sections(note_type: &str) -> &'static [&'static str] {
     }
 }
 
-/// Longest summary kept whole. Longer sentences are shortened at a clause.
+/// Longest summary kept whole by length alone.
 const SUMMARY_MAX: usize = 220;
+
+/// A sentence of up to this many words is kept whole, even past
+/// `SUMMARY_MAX` characters. Cutting it would leave out its last list item or
+/// clause. The writing rules (`references/writing.md`, rule 28) call a
+/// sentence over 40 words too long, so a longer one is shortened instead.
+const SUMMARY_MAX_WORDS: usize = 40;
+
+/// Which version of the drafter to run. `V41` is the one in doctrack 4.1.0
+/// to 4.1.1: it ended any sentence over `SUMMARY_MAX` characters at a clause
+/// boundary, which often left out the sentence's last list item. It is kept
+/// only so migrate can recognise the summaries it wrote and redraft them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Drafter {
+    Current,
+    V41,
+}
 
 /// Draft a one-line summary: the first sentence of the note's first prose
 /// paragraph (for a decision, of its Decision section), with Markdown markup
-/// removed. A long sentence loses its parentheticals first, then ends at a
-/// clause boundary, so the result reads as a whole sentence instead of being
-/// cut mid-word. `None` when no prose paragraph is found.
+/// and dashes removed. A long sentence is shortened only in ways that keep
+/// the whole thought (see `shorten_sentence`), so the summary doesn't stop
+/// before the sentence's last list item. `None` when no prose paragraph is
+/// found.
 pub fn draft_summary(body: &str, note_type: &str) -> Option<String> {
+    draft_summary_with(body, note_type, Drafter::Current)
+}
+
+fn draft_summary_with(body: &str, note_type: &str, drafter: Drafter) -> Option<String> {
     let para = preferred_sections(note_type)
         .iter()
         .find_map(|h| section_paragraph(body, Some(h), &[]))
@@ -782,7 +981,10 @@ pub fn draft_summary(body: &str, note_type: &str) -> Option<String> {
     if sentence.chars().count() < 12 {
         return None;
     }
-    let shortened = shorten_sentence(sentence, SUMMARY_MAX);
+    let shortened = match drafter {
+        Drafter::Current => shorten_sentence(&replace_dashes(sentence), SUMMARY_MAX),
+        Drafter::V41 => shorten_sentence_v41(sentence, SUMMARY_MAX),
+    };
     let mut out = shortened.trim().to_string();
     if !out.ends_with(['.', '!', '?']) && !out.ends_with("...") {
         out.push('.');
@@ -934,8 +1136,13 @@ fn is_numbered_item(t: &str) -> bool {
     digits > 0 && t[digits..].starts_with(". ")
 }
 
-/// Shorten a long sentence without cutting a word in half: drop
-/// parenthetical asides, then end at the last clause boundary that fits.
+/// Shorten a long sentence so it still says the whole thought. A sentence
+/// that fits in `max` characters stays whole. Past that, parenthetical asides
+/// go first (they mostly hold paths and symbol names). A sentence still over
+/// `max` ends before its first colon when the lead-in is a statement of its
+/// own ("Drives the learning loop: ..."). Without one, a sentence of up to
+/// `SUMMARY_MAX_WORDS` words stays whole, and only a longer one ends at a
+/// clause boundary.
 fn shorten_sentence(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
@@ -944,7 +1151,77 @@ fn shorten_sentence(s: &str, max: usize) -> String {
     if no_parens.chars().count() <= max {
         return no_parens;
     }
-    let s = no_parens.as_str();
+    if let Some(i) = no_parens.find(": ") {
+        let lead = no_parens[..i].trim();
+        if lead.split_whitespace().count() >= 3 && lead.chars().count() >= 20 {
+            return lead.to_string() + ".";
+        }
+    }
+    if no_parens.split_whitespace().count() <= SUMMARY_MAX_WORDS {
+        return no_parens;
+    }
+    clause_cut(&no_parens, max)
+}
+
+/// The doctrack 4.1.0 to 4.1.1 shortener: drop parentheticals, then end at
+/// the last clause boundary that fits in `max` characters.
+fn shorten_sentence_v41(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let no_parens = drop_parentheticals(s);
+    if no_parens.chars().count() <= max {
+        return no_parens;
+    }
+    clause_cut(&no_parens, max)
+}
+
+/// Rule 13 of the writing rules: no dashes in prose. An em dash, a spaced en
+/// dash or a spaced hyphen between words becomes a comma. An en dash with no
+/// space around it is a range ("1–5", "06:30Z–09:18Z") and becomes a hyphen.
+fn replace_dashes(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let spaced_hyphen = c == '-'
+            && i > 0
+            && chars[i - 1] == ' '
+            && chars.get(i + 1) == Some(&' ')
+            && i >= 2
+            && chars[i - 2].is_alphanumeric();
+        if c == '\u{2014}' || c == '\u{2013}' || spaced_hyphen {
+            let prev = out.trim_end().chars().last();
+            let next = chars[i + 1..].iter().find(|c| !c.is_whitespace()).copied();
+            let unspaced = i > 0
+                && !chars[i - 1].is_whitespace()
+                && chars.get(i + 1).is_some_and(|n| !n.is_whitespace());
+            if c == '\u{2013}' && unspaced {
+                out.truncate(out.trim_end().len());
+                out.push('-');
+            } else if prev.is_some() && next.is_some() {
+                out.truncate(out.trim_end().len());
+                if !out.ends_with([',', ';', ':']) {
+                    out.push(',');
+                }
+                out.push(' ');
+            }
+            i += 1;
+            while i < chars.len() && chars[i] == ' ' {
+                i += 1;
+            }
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+/// End a sentence at the last clause boundary that fits in `max` characters,
+/// or cap it at a word boundary when none does.
+fn clause_cut(s: &str, max: usize) -> String {
     let min = 60;
     let limit = s.char_indices().nth(max).map(|(i, _)| i).unwrap_or(s.len());
     for boundaries in [
@@ -1404,5 +1681,138 @@ mod tests {
         assert!(!change.copy_replaced_by_link);
         assert!(kept.contains("An old copy"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn long_sentences_keep_their_last_list_item() {
+        // 30 words and over 220 characters: kept whole, not cut at ", and".
+        let body = "# Rollout\n\n## Responsibility\nDiscovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas, and invokes isolated `agy` CLI subprocesses for schema-validated LLM judging and persona simulation.\n";
+        let s = draft_summary(body, "component").unwrap();
+        assert!(s.ends_with("judging and persona simulation."), "{s}");
+        assert!(s.chars().count() > SUMMARY_MAX, "{s}");
+        // The 4.1.1 drafter left the last item out.
+        let old = draft_summary_with(body, "component", Drafter::V41).unwrap();
+        assert!(old.ends_with("with distilled personas."), "{old}");
+    }
+
+    #[test]
+    fn very_long_sentences_end_before_a_colon_then_at_a_clause() {
+        let colon = format!(
+            "# F\n\nDrives the longitudinal learning loop: {}.\n",
+            "extracts evidence, "
+                .repeat(30)
+                .trim_end_matches([',', ' '])
+        );
+        assert_eq!(
+            draft_summary(&colon, "feature").as_deref(),
+            Some("Drives the longitudinal learning loop.")
+        );
+        // A short label before the colon is not a statement of its own.
+        let label = format!(
+            "# F\n\nNote: {}.\n",
+            "word, ".repeat(60).trim_end_matches([',', ' '])
+        );
+        let s = draft_summary(&label, "feature").unwrap();
+        assert!(s.starts_with("Note: word"), "{s}");
+        assert!(s.chars().count() <= SUMMARY_MAX + 1, "{s}");
+        // Over 40 words with no colon still ends at a clause boundary.
+        let words = format!(
+            "# F\n\n{}, and the end.\n",
+            "alpha beta gamma, ".repeat(16).trim_end_matches([',', ' '])
+        );
+        let s = draft_summary(&words, "feature").unwrap();
+        assert!(s.chars().count() <= SUMMARY_MAX + 1, "{s}");
+        assert!(!s.contains("the end"), "{s}");
+    }
+
+    #[test]
+    fn summaries_lose_their_dashes() {
+        assert_eq!(
+            replace_dashes("Screenshots\u{2014}kept apart \u{2014} in one database"),
+            "Screenshots, kept apart, in one database"
+        );
+        assert_eq!(replace_dashes("Phases 1\u{2013}5 run"), "Phases 1-5 run");
+        assert_eq!(
+            replace_dashes("Ran 06:30Z\u{2013}09:18Z over HTTP"),
+            "Ran 06:30Z-09:18Z over HTTP"
+        );
+        assert_eq!(replace_dashes("Fast - and cheap"), "Fast, and cheap");
+        assert_eq!(replace_dashes("A well-known path"), "A well-known path");
+        assert_eq!(
+            draft_summary(
+                "# T\n\nShips the cache \u{2014} a small one.\n",
+                "component"
+            )
+            .as_deref(),
+            Some("Ships the cache, a small one.")
+        );
+    }
+
+    #[test]
+    fn summaries_from_the_4_1_drafter_are_redrafted() {
+        let body = "\n# Rollout\n\n## Responsibility\nDiscovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas, and invokes isolated `agy` CLI subprocesses for schema-validated LLM judging and persona simulation.\n";
+        let old = draft_summary_with(body, "component", Drafter::V41).unwrap();
+        let note = format!("---\ntype: component\nsummary: {}\n---{body}", yq(&old));
+        let (out, change) = upgrade_note(&note, Path::new("components/x/rollout.md"), &names());
+        assert!(change.summary_redrafted);
+        assert!(out.contains("judging and persona simulation.\""), "{out}");
+        // A summary someone wrote is kept.
+        let note = format!("---\ntype: component\nsummary: \"Runs coaching evals.\"\n---{body}");
+        let (_, change) = upgrade_note(&note, Path::new("components/x/rollout.md"), &names());
+        assert!(!change.summary_redrafted);
+    }
+
+    #[test]
+    fn bare_repeated_links_leave_bullets_that_keep_explained_links() {
+        let note = "---\ntype: component\nfeature: \"[[features/auth]]\"\ndepends_on:\n  - \"[[components/auth/a]]\"\n  - \"[[components/auth/b]]\"\n  - \"[[features/billing]]\"\n---\n# Token Store\n\nKeeps tokens.\n\n## Relationships\n- **Depends on**: [[components/auth/a|A]], [[components/auth/b|B]], [[features/billing|Billing]] (`lib/pay.ts`), [[components/other|Other]]\n";
+        let (out, change) =
+            upgrade_note(note, Path::new("components/auth/token-store.md"), &names());
+        assert_eq!(change.relationship_links_removed, 2);
+        assert!(
+            out.ends_with("## Relationships\n- **Depends on**: [[features/billing|Billing]] (`lib/pay.ts`), [[components/other|Other]]\n"),
+            "{out}"
+        );
+        // Running again changes nothing.
+        let (again, change) =
+            upgrade_note(&out, Path::new("components/auth/token-store.md"), &names());
+        assert!(change.is_empty(), "{change:?}");
+        assert_eq!(again, out);
+    }
+
+    #[test]
+    fn a_link_dropped_last_takes_its_separator_with_it() {
+        let note = "---\ntype: component\ndepends_on:\n  - \"[[components/auth/a]]\"\n---\n# T\n\nKeeps tokens.\n\n## Relationships\n- **Depends on**: [[features/billing]] (`pay.ts`), and [[components/auth/a]].\n";
+        let (out, _) = upgrade_note(note, Path::new("components/auth/t.md"), &names());
+        assert!(
+            out.ends_with("- **Depends on**: [[features/billing]] (`pay.ts`)\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn prose_bullets_keep_their_links() {
+        let note = "---\ntype: component\nused_by:\n  - \"[[components/auth/a]]\"\n  - \"[[features/billing]]\"\n---\n# T\n\nKeeps tokens.\n\n## Relationships\n- **Used by**: [[components/auth/a|A]], and every route across [[features/billing|Billing]]\n";
+        let (out, change) = upgrade_note(note, Path::new("components/auth/t.md"), &names());
+        assert_eq!(change.relationship_links_removed, 0);
+        assert!(
+            out.contains("and every route across [[features/billing|Billing]]"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn related_documentation_drops_links_the_properties_hold() {
+        // `related_features` written as slugs becomes links first, then the
+        // body list stops repeating them.
+        let note = "---\ntype: decision\nrelated_features: [auth, billing]\n---\n# Decision: Queue\n\n## Decision\n\nQueue writes.\n\n## Related Documentation\n- [[features/auth|Auth]]\n- [[features/billing|Billing]]\n- [[components/auth/session|Session]]\n";
+        let (out, change) = upgrade_note(note, Path::new("decisions/queue.md"), &names());
+        assert_eq!(change.relationship_bullets_removed, 2);
+        assert!(
+            out.ends_with("## Related Documentation\n- [[components/auth/session|Session]]\n"),
+            "{out}"
+        );
+        // A section left with nothing loses its heading.
+        let only = note.replace("- [[components/auth/session|Session]]\n", "");
+        let (out, _) = upgrade_note(&only, Path::new("decisions/queue.md"), &names());
+        assert!(!out.contains("## Related Documentation"), "{out}");
     }
 }
