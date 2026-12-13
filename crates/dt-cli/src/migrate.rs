@@ -844,18 +844,38 @@ fn has_legacy_mcp_servers(root: &Path) -> bool {
 }
 
 fn collect_cleanup_hints(root: &Path, hints: &mut Vec<String>) {
-    let legacy_claude_skill = root.join(".claude").join("skills").join("doctrack");
-    if std::fs::symlink_metadata(&legacy_claude_skill).is_ok()
-        && !root
-            .join(".agents")
-            .join("skills")
-            .join("doctrack")
-            .exists()
-    {
-        hints.push(
-            "Install the harness-agnostic skill into `.agents/skills/`: `npx skills add liamstar97/doctrack` (then optionally remove `.claude/skills/doctrack`)."
-                .to_string(),
+    // Claude Code loads project skills only from `.claude/skills/`; every other
+    // harness reads `.agents/skills/`. A `.claude/skills/doctrack` link to the
+    // canonical copy is the v4 layout and must be kept.
+    let canonical = root.join(".agents").join("skills").join("doctrack");
+    let claude_skill = root.join(".claude").join("skills").join("doctrack");
+    let canonical_exists = canonical.join("SKILL.md").is_file();
+    let claude_meta = std::fs::symlink_metadata(&claude_skill).ok();
+    let claude_ok = claude_meta.is_some()
+        && matches!(
+            (std::fs::canonicalize(&claude_skill), std::fs::canonicalize(&canonical)),
+            (Ok(a), Ok(b)) if a == b
         );
+
+    if !canonical_exists {
+        if claude_meta.is_some() {
+            hints.push(
+                "Move the doctrack skill to the shared `.agents/skills/` location: `doctrack install-skill --force` writes `.agents/skills/doctrack` and replaces `.claude/skills/doctrack` with a link to it."
+                    .to_string(),
+            );
+        }
+    } else if !claude_ok {
+        match claude_meta {
+            None if root.join(".claude").is_dir() => hints.push(
+                "Claude Code only loads project skills from `.claude/skills/`; run `doctrack install-skill` to link `.claude/skills/doctrack` to `.agents/skills/doctrack`."
+                    .to_string(),
+            ),
+            None => {}
+            Some(_) => hints.push(
+                "`.claude/skills/doctrack` is a separate copy that Claude Code loads instead of `.agents/skills/doctrack`; run `doctrack install-skill --force` to replace it with a link."
+                    .to_string(),
+            ),
+        }
     }
 
     for rel in [

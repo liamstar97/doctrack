@@ -2,7 +2,7 @@
 
 ## Single-Command Install (Binaries + Skill)
 
-Installs `doctrack` + `doctrack-lsp` into `~/.local/bin` and the Agent Skill into `.agents/skills/doctrack/` (project-local, discovered by Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, Antigravity, Windsurf, Amp, and Cline):
+Installs `doctrack` + `doctrack-lsp` into `~/.local/bin` and the Agent Skill into `.agents/skills/doctrack/` (project-local, read by Codex, Cursor, Gemini CLI, Copilot, OpenCode, Antigravity, Amp, and Cline), plus a relative symlink `.claude/skills/doctrack` → `../../.agents/skills/doctrack` because Claude Code loads project skills only from `.claude/skills/`:
 
 ```bash
 # Node.js / npx (no npm account or Rust required)
@@ -16,7 +16,7 @@ irm https://raw.githubusercontent.com/liamstar97/doctrack/main/install.ps1 | iex
 ```
 
 Flags:
-- `-g` / `--global` (PowerShell: `-Global`): install the skill globally into `~/.agents/skills/doctrack/`
+- `-g` / `--global` (PowerShell: `-Global`): install the skill globally into `~/.agents/skills/doctrack/` (and link `~/.claude/skills/doctrack` to it)
 - `--no-lsp` (PowerShell: `-NoLsp`): skip installing `doctrack-lsp`
 - `--binaries-only` (PowerShell: `-BinariesOnly`): install binaries only
 
@@ -25,9 +25,23 @@ Flags:
 If `doctrack` is already installed, run:
 
 ```bash
-doctrack install-skill           # project-local .agents/skills/doctrack/
-doctrack install-skill --global  # global ~/.agents/skills/doctrack/
+doctrack install-skill           # project-local .agents/skills/doctrack/ + .claude/skills/doctrack link
+doctrack install-skill --global  # global ~/.agents/skills/doctrack/ + ~/.claude/skills/doctrack link
 ```
+
+### Skill layout
+
+One canonical copy lives in `.agents/skills/doctrack/`; `.claude/skills/doctrack` is a committed relative symlink to it, so every harness sees the same files and updates touch one place. `install-skill`:
+
+- creates the link when it is missing and leaves a correct link alone;
+- leaves a different link or a separate copy (for example a v3 `.claude/skills/doctrack`) in place and says so; `--force` replaces it with the link;
+- links even when `.agents/skills/doctrack` is itself a symlink it won't overwrite;
+- copies the files instead where symlinks can't be created (Windows without Developer Mode);
+- skips the link with `--no-claude-link`, and never links for `--dir` installs.
+
+`setup-hooks claude` (or `auto` with a `.claude/` directory) also creates the link when `.agents/skills/doctrack` exists. Commit both paths; if a `.gitignore` ignores `.claude/` or `.agents/`, un-ignore `.claude/skills/` and `.agents/skills/`.
+
+`npx skills add liamstar97/doctrack` writes only `.agents/skills/doctrack/`; run `doctrack install-skill` afterwards (or create the link yourself) so Claude Code loads the skill.
 
 Or install only the Markdown skill files via `skills.sh`:
 
