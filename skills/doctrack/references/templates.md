@@ -55,7 +55,7 @@ tags:
 
 | Source File | Feature | Component |
 |------------|---------|-----------|
-| src/auth/session.rs | auth | [[components/auth/session-manager|Session Manager]] |
+| src/auth/session.rs | auth | [[components/auth/session-manager\|Session Manager]] |
 ```
 
 `doctrack` reads registry tables in any note, so moving the table out of `_project.md` keeps code↔doc links intact.
@@ -308,6 +308,8 @@ Obsidian treats a quoted wikilink in frontmatter as a real link: it appears in t
 - Quote every link in a property: `feature: "[[features/auth]]"`. An unquoted `[[...]]` is a YAML list, not a link.
 - Use lists for many-valued relationships (`depends_on`, `used_by`, `implements`, `related`, `related_features`, `implementors`, `consumers`, `supersedes`, `superseded_by`). Keep `feature` a single link on components. On a feature note, `feature` stays the plain slug, since it is the note's own id.
 - `aliases` holds the note's display title when it differs from the file name. Aliases show up in Obsidian's link suggestions and quick switcher. Obsidian inserts `[[path|Alias]]` from a suggestion, and doctrack does not resolve a bare `[[Alias]]`, so write links with the path. `doctrack validate` warns when two notes share an alias.
+- In a table, write a link with an alias as `[[path\|Alias]]`. A bare `|` ends the cell, so Obsidian and GitHub split the link across two cells and it breaks. `doctrack validate` warns about these and `doctrack migrate --vault-only` escapes them.
+- `generated: true` marks a note that a script or tool writes, such as a file registry or an endpoint inventory. Keep the audience tag that says who reads it (usually `agent`). The generator also writes `generated_hash: "sha256:<hex>"`, the SHA-256 of the body after the frontmatter with line endings as `\n` and outer whitespace trimmed. `doctrack validate` skips the summary length check on generated notes and warns when the body no longer matches the hash, which means someone edited it by hand. `doctrack migrate --vault-only` records a missing hash from the current body.
 - `summary` is one sentence, under about 200 characters, written to the rules in [writing.md](writing.md). Bases views and `doctrack search` show it. `doctrack migrate` drafts summaries from each note's first paragraph; review and rewrite the drafts.
 - `.doctrack/_views.base` holds vault-wide views (components by feature, decisions, features, notes not updated in 90 days). Embed one view with `![[_views.base#View name]]`, or put a ```` ```base ```` block in a note; inside an embedded base, `this.file` is the embedding note.
 

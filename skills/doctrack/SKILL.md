@@ -30,16 +30,16 @@ Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsid
 | **Decisions** | `decisions/{name}.md` | Why choices were made + rejected alternatives | Agent + Human |
 | **Interfaces** | `interfaces/{name}.md` | Contracts and boundaries between modules | Agent + Human |
 | **Guides** | `guides/{name}.md` | Procedural workflows only (setup, build, test) | Human |
-| **Specs** | `specs/{name}.md` | Machine-readable specs (OpenAPI, schemas) | Machine |
+| **Specs** | `specs/{name}.md` | Machine-readable specs (OpenAPI, schemas) | Agent |
 | **References** | `references/{name}.md` | Links to pre-existing repo docs (not copies) | Agent |
 
 **Rules for every note:**
-- **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Avoid orphan notes. Put structural relationships in quoted link properties (`feature: "[[features/auth]]"`, `depends_on`, `used_by`, `implements`) and give each note an `aliases` title and a one-line `summary`, as in [references/templates.md](references/templates.md) "Properties and Links". Obsidian's graph, backlinks and the Bases views in `_views.base` read those properties.
+- **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Inside a table, escape the pipe: `[[path\|Display]]`, or the link splits across two cells. Avoid orphan notes. Put structural relationships in quoted link properties (`feature: "[[features/auth]]"`, `depends_on`, `used_by`, `implements`) and give each note an `aliases` title and a one-line `summary`, as in [references/templates.md](references/templates.md) "Properties and Links". Obsidian's graph, backlinks and the Bases views in `_views.base` read those properties.
 - **Mermaid for all diagrams:** Never use ASCII art. Use `class A,B internal-link;` with node labels matching note paths or titles for clickable graph links (`doctrack validate` warns about ones that match no note). **Never** put `[[wikilinks]]` or `#hex` colors (`#e1f5fe`) inside Mermaid code fences (Obsidian turns `#hex` into spurious tags).
 - **Controlled `doctrack/` tag taxonomy:** Every note carries three frontmatter tags:
   - `doctrack/type/{index|feature|component|concept|decision|interface|guide|spec|reference}`
   - `doctrack/status/{active|accepted|rejected|superseded|deprecated|draft}`
-  - `doctrack/audience/{agent|human|machine}` *(legacy `doctrack/audience/claude` is accepted in unmigrated vaults)*
+  - `doctrack/audience/{agent|human}` *(legacy `doctrack/audience/claude` is accepted in unmigrated vaults)*. Audience says who reads a note. A note that a script or tool writes also gets `generated: true`, as in [references/templates.md](references/templates.md) "Properties and Links".
   - Optional: `doctrack/project/{name}`, `doctrack/package/{name}`. Never invent domain-specific tags.
 - **Accurate file references:** Put full project-relative paths in YAML `files:` and the File Registry table (`references/file-registry.md`, or `_project.md` in small projects). Keep illustrative/non-existent example filenames inside fenced code blocks (not inline backticks in prose, which the indexer treats as real file references).
 

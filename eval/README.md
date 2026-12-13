@@ -61,13 +61,14 @@ Every check works on the files themselves. None of them use the doctrack under t
 | `code_names_missing` | lower | Symbol-shaped code spans in note prose (`camelCase`, `PascalCase`, `snake_case`, `name()`) that appear nowhere in the tracked source. |
 | `relationship_links_repeated` | lower | Links in a frontmatter link property that a Relationships, Dependencies or Related section lists again with nothing added. A link followed by its own explanation, such as the files it uses, is not counted. |
 | `broken_wikilinks` | lower | Wikilinks that resolve to no note or vault file by path, file name or alias. |
+| `table_links_unescaped_pipe` | lower | Wikilinks in table rows written `[[a|b]]` instead of `[[a\|b]]`. The bare pipe ends the cell, so the link breaks across two cells in Obsidian and on GitHub. |
 | `prose_dashes` | lower | Rule 13 of `skills/doctrack/references/writing.md`: em dashes, en dashes and spaced hyphens in prose and summaries. |
 | `prose_arrows` | lower | Rule 33: arrows used as words in prose. |
 | `long_sentences` | lower | Rule 28: sentences over 40 words. |
 | `prose_words` | info | Words the writing checks read. Divide by it when a change adds or removes a lot of text. |
 | `notes` | info | Notes in the vault, by type in the JSON. |
 
-Prose means note bodies without frontmatter, fenced blocks (code, Mermaid, Bases), inline code, headings and tables. The writing checks also read `summary`.
+Prose means note bodies without frontmatter, fenced blocks (code, Mermaid, Bases), inline code, headings and tables. The writing checks also read `summary`. Notes marked `generated: true` are skipped by the writing checks and by `summaries_over_40_words`, since a generator, not a person, writes their text.
 
 Each check returns up to five examples. A regression prints them, and the JSON report keeps them.
 

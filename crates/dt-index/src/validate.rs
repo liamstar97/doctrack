@@ -34,6 +34,12 @@ pub enum IssueKind {
     /// A `summary` property longer than `SUMMARY_MAX_WORDS` words. doctrack
     /// never cuts a summary to fit, so a long one is a note to rewrite.
     LongSummary,
+    /// A wikilink in a table row whose `|alias` pipe is not escaped, so the
+    /// table splits the link across two cells.
+    TableLinkPipe,
+    /// A `generated: true` note whose body no longer matches its
+    /// `generated_hash`, or that has no hash to check.
+    GeneratedEdited,
 }
 
 /// The most words a `summary` should have. Rule 28 of the writing rules calls
@@ -185,7 +191,14 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
     check_mermaid(&vault_note.body, &mut issues);
     check_mermaid_links(index, &vault_note.body, &mut issues);
     check_registry(index, &vault_note.body, &mut issues);
-    check_summary(vault_note.frontmatter.summary.as_deref(), &mut issues);
+    check_table_links(&vault_note.body, &mut issues);
+    if vault_note.frontmatter.generated {
+        // A generated note's prose is the generator's to fix, so the writing
+        // checks skip it. What matters is that nobody edited it by hand.
+        check_generated(&vault_note.frontmatter, &vault_note.body, &mut issues);
+    } else {
+        check_summary(vault_note.frontmatter.summary.as_deref(), &mut issues);
+    }
     check_aliases(
         index,
         note_path,
@@ -200,6 +213,34 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
         unchecked_file_refs,
         wikilinks: vault_note.wikilinks.len(),
     })
+}
+
+/// Warn on each table-row wikilink whose alias pipe is not escaped.
+fn check_table_links(body: &str, issues: &mut Vec<ValidationIssue>) {
+    for (line, link) in crate::vault::unescaped_table_links(body) {
+        let fixed = link.replacen('|', "\\|", 1);
+        issues.push(ValidationIssue {
+            severity: IssueSeverity::Warning,
+            kind: IssueKind::TableLinkPipe,
+            message: format!(
+                "UNESCAPED TABLE LINK: body line {line} `{link}`: the `|` ends the table cell, so the link breaks. Write `{fixed}` (`doctrack migrate --vault-only` fixes it)"
+            ),
+        });
+    }
+}
+
+/// Warn when a generated note's body no longer matches `generated_hash`.
+fn check_generated(fm: &crate::vault::Frontmatter, body: &str, issues: &mut Vec<ValidationIssue>) {
+    let message = match fm.generated_hash.as_deref().map(str::trim) {
+        None | Some("") => "GENERATED NOTE WITHOUT HASH: `generated: true` but no `generated_hash`, so hand edits can't be caught. Have the generator write it, or run `doctrack migrate --vault-only` to record the current body".to_string(),
+        Some(h) if h == crate::vault::generated_body_hash(body) => return,
+        Some(_) => "HAND-EDITED GENERATED NOTE: the body no longer matches `generated_hash`. Regenerate the note, or remove `generated: true` and `generated_hash` to keep the edits".to_string(),
+    };
+    issues.push(ValidationIssue {
+        severity: IssueSeverity::Warning,
+        kind: IssueKind::GeneratedEdited,
+        message,
+    });
 }
 
 /// Warn when the `summary` property runs past `SUMMARY_MAX_WORDS` words.
@@ -417,15 +458,24 @@ fn check_tags(tags: &[String], issues: &mut Vec<ValidationIssue>) {
         } else if tag.starts_with("doctrack/status/") {
             has_status = true;
         } else if let Some(audience) = tag.strip_prefix("doctrack/audience/") {
-            // Accept both v4 `agent` and legacy `claude`, plus `human` and `machine`.
-            if matches!(audience, "agent" | "claude" | "human" | "machine") {
+            // Accept v4 `agent` and legacy `claude`, plus `human`.
+            if matches!(audience, "agent" | "claude" | "human") {
                 has_audience = true;
+            } else if audience == "machine" {
+                // Never part of the taxonomy. Audience says who reads a note;
+                // `generated: true` says a tool writes it.
+                has_audience = true;
+                issues.push(ValidationIssue {
+                    severity: IssueSeverity::Warning,
+                    kind: IssueKind::StrayTag,
+                    message: "STRAY TAG: `doctrack/audience/machine` is not an audience. Use `doctrack/audience/agent`, and `generated: true` if a tool writes the note (`doctrack migrate --vault-only` does both)".to_string(),
+                });
             } else {
                 issues.push(ValidationIssue {
                     severity: IssueSeverity::Warning,
                     kind: IssueKind::StrayTag,
                     message: format!(
-                        "STRAY TAG: `{tag}` — expected doctrack/audience/{{agent|human|machine}}"
+                        "STRAY TAG: `{tag}`: expected doctrack/audience/{{agent|human}}"
                     ),
                 });
             }
@@ -738,6 +788,60 @@ fn check_aliases(
 #[cfg(test)]
 mod mermaid_tests {
     use super::*;
+
+    #[test]
+    fn unescaped_table_links_warn() {
+        let mut issues = Vec::new();
+        check_table_links("| [[a\\|A]] | ok |\n", &mut issues);
+        assert!(issues.is_empty());
+        check_table_links("\n| [[a|A]] | broken |\n", &mut issues);
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].kind, IssueKind::TableLinkPipe);
+        assert!(issues[0].message.contains("line 2 `[[a|A]]`"));
+        assert!(issues[0].message.contains("`[[a\\|A]]`"));
+    }
+
+    #[test]
+    fn generated_notes_warn_on_hand_edits() {
+        let body = "\n# Inventory\n\n| a | b |\n";
+        let fm = |hash: Option<String>| crate::vault::Frontmatter {
+            generated: true,
+            generated_hash: hash,
+            ..Default::default()
+        };
+        let mut issues = Vec::new();
+        check_generated(
+            &fm(Some(crate::vault::generated_body_hash(body))),
+            body,
+            &mut issues,
+        );
+        assert!(issues.is_empty());
+        check_generated(
+            &fm(Some(crate::vault::generated_body_hash("other"))),
+            body,
+            &mut issues,
+        );
+        assert_eq!(issues.len(), 1);
+        assert!(issues[0].message.starts_with("HAND-EDITED GENERATED NOTE"));
+        check_generated(&fm(None), body, &mut issues);
+        assert!(issues[1].message.starts_with("GENERATED NOTE WITHOUT HASH"));
+        assert!(issues.iter().all(|i| i.kind == IssueKind::GeneratedEdited));
+    }
+
+    #[test]
+    fn machine_audience_is_a_stray_tag() {
+        let mut issues = Vec::new();
+        let tags = [
+            "doctrack/type/spec",
+            "doctrack/status/active",
+            "doctrack/audience/machine",
+        ]
+        .map(String::from);
+        check_tags(&tags, &mut issues);
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].kind, IssueKind::StrayTag);
+        assert!(issues[0].message.contains("generated: true"));
+    }
 
     #[test]
     fn summaries_over_40_words_warn() {

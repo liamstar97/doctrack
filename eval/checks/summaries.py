@@ -86,7 +86,7 @@ def drop_end(ctx: Context) -> Result:
        direction=LOWER, group="summaries")
 def over_40(ctx: Context) -> Result:
     bad = [(n.path, len(n.summary.split())) for n in ctx.notes
-           if n.summary and len(n.summary.split()) > 40]
+           if n.summary and not n.generated and len(n.summary.split()) > 40]
     return Result(len(bad), examples(f"{p}: {w} words" for p, w in sorted(bad, key=lambda b: -b[1])))
 
 

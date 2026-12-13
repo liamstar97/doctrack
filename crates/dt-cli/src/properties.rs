@@ -89,6 +89,13 @@ pub struct NoteUpgrade {
     pub relationship_links_removed: usize,
     /// A full copy of a repo doc was replaced by a note that links to it.
     pub copy_replaced_by_link: bool,
+    /// Table-row wikilinks whose alias pipe was escaped (`[[a|b]]` to `[[a\|b]]`).
+    pub table_links_escaped: usize,
+    /// `doctrack/audience/machine` became `doctrack/audience/agent` plus `generated: true`.
+    pub machine_retagged: bool,
+    /// `generated_hash` was written for a generated note (new, or refreshed
+    /// after this upgrade changed a body that still matched its old hash).
+    pub generated_hash_written: bool,
 }
 
 impl NoteUpgrade {
@@ -111,6 +118,10 @@ pub struct VaultUpgrade {
     /// Links dropped from inside relationship bullets that stay.
     pub relationship_links_removed: usize,
     pub copies_replaced: usize,
+    pub table_links_escaped: usize,
+    pub table_link_notes: usize,
+    pub machine_retagged: usize,
+    pub generated_hashes_written: usize,
     pub views_written: bool,
 }
 
@@ -165,6 +176,10 @@ pub fn upgrade_vault(vault_root: &Path, dry_run: bool) -> Result<VaultUpgrade> {
         );
         report.relationship_links_removed += change.relationship_links_removed;
         report.copies_replaced += usize::from(change.copy_replaced_by_link);
+        report.table_links_escaped += change.table_links_escaped;
+        report.table_link_notes += usize::from(change.table_links_escaped > 0);
+        report.machine_retagged += usize::from(change.machine_retagged);
+        report.generated_hashes_written += usize::from(change.generated_hash_written);
         if !dry_run {
             std::fs::write(path, updated)?;
         }
@@ -289,12 +304,94 @@ fn yq(s: &str) -> String {
 /// Upgrade one note. Returns the new content and what changed. Only the
 /// frontmatter is rewritten; notes without frontmatter are left alone.
 pub fn upgrade_note(content: &str, rel_path: &Path, names: &NameIndex) -> (String, NoteUpgrade) {
-    if let Some(linked) = replace_copy_with_link(content, rel_path, names) {
+    let (out, change) = if let Some(linked) = replace_copy_with_link(content, rel_path, names) {
         let (out, mut change) = upgrade_note_inner(&linked, rel_path, names);
         change.copy_replaced_by_link = true;
-        return (out, change);
+        (out, change)
+    } else {
+        upgrade_note_inner(content, rel_path, names)
+    };
+    finish_note(content, out, change)
+}
+
+/// Upgrades that touch every note, with or without frontmatter: escape table
+/// link pipes, retire `doctrack/audience/machine`, and keep `generated_hash`
+/// true to the body. `original` is the note before any upgrade.
+fn finish_note(original: &str, content: String, mut change: NoteUpgrade) -> (String, NoteUpgrade) {
+    let (fm_range, body) = split(&content);
+    let (new_body, escaped) = dt_index::vault::escape_table_link_pipes(body);
+    change.table_links_escaped = escaped;
+    let Some((fm_start, fm_end)) = fm_range else {
+        if escaped == 0 {
+            return (content, change);
+        }
+        return (new_body, change);
+    };
+
+    let fm = &content[fm_start..fm_end];
+    let mut lines: Vec<String> = fm.split('\n').map(str::to_string).collect();
+    let value: serde_yaml::Value = serde_yaml::from_str(fm).unwrap_or(serde_yaml::Value::Null);
+    let mut generated = value.get("generated").is_some_and(|v| {
+        v.as_bool().unwrap_or_else(|| {
+            v.as_str()
+                .is_some_and(|s| matches!(s.trim().to_lowercase().as_str(), "true" | "yes"))
+        })
+    });
+
+    // `doctrack/audience/machine` was never an audience. Whoever used it meant
+    // a note that a tool writes, which is what `generated: true` says.
+    for line in lines.iter_mut() {
+        let t = line.trim();
+        if t == "- doctrack/audience/machine" || t == "doctrack/audience/machine" {
+            *line = line.replace("doctrack/audience/machine", "doctrack/audience/agent");
+            change.machine_retagged = true;
+        }
     }
-    upgrade_note_inner(content, rel_path, names)
+    if change.machine_retagged && !generated {
+        lines.retain(|l| !l.starts_with("generated:"));
+        lines.push("generated: true".to_string());
+        generated = true;
+    }
+
+    // Keep `generated_hash` true to the body. A missing hash records the
+    // current body. A hash that matched the body before this upgrade is
+    // refreshed, since doctrack, not a person, made the change. A hash that
+    // already failed to match is a hand edit and stays, so validate warns.
+    if generated {
+        let old_hash = value
+            .get("generated_hash")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let (_, original_body) = split(original);
+        let want = dt_index::vault::generated_body_hash(&new_body);
+        let refresh = match &old_hash {
+            None => true,
+            Some(h) => *h != want && *h == dt_index::vault::generated_body_hash(original_body),
+        };
+        if refresh {
+            lines.retain(|l| !l.starts_with("generated_hash:"));
+            lines.push(format!("generated_hash: {}", yq(&want)));
+            change.generated_hash_written = true;
+        }
+    }
+
+    if escaped == 0 && !change.machine_retagged && !change.generated_hash_written {
+        return (content, change);
+    }
+    while lines.last().is_some_and(|l| l.trim().is_empty()) && lines.len() > 1 {
+        lines.pop();
+    }
+    let mut out = String::with_capacity(content.len() + 128);
+    out.push_str(&content[..fm_start]);
+    out.push_str(&lines.join("\n"));
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    let body_start = content.len() - body.len();
+    out.push_str(&content[fm_end + 1..body_start]);
+    out.push_str(&new_body);
+    (out, change)
 }
 
 fn upgrade_note_inner(content: &str, rel_path: &Path, names: &NameIndex) -> (String, NoteUpgrade) {
@@ -1492,6 +1589,60 @@ mod tests {
             upgrade_note(&once, Path::new("components/auth/token-store.md"), &names());
         assert!(change.is_empty(), "{change:?}");
         assert_eq!(once, twice);
+    }
+
+    #[test]
+    fn migrate_escapes_table_links_in_any_note() {
+        let note = "---\ntype: index\n---\n# P\n\n| F | Note |\n|---|---|\n| auth | [[features/auth|Auth]] |\n";
+        let (out, change) = upgrade_note(note, Path::new("_project.md"), &names());
+        assert_eq!(change.table_links_escaped, 1);
+        assert!(out.ends_with("| auth | [[features/auth\\|Auth]] |\n"));
+        assert!(out.starts_with("---\ntype: index\n") && out.contains("\n---\n# P\n"));
+        let (again, change) = upgrade_note(&out, Path::new("_project.md"), &names());
+        assert!(change.is_empty(), "{change:?}");
+        assert_eq!(out, again);
+        // Notes without frontmatter are repaired too.
+        let bare = "| [[a|A]] |\n";
+        let (out, change) = upgrade_note(bare, Path::new("x.md"), &names());
+        assert_eq!(change.table_links_escaped, 1);
+        assert_eq!(out, "| [[a\\|A]] |\n");
+    }
+
+    #[test]
+    fn migrate_retires_machine_audience() {
+        let note = "---\ntype: spec\ntags:\n  - doctrack/type/spec\n  - doctrack/audience/machine\n---\n# Routes\n\n| Path | Owner |\n|---|---|\n| /a | [[features/auth|auth]] |\n";
+        let (out, change) = upgrade_note(note, Path::new("specs/routes.md"), &names());
+        assert!(change.machine_retagged);
+        assert!(change.generated_hash_written);
+        assert_eq!(change.table_links_escaped, 1);
+        assert!(out.contains("  - doctrack/audience/agent\n"));
+        assert!(!out.contains("machine"));
+        assert!(out.contains("generated: true\ngenerated_hash: \"sha256:"));
+        // The hash matches the repaired body, so validate stays quiet.
+        let (_, body) = split(&out);
+        assert!(out.contains(&dt_index::vault::generated_body_hash(body)));
+        let (again, change) = upgrade_note(&out, Path::new("specs/routes.md"), &names());
+        assert!(change.is_empty(), "{change:?}");
+        assert_eq!(out, again);
+    }
+
+    #[test]
+    fn migrate_keeps_the_hash_of_a_hand_edited_generated_note() {
+        let body = "\n# Inventory\n\n| a | [[features/auth|Auth]] |\n";
+        let clean = format!(
+            "---\ntype: reference\ngenerated: true\ngenerated_hash: \"{}\"\n---{body}",
+            dt_index::vault::generated_body_hash(body)
+        );
+        // doctrack's own repair refreshes a hash that still matched.
+        let (out, change) = upgrade_note(&clean, Path::new("references/x.md"), &names());
+        assert!(change.generated_hash_written);
+        let (_, new_body) = split(&out);
+        assert!(out.contains(&dt_index::vault::generated_body_hash(new_body)));
+        // A body someone edited keeps its old hash, so validate warns.
+        let edited = clean.replace("# Inventory", "# Inventory, edited");
+        let (out, change) = upgrade_note(&edited, Path::new("references/x.md"), &names());
+        assert!(!change.generated_hash_written);
+        assert!(out.contains(&dt_index::vault::generated_body_hash(body)));
     }
 
     #[test]

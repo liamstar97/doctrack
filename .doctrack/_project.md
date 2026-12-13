@@ -46,13 +46,13 @@ Current phase: **complete**
 
 | Feature | Note | Description | Status |
 |---------|------|-------------|--------|
-| dt-index | [[features/dt-index|dt-index]] | Tree-sitter symbol extraction, vault parsing, 3-tier linking, cache, validation | active |
-| dt-watch | [[features/dt-watch|dt-watch]] | Debounced filesystem watcher driving incremental index updates | active |
-| dt-cli | [[features/dt-cli|dt-cli]] | CLI-first `doctrack` binary: queries, `mv`, `setup-hooks`, and `migrate` | active |
-| dt-lsp | [[features/dt-lsp|dt-lsp]] | tower-lsp editor server for hover, go-to-definition, diagnostics | active |
-| doctrack-skill | [[features/doctrack-skill|doctrack-skill]] | Harness-agnostic skill (`SKILL.md` + `references/`) for init and refresh | active |
-| vault-evaluator | [[features/vault-evaluator|vault-evaluator]] | Benchmark scorer for vault coverage, density, tags, and Mermaid | active |
-| vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] | Runs a doctrack binary on a pinned project and fails CI when a vault score gets worse | active |
+| dt-index | [[features/dt-index\|dt-index]] | Tree-sitter symbol extraction, vault parsing, 3-tier linking, cache, validation | active |
+| dt-watch | [[features/dt-watch\|dt-watch]] | Debounced filesystem watcher driving incremental index updates | active |
+| dt-cli | [[features/dt-cli\|dt-cli]] | CLI-first `doctrack` binary: queries, `mv`, `setup-hooks`, and `migrate` | active |
+| dt-lsp | [[features/dt-lsp\|dt-lsp]] | tower-lsp editor server for hover, go-to-definition, diagnostics | active |
+| doctrack-skill | [[features/doctrack-skill\|doctrack-skill]] | Harness-agnostic skill (`SKILL.md` + `references/`) for init and refresh | active |
+| vault-evaluator | [[features/vault-evaluator\|vault-evaluator]] | Benchmark scorer for vault coverage, density, tags, and Mermaid | active |
+| vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] | Runs a doctrack binary on a pinned project and fails CI when a vault score gets worse | active |
 
 ## Views
 
@@ -70,49 +70,49 @@ Current phase: **complete**
 
 | Source File | Feature | Component |
 |-------------|---------|-----------|
-| `crates/dt-index/src/lib.rs` | dt-index | [[components/dt-index/index-store|Index Store]] |
-| `crates/dt-index/src/index.rs` | dt-index | [[components/dt-index/index-store|Index Store]] |
-| `crates/dt-index/src/gitignore.rs` | dt-index | [[components/dt-index/index-store|Index Store]] |
-| `crates/dt-index/src/cache.rs` | dt-index | [[components/dt-index/symbol-cache|Symbol Cache]] |
-| `crates/dt-index/src/validate.rs` | dt-index | [[components/dt-index/vault-validator|Vault Validator]] |
-| `crates/dt-index/src/vault.rs` | dt-index | [[components/dt-index/vault-parser|Vault Parser]] |
-| `crates/dt-index/src/symbols.rs` | dt-index | [[components/dt-index/symbol-extractor|Symbol Extractor]] |
-| `crates/dt-index/src/matching.rs` | dt-index | [[components/dt-index/doc-matcher|Doc Matcher]] |
-| `crates/dt-index/tests/index_integration.rs` | dt-index | [[components/dt-index/index-integration-tests|Index Integration Tests]] |
-| `crates/dt-watch/src/lib.rs` | dt-watch | [[components/dt-watch/debounced-watcher|Debounced Watcher]] |
-| `crates/dt-watch/src/watcher.rs` | dt-watch | [[components/dt-watch/debounced-watcher|Debounced Watcher]] |
-| `crates/dt-cli/build.rs` | dt-cli | [[components/dt-cli/cli-entrypoint|CLI Entrypoint]] |
-| `crates/dt-cli/src/lib.rs` | dt-cli | [[components/dt-cli/cli-entrypoint|CLI Entrypoint]] |
-| `crates/dt-cli/src/main.rs` | dt-cli | [[components/dt-cli/cli-entrypoint|CLI Entrypoint]] |
-| `crates/dt-cli/src/commands.rs` | dt-cli | [[components/dt-cli/commands|CLI Commands]] |
-| `crates/dt-cli/src/install_skill.rs` | dt-cli | [[components/dt-cli/install-skill|Skill Installer and Release Distribution]] |
-| `crates/dt-cli/src/merge_driver.rs` | dt-cli | [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]] |
-| `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover|Note Mover]] |
-| `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
-| `crates/dt-cli/src/migrate.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
-| `crates/dt-cli/src/properties.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
-| `crates/dt-cli/src/update_check.rs` | dt-cli | [[components/dt-cli/update-check|Release Update Checker and Skill Drift Detection]] |
-| `crates/dt-cli/tests/cli_integration.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
-| `crates/dt-lsp/build.rs` | dt-lsp | [[components/dt-lsp/lsp-server|LSP Server]] |
-| `crates/dt-lsp/src/main.rs` | dt-lsp | [[components/dt-lsp/lsp-server|LSP Server]] |
-| `crates/dt-lsp/src/server.rs` | dt-lsp | [[components/dt-lsp/lsp-server|LSP Server]] |
-| `crates/dt-lsp/src/capabilities.rs` | dt-lsp | [[components/dt-lsp/lsp-server|LSP Server]] |
-| `crates/dt-lsp/src/hover.rs` | dt-lsp | [[components/dt-lsp/hover-and-definition|Hover and Definition]] |
-| `crates/dt-lsp/src/definition.rs` | dt-lsp | [[components/dt-lsp/hover-and-definition|Hover and Definition]] |
-| `crates/dt-lsp/src/diagnostics.rs` | dt-lsp | [[components/dt-lsp/vault-diagnostics|Vault Diagnostics]] |
-| `scripts/evaluate_vault.py` | vault-evaluator | [[features/vault-evaluator|vault-evaluator]] |
-| `eval/run.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/doctrack_eval/cli.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/doctrack_eval/core.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/doctrack_eval/fixtures.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/checks/summaries.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/checks/file_refs.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/checks/structure.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/checks/coverage.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/checks/code_names.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/checks/writing.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `eval/tests/test_checks.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
-| `skills/doctrack/SKILL.md` | doctrack-skill | [[features/doctrack-skill|doctrack-skill]] |
+| `crates/dt-index/src/lib.rs` | dt-index | [[components/dt-index/index-store\|Index Store]] |
+| `crates/dt-index/src/index.rs` | dt-index | [[components/dt-index/index-store\|Index Store]] |
+| `crates/dt-index/src/gitignore.rs` | dt-index | [[components/dt-index/index-store\|Index Store]] |
+| `crates/dt-index/src/cache.rs` | dt-index | [[components/dt-index/symbol-cache\|Symbol Cache]] |
+| `crates/dt-index/src/validate.rs` | dt-index | [[components/dt-index/vault-validator\|Vault Validator]] |
+| `crates/dt-index/src/vault.rs` | dt-index | [[components/dt-index/vault-parser\|Vault Parser]] |
+| `crates/dt-index/src/symbols.rs` | dt-index | [[components/dt-index/symbol-extractor\|Symbol Extractor]] |
+| `crates/dt-index/src/matching.rs` | dt-index | [[components/dt-index/doc-matcher\|Doc Matcher]] |
+| `crates/dt-index/tests/index_integration.rs` | dt-index | [[components/dt-index/index-integration-tests\|Index Integration Tests]] |
+| `crates/dt-watch/src/lib.rs` | dt-watch | [[components/dt-watch/debounced-watcher\|Debounced Watcher]] |
+| `crates/dt-watch/src/watcher.rs` | dt-watch | [[components/dt-watch/debounced-watcher\|Debounced Watcher]] |
+| `crates/dt-cli/build.rs` | dt-cli | [[components/dt-cli/cli-entrypoint\|CLI Entrypoint]] |
+| `crates/dt-cli/src/lib.rs` | dt-cli | [[components/dt-cli/cli-entrypoint\|CLI Entrypoint]] |
+| `crates/dt-cli/src/main.rs` | dt-cli | [[components/dt-cli/cli-entrypoint\|CLI Entrypoint]] |
+| `crates/dt-cli/src/commands.rs` | dt-cli | [[components/dt-cli/commands\|CLI Commands]] |
+| `crates/dt-cli/src/install_skill.rs` | dt-cli | [[components/dt-cli/install-skill\|Skill Installer and Release Distribution]] |
+| `crates/dt-cli/src/merge_driver.rs` | dt-cli | [[components/dt-cli/merge-driver\|Semantic Vault Merge Driver]] |
+| `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover\|Note Mover]] |
+| `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |
+| `crates/dt-cli/src/migrate.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |
+| `crates/dt-cli/src/properties.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |
+| `crates/dt-cli/src/update_check.rs` | dt-cli | [[components/dt-cli/update-check\|Release Update Checker and Skill Drift Detection]] |
+| `crates/dt-cli/tests/cli_integration.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |
+| `crates/dt-lsp/build.rs` | dt-lsp | [[components/dt-lsp/lsp-server\|LSP Server]] |
+| `crates/dt-lsp/src/main.rs` | dt-lsp | [[components/dt-lsp/lsp-server\|LSP Server]] |
+| `crates/dt-lsp/src/server.rs` | dt-lsp | [[components/dt-lsp/lsp-server\|LSP Server]] |
+| `crates/dt-lsp/src/capabilities.rs` | dt-lsp | [[components/dt-lsp/lsp-server\|LSP Server]] |
+| `crates/dt-lsp/src/hover.rs` | dt-lsp | [[components/dt-lsp/hover-and-definition\|Hover and Definition]] |
+| `crates/dt-lsp/src/definition.rs` | dt-lsp | [[components/dt-lsp/hover-and-definition\|Hover and Definition]] |
+| `crates/dt-lsp/src/diagnostics.rs` | dt-lsp | [[components/dt-lsp/vault-diagnostics\|Vault Diagnostics]] |
+| `scripts/evaluate_vault.py` | vault-evaluator | [[features/vault-evaluator\|vault-evaluator]] |
+| `eval/run.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/doctrack_eval/cli.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/doctrack_eval/core.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/doctrack_eval/fixtures.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/checks/summaries.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/checks/file_refs.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/checks/structure.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/checks/coverage.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/checks/code_names.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/checks/writing.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/tests/test_checks.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `skills/doctrack/SKILL.md` | doctrack-skill | [[features/doctrack-skill\|doctrack-skill]] |
 
 ## Core Symbol Map
 

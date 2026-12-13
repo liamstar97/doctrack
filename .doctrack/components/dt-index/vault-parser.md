@@ -30,7 +30,7 @@ Parses `.doctrack/` markdown notes into structured `VaultNote` records containin
 
 ## Internal Logic
 
-`parse_vault` walks `.doctrack/` skipping `VAULT_SKIP_DIRS` (checked by `is_vault_internal`) and delegates each markdown file to `parse_note`. `parse_note` splits YAML via `split_frontmatter`, falls back from `fm.title` to `extract_h1` to filename stem, and runs `strip_fenced_blocks` so Mermaid diagrams and fenced examples never manufacture links. `extract_wikilinks` strips `|alias`, `#heading`/`#^block`, and `.md` via `normalize_wikilink_target`, skipping pure same-note anchor links.
+`parse_vault` walks `.doctrack/` skipping `VAULT_SKIP_DIRS` (checked by `is_vault_internal`) and delegates each markdown file to `parse_note`. `parse_note` splits YAML via `split_frontmatter`, falls back from `fm.title` to `extract_h1` to filename stem, and runs `strip_fenced_blocks` so Mermaid diagrams and fenced examples never manufacture links. `extract_wikilinks` strips `|alias` (and the `\|` form used inside tables), `#heading`/`#^block`, and `.md` via `normalize_wikilink_target`, skipping pure same-note anchor links. `unescaped_table_links` and `escape_table_link_pipes` find and fix table-row links whose bare `|` would split the cell. `generated_body_hash` gives the `sha256:` value that `generated_hash` holds for a `generated: true` note.
 
 ```mermaid
 flowchart TD
@@ -48,7 +48,7 @@ flowchart TD
 
 ## Key Symbols
 
-- `VaultNote` (`property_links`), `Frontmatter` (`aliases`, `summary`), `extract_property_links`, `collect_strings`, `string_or_seq`, `NON_LINK_PROPERTIES`, `extract_wikilinks`, `FileRef`, `FileRefSource` (`Frontmatter`, `RegistryTable`, `InlineCode`), `VAULT_SKIP_DIRS`.
+- `VaultNote` (`property_links`), `Frontmatter` (`aliases`, `summary`, `generated`, `generated_hash`), `bool_like`, `generated_body_hash`, `unescaped_table_links`, `escape_table_link_pipes`, `extract_property_links`, `collect_strings`, `string_or_seq`, `NON_LINK_PROPERTIES`, `extract_wikilinks`, `FileRef`, `FileRefSource` (`Frontmatter`, `RegistryTable`, `InlineCode`), `VAULT_SKIP_DIRS`.
 - Extraction helpers: `normalize_wikilink_target`, `backtick_spans`, `CODE_EXTENSIONS`, `looks_like_path`, `looks_like_identifier`, `parse_file_ref`, `strip_code_spans`.
 - Boundary-aware matching helpers: `ref_matches_path` (component-suffix comparison) and `mentions_identifier` (ASCII word-boundary scan used by `refresh`).
 

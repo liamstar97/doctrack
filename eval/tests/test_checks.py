@@ -18,7 +18,7 @@ from doctrack_eval import fixtures  # noqa: E402
 from doctrack_eval.cli import compare, regressions, score  # noqa: E402
 
 EXPECTED = {
-    "notes": 7,
+    "notes": 8,
     "notes_missing_summary": 1,
     "summaries_cut_off": 1,
     "summaries_drop_sentence_end": 2,
@@ -37,6 +37,7 @@ EXPECTED = {
     "prose_arrows": 2,
     "long_sentences": 1,
     "summaries_over_40_words": 1,
+    "table_links_unescaped_pipe": 1,
 }
 
 
