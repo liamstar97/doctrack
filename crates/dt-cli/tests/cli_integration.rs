@@ -1800,3 +1800,63 @@ fn migrate_suggests_style_pass_without_rewriting_prose() {
     let j = json_out(&fresh.run(&["--json", "migrate", "--dry-run"]));
     assert!(!j["cleanup_hints"].to_string().contains("predate"));
 }
+
+#[test]
+fn coverage_counts_only_files_a_note_names_and_shows_gaps_in_its_first_line() {
+    let fx = Fixture::new("coverage-gaps");
+    let tags = "tags:\n  - doctrack/type/component\n  - doctrack/status/active\n  - doctrack/audience/agent\n";
+    fx.write("src/named.rs", "pub fn named_fn() {}\n");
+    fx.write("src/mentioned.rs", "pub struct OnlyMentioned;\n");
+    fx.write("src/registry_only.rs", "pub fn registry_only_fn() {}\n");
+    fx.write("src/nothing.rs", "pub fn nothing_fn() {}\n");
+    fx.note(
+        "components/core/named.md",
+        &format!(
+            "---\ntype: component\nfiles:\n  - src/named.rs\n{tags}---\n# Named\n\nThe `OnlyMentioned` type lives elsewhere.\n"
+        ),
+    );
+    fx.note(
+        "features/core.md",
+        "---\ntype: feature\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# Core\n",
+    );
+    fx.note(
+        "_project.md",
+        "---\ntype: index\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n# P\n\n## File Registry\n\n| Source File | Feature | Component |\n|---|---|---|\n| src/named.rs | core | named |\n| src/registry_only.rs | core | never-written |\n",
+    );
+
+    let cov = fx.run(&["--json", "coverage"]);
+    assert!(cov.status.success(), "{}", stderr(&cov));
+    let j: serde_json::Value = serde_json::from_str(&stdout(&cov)).unwrap();
+    let list = |k: &str| -> Vec<String> {
+        j[k].as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        list("undocumented_files"),
+        vec!["src/nothing.rs".to_string()]
+    );
+    // A registry row alone still points at a file, so its symbols link; it
+    // does not count as a note naming the file.
+    assert_eq!(
+        list("symbol_only_files"),
+        vec![
+            "src/mentioned.rs".to_string(),
+            "src/registry_only.rs".to_string()
+        ]
+    );
+    assert_eq!(j["registry_rows_without_note"], 1);
+
+    let text = stdout(&fx.run(&["coverage"]));
+    let first = text.lines().next().unwrap();
+    assert!(
+        first.contains("(1 undocumented, 2 named only by a symbol)"),
+        "{first}"
+    );
+    assert!(
+        first.contains("1 registry row(s) name a missing note"),
+        "{first}"
+    );
+}

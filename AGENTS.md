@@ -30,9 +30,11 @@ This project maintains a codebase knowledge graph in `.doctrack/` (Obsidian vaul
 3. Check `.doctrack/concepts/` and `.doctrack/decisions/` for cross-cutting patterns and rejected alternatives.
 
 ### After modifying code
-1. Run `doctrack impact <file>` to identify affected vault notes.
-2. Update impacted feature/component notes, interfaces, or decision records and refresh `last_updated`.
-3. Rename notes safely with `doctrack mv <old> <new>` and verify with `doctrack validate --all`.
+1. Run `doctrack impact <file>` to identify affected vault notes. A new file shows none: no note covers it yet.
+2. For each new module, write a component note under `.doctrack/components/<feature>/` that lists its files in `files:`, then add File Registry rows for those files. A registry row must name a note that exists.
+3. Update impacted feature/component notes, interfaces, or decision records and refresh `last_updated`.
+4. Write note prose by the writing rules in the doctrack skill (`references/writing.md`).
+5. Rename notes safely with `doctrack mv <old> <new>` and verify with `doctrack validate --all`.
 
 ### CLI
 - `doctrack coverage` — vault stats and undocumented files

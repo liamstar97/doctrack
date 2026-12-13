@@ -754,3 +754,41 @@ fn gitignored_pattern_and_historical_refs_are_not_stale() {
     );
     assert_eq!(v.unchecked_file_refs, 1);
 }
+
+#[test]
+fn registry_rows_naming_a_missing_note_are_flagged() {
+    use dt_index::validate::{IssueKind, missing_registry_names, validate_note};
+    let fx = Fixture::new("registry-gaps");
+    fx.write("src/a.rs", "pub fn a() {}\n");
+    fx.write("src/b.rs", "pub fn b() {}\n");
+    fx.write("src/c.rs", "pub fn c() {}\n");
+    fx.note(
+        "features/auth.md",
+        "---\ntype: feature\ntags:\n  - doctrack/type/feature\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n\n# Auth\n",
+    );
+    fx.note(
+        "components/auth/session.md",
+        "---\ntype: component\ntags:\n  - doctrack/type/component\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n\n# Session\n",
+    );
+    let project = fx.note(
+        "_project.md",
+        "---\ntype: index\ntags:\n  - doctrack/type/index\n  - doctrack/status/active\n  - doctrack/audience/agent\n---\n\n# P\n\n## File Registry\n\n| Source File | Feature | Component |\n|---|---|---|\n| src/a.rs | auth | session |\n| src/b.rs | [[features/auth|Auth]] | token-check |\n| src/c.rs | auth | token-check |\n\n```text\n| Source File | Feature | Component |\n| x/y.rs | auth | inside-a-fence |\n```\n\n| Feature | Note |\n|---|---|\n| auth | [[features/auth]] |\n| billing | - |\n",
+    );
+    let index = Index::new(fx.root.clone(), fx.root.join(".doctrack"));
+    index.build_vault_only().unwrap();
+
+    let body = index.vault_notes.get(&project).unwrap().body.clone();
+    let missing = missing_registry_names(&index, &body);
+    // The feature table has no file column, so `billing` there is not a registry row.
+    assert_eq!(missing, vec![("component", "token-check".to_string(), 2)]);
+
+    let v = validate_note(&index, &project).unwrap();
+    let registry: Vec<_> = v
+        .issues
+        .iter()
+        .filter(|i| i.kind == IssueKind::MissingRegistryNote)
+        .map(|i| i.message.clone())
+        .collect();
+    assert_eq!(registry.len(), 1, "{registry:?}");
+    assert!(registry[0].contains("2 rows assign files to component `token-check`"));
+}

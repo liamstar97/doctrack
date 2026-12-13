@@ -4,7 +4,8 @@ type: component
 files:
   - crates/dt-index/src/index.rs
   - crates/dt-index/src/lib.rs
-last_updated: "2026-12-10"
+  - crates/dt-index/src/gitignore.rs
+last_updated: "2026-12-13"
 status: active
 tags:
   - doctrack/type/component
@@ -52,4 +53,5 @@ flowchart TD
 - Resolution & query methods: `resolve_file_ref`, `resolve_abbreviated_path`, `resolve_wikilink`, `backlinks_for_note`, `docs_for_symbol`, `verified_docs_for_symbol`, `definitions_of`, `symbols_for_note`.
 - Incremental methods: `set_symbols`, `unlink_note`, `reindex_note`, `remove_note`, `reindex_code_file`, `remove_code_file`, `relink_notes_for_file`, `flush_symbol_cache`.
 - Limits: `DEFAULT_MAX_INDEXED_FILES`, `max_indexed_files`.
+- `GitIgnore` in `crates/dt-index/src/gitignore.rs`: a small matcher for the root `.gitignore` and `.git/info/exclude`, so validation can tell when a note names a file that git never tracks. Nested `.gitignore` files are not read.
 
