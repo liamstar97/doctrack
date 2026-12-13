@@ -28,7 +28,7 @@ Notes are connected via `[[wikilinks]]` and visualized in Obsidian's graph view.
 
 ### Quick Install (One Command — Binaries + Skill)
 
-Installs prebuilt `doctrack` and `doctrack-lsp` binaries into `~/.local/bin` and the Agent Skill into `.agents/skills/doctrack/` (project-local):
+Installs prebuilt `doctrack` and `doctrack-lsp` binaries into `~/.local/bin` and the Agent Skill into `.agents/skills/doctrack/` (project-local), with `.claude/skills/doctrack` linked to it because Claude Code loads project skills only from `.claude/skills/`:
 
 ```bash
 # Node.js / npx (no npm account or Rust required)
@@ -52,14 +52,15 @@ curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh
 
 - **Refresh or install only the skill (offline, via `doctrack`):**
   ```bash
-  doctrack install-skill           # ./.agents/skills/doctrack/
-  doctrack install-skill --global  # ~/.agents/skills/doctrack/
+  doctrack install-skill           # ./.agents/skills/doctrack/ + ./.claude/skills/doctrack link
+  doctrack install-skill --global  # ~/.agents/skills/doctrack/ + ~/.claude/skills/doctrack link
   ```
 - **Skill only via `skills.sh`** (no binaries; agents use native file tools):
   ```bash
   npx skills add liamstar97/doctrack      # project-local
   npx skills add liamstar97/doctrack -g   # global
   ```
+  This writes only `.agents/skills/doctrack/`. Claude Code needs `.claude/skills/doctrack` too: run `doctrack install-skill` afterwards, or `ln -s ../../.agents/skills/doctrack .claude/skills/doctrack`.
 - **Prebuilt binaries via [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall) or source build via Cargo:**
   ```bash
   cargo binstall doctrack dt-lsp
@@ -89,7 +90,7 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Check or upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/*.md` |
 | `doctrack cache [status \| clear]` | Inspect or clear the `.doctrack/.cache/` symbol cache |
-| `doctrack install-skill [-g\|--global]` | Install the embedded Agent Skill into `.agents/skills/doctrack/` |
+| `doctrack install-skill [-g\|--global] [--force] [--no-claude-link]` | Install the embedded Agent Skill into `.agents/skills/doctrack/` and link `.claude/skills/doctrack` to it for Claude Code |
 | `doctrack update [--check] [--no-lsp] [--from-source]` | Check for or install `doctrack` / `doctrack-lsp` updates from GitHub Releases |
 
 All query and mutation commands support `--json` and `--root <DIR>`.

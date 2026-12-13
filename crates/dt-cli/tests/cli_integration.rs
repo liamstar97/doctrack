@@ -1474,3 +1474,246 @@ fn setup_hooks_install_script_writes_and_wires_session_installer() {
 fn missing_has(tool: &str, path: &std::ffi::OsStr) -> bool {
     std::env::split_paths(path).any(|d| d.join(tool).exists())
 }
+
+#[cfg(unix)]
+fn json_out(out: &Output) -> serde_json::Value {
+    assert!(out.status.success(), "{}", stderr(out));
+    serde_json::from_str(&stdout(out)).unwrap()
+}
+
+#[cfg(unix)]
+fn assert_claude_link(base: &Path) {
+    let link = base.join(".claude/skills/doctrack");
+    let meta = fs::symlink_metadata(&link).expect("claude link exists");
+    assert!(
+        meta.file_type().is_symlink(),
+        "{} must be a symlink",
+        link.display()
+    );
+    assert_eq!(
+        fs::read_link(&link).unwrap(),
+        PathBuf::from("../../.agents/skills/doctrack"),
+        "link must be relative so it survives clones"
+    );
+    assert_eq!(
+        fs::read_to_string(link.join("SKILL.md")).unwrap(),
+        fs::read_to_string(base.join(".agents/skills/doctrack/SKILL.md")).unwrap()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn install_skill_links_claude_skills_to_canonical_copy() {
+    let fx = Fixture::new("install-skill-claude-link");
+    let j = json_out(&fx.run(&["--json", "install-skill"]));
+    assert_eq!(j["claude_link"]["action"], "created");
+    assert_claude_link(&fx.root);
+
+    // Idempotent.
+    let again = json_out(&fx.run(&["--json", "install-skill"]));
+    assert_eq!(again["claude_link"]["action"], "already_linked");
+    assert_claude_link(&fx.root);
+
+    // Human output mentions the link.
+    let text = fx.run(&["install-skill"]);
+    assert!(stdout(&text).contains("Claude Code link already in place"));
+
+    // --dir installs never touch .claude.
+    let custom = fx.root.join("custom-dir");
+    let cj = json_out(&fx.run(&["--json", "install-skill", "--dir", custom.to_str().unwrap()]));
+    assert!(cj.get("claude_link").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn install_skill_no_claude_link_flag() {
+    let fx = Fixture::new("install-skill-no-claude");
+    let j = json_out(&fx.run(&["--json", "install-skill", "--no-claude-link"]));
+    assert!(j.get("claude_link").is_none());
+    assert!(fx.root.join(".agents/skills/doctrack/SKILL.md").is_file());
+    assert!(fs::symlink_metadata(fx.root.join(".claude/skills/doctrack")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn install_skill_keeps_legacy_copy_unless_forced() {
+    let fx = Fixture::new("install-skill-legacy-copy");
+    let legacy = fx.write(".claude/skills/doctrack/SKILL.md", "v3 copy");
+
+    let j = json_out(&fx.run(&["--json", "install-skill"]));
+    assert_eq!(j["claude_link"]["action"], "skipped");
+    assert!(
+        j["claude_link"]["note"]
+            .as_str()
+            .unwrap()
+            .contains("--force")
+    );
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), "v3 copy");
+
+    let forced = json_out(&fx.run(&["--json", "install-skill", "--force"]));
+    assert_eq!(forced["claude_link"]["action"], "replaced");
+    assert_claude_link(&fx.root);
+
+    // A link pointing somewhere else is also left alone without --force.
+    let fx2 = Fixture::new("install-skill-foreign-link");
+    fs::create_dir_all(fx2.root.join("elsewhere")).unwrap();
+    fs::write(fx2.root.join("elsewhere/SKILL.md"), "other").unwrap();
+    fs::create_dir_all(fx2.root.join(".claude/skills")).unwrap();
+    std::os::unix::fs::symlink("../../elsewhere", fx2.root.join(".claude/skills/doctrack"))
+        .unwrap();
+    let j2 = json_out(&fx2.run(&["--json", "install-skill"]));
+    assert_eq!(j2["claude_link"]["action"], "skipped");
+    assert_eq!(
+        fs::read_link(fx2.root.join(".claude/skills/doctrack")).unwrap(),
+        PathBuf::from("../../elsewhere")
+    );
+    assert_eq!(
+        fs::read_to_string(fx2.root.join("elsewhere/SKILL.md")).unwrap(),
+        "other"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn install_skill_never_deletes_canonical_through_linked_claude_skills_dir() {
+    // Some repos link the whole `.claude/skills` directory to `.agents/skills`.
+    let fx = Fixture::new("install-skill-linked-dir");
+    fs::create_dir_all(fx.root.join(".agents/skills")).unwrap();
+    fs::create_dir_all(fx.root.join(".claude")).unwrap();
+    std::os::unix::fs::symlink("../.agents/skills", fx.root.join(".claude/skills")).unwrap();
+
+    let j = json_out(&fx.run(&["--json", "install-skill", "--force"]));
+    assert_eq!(j["claude_link"]["action"], "already_linked");
+    assert!(fx.root.join(".agents/skills/doctrack/SKILL.md").is_file());
+    assert!(
+        fs::symlink_metadata(fx.root.join(".claude/skills"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn install_skill_links_when_canonical_is_a_managed_symlink() {
+    // e.g. the doctrack repo itself links `.agents/skills/doctrack` to `skills/doctrack`.
+    let fx = Fixture::new("install-skill-managed-symlink");
+    fx.write("skills/doctrack/SKILL.md", "source skill");
+    fs::create_dir_all(fx.root.join(".agents/skills")).unwrap();
+    std::os::unix::fs::symlink(
+        "../../skills/doctrack",
+        fx.root.join(".agents/skills/doctrack"),
+    )
+    .unwrap();
+
+    let j = json_out(&fx.run(&["--json", "install-skill"]));
+    assert_eq!(j["skipped_symlink"], true);
+    assert_eq!(j["claude_link"]["action"], "created");
+    assert_eq!(
+        fs::read_to_string(fx.root.join(".claude/skills/doctrack/SKILL.md")).unwrap(),
+        "source skill"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn install_skill_global_links_home_claude_skills() {
+    let fx = Fixture::new("install-skill-global-link");
+    let home = fx.root.join("home");
+    fs::create_dir_all(&home).unwrap();
+    let out = fx.run_with_env(
+        &["--json", "install-skill", "--global"],
+        &[
+            ("DOCTRACK_NO_UPDATE_CHECK", Some("1")),
+            ("HOME", Some(home.to_str().unwrap())),
+        ],
+    );
+    let j = json_out(&out);
+    assert_eq!(j["scope"], "global");
+    assert_eq!(j["claude_link"]["action"], "created");
+    assert_claude_link(&home);
+    assert!(fs::symlink_metadata(fx.root.join(".claude/skills/doctrack")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_hooks_claude_links_installed_skill() {
+    // Without a canonical skill there is nothing to link: a note, no link.
+    let bare = Fixture::new("hooks-claude-no-skill");
+    let j = json_out(&bare.run(&["--json", "setup-hooks", "claude"]));
+    assert!(j["notes"].to_string().contains("install-skill"));
+    assert!(fs::symlink_metadata(bare.root.join(".claude/skills/doctrack")).is_err());
+
+    let fx = Fixture::new("hooks-claude-skill-link");
+    assert!(
+        fx.run(&["install-skill", "--no-claude-link"])
+            .status
+            .success()
+    );
+    let j = json_out(&fx.run(&["--json", "setup-hooks", "claude"]));
+    let installed = j["installed"].as_array().unwrap();
+    assert!(
+        installed
+            .iter()
+            .any(|h| h["target"] == "claude-skill-link" && h["action"] == "created"),
+        "{j}"
+    );
+    assert_claude_link(&fx.root);
+
+    // Git-only setup leaves `.claude` alone.
+    let git = Fixture::new("hooks-git-no-link");
+    assert!(
+        git.run(&["install-skill", "--no-claude-link"])
+            .status
+            .success()
+    );
+    fs::create_dir_all(git.root.join(".git/hooks")).unwrap();
+    assert!(git.run(&["setup-hooks", "git"]).status.success());
+    assert!(fs::symlink_metadata(git.root.join(".claude/skills/doctrack")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn migrate_keeps_claude_skill_link_and_flags_gaps() {
+    let hints = |fx: &Fixture| -> String {
+        let j = json_out(&fx.run(&["--json", "migrate", "--dry-run"]));
+        j["cleanup_hints"].to_string()
+    };
+
+    // Linked: no hint suggests removing it, and nothing is deleted.
+    let linked = Fixture::new("mig-claude-linked");
+    assert!(linked.run(&["install-skill"]).status.success());
+    assert!(!hints(&linked).contains(".claude/skills/doctrack"));
+    assert!(linked.run(&["migrate"]).status.success());
+    assert_claude_link(&linked.root);
+
+    // Canonical present, Claude Code in use, no link: suggest linking.
+    let unlinked = Fixture::new("mig-claude-unlinked");
+    assert!(
+        unlinked
+            .run(&["install-skill", "--no-claude-link"])
+            .status
+            .success()
+    );
+    fs::create_dir_all(unlinked.root.join(".claude")).unwrap();
+    let h = hints(&unlinked);
+    assert!(h.contains("doctrack install-skill"), "{h}");
+    assert!(!h.contains("remove"), "{h}");
+
+    // Separate copy shadowing the canonical one: suggest --force.
+    let copy = Fixture::new("mig-claude-copy");
+    assert!(
+        copy.run(&["install-skill", "--no-claude-link"])
+            .status
+            .success()
+    );
+    copy.write(".claude/skills/doctrack/SKILL.md", "v3 copy");
+    assert!(hints(&copy).contains("install-skill --force"));
+
+    // Only a v3 copy: move it to `.agents/skills`.
+    let v3 = Fixture::new("mig-claude-v3-only");
+    v3.write(".claude/skills/doctrack/SKILL.md", "v3 copy");
+    let h = hints(&v3);
+    assert!(h.contains("install-skill --force"), "{h}");
+    assert!(!h.contains("optionally remove"), "{h}");
+}

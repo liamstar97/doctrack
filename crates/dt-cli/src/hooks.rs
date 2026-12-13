@@ -255,6 +255,26 @@ pub fn setup_hooks(
         }
     }
 
+    // Claude Code reads project skills only from `.claude/skills/`, so link the
+    // canonical `.agents/skills/doctrack` copy there whenever Claude hooks are set up.
+    if installed.iter().any(|h| h.target == "claude") {
+        let link = crate::install_skill::ensure_claude_link(root, false)?;
+        let rel = ".claude/skills/doctrack".to_string();
+        match (link.action.as_str(), link.note) {
+            ("skipped", Some(note)) => notes.push(format!("Claude Code skill link: {note}")),
+            (action, note) => {
+                installed.push(InstalledHook {
+                    target: "claude-skill-link".to_string(),
+                    path: rel,
+                    action: action.to_string(),
+                });
+                if let Some(note) = note {
+                    notes.push(format!("Claude Code skill link: {note}"));
+                }
+            }
+        }
+    }
+
     if session_script_enabled(root)
         && installed
             .iter()
