@@ -21,7 +21,7 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
-summary: "dt-cli compiles the standalone doctrack CLI binary, replacing the legacy dt-mcp server with a fast, zero-daemon, harness-agnostic command-line interface supporting --json output, full code↔doc queries, safe note moves, multi-harness hook installation, and v2/v3 → v4 migration."
+summary: "dt-cli builds the standalone doctrack binary, which replaces the dt-mcp server with a daemon-free command line for code and doc queries, safe note moves, hook setup for many harnesses and migration to v4."
 ---
 # dt-cli
 

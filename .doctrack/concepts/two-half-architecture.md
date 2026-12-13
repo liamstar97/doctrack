@@ -12,7 +12,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Two-Half Architecture"
-summary: "Doctrack splits responsibilities across a portable prompt skill and companion Rust binaries backed by dt-index and .doctrack/.cache/ so any coding agent or editor works with zero external MCP dependencies."
+summary: "Doctrack splits into a portable prompt skill that says what to document and Rust binaries (the doctrack CLI and doctrack-lsp, backed by dt-index) that do the indexing, so any agent or editor works without an MCP server."
 ---
 # Two-Half Architecture
 

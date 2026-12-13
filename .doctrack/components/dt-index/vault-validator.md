@@ -20,7 +20,7 @@ related:
   - "[[concepts/knowledge-graph-schema|Knowledge Graph Schema]]"
 aliases:
   - "Vault Validator"
-summary: "Provides shared, machine-readable vault note validation covering stale/ambiguous file references, line-bound checks, Obsidian-accurate wikilinks, doctrack/ tag taxonomy, and Mermaid diagram hygiene."
+summary: "Provides shared, machine-readable vault note validation (validate_note and validate_vault) covering stale/ambiguous file references, line-bound checks, Obsidian-accurate wikilinks, doctrack/ tag taxonomy, and Mermaid diagram hygiene."
 ---
 # Vault Validator
 
@@ -47,7 +47,8 @@ flowchart TD
 ## Key Symbols
 
 - `IssueSeverity` (`Error`, `Warning`), `IssueKind`, `ValidationIssue`, `NoteValidation` (`has_errors`, `has_issues`).
-- Functions: `validate_note`, `validate_vault`, `check_tags`, `check_mermaid`, `contains_hex_color`, `check_mermaid_links`, `mermaid_blocks`, `mermaid_link_targets`, `mermaid_node_labels`, `is_id_char`, `check_aliases`.
+- Functions: `validate_note`, `validate_vault`, `check_tags`, `check_mermaid`, `contains_hex_color`, `check_mermaid_links`, `mermaid_blocks`, `mermaid_link_targets`, `mermaid_node_labels`, `is_id_char`, `check_aliases`, `check_summary`.
 - Schema 4.1 kinds: `MermaidDeadLink` warns when a node with the `internal-link` class has a label (or, without a label, an ID) that resolves to no note. `AliasCollision` warns when an `aliases` entry matches another note's alias, title or file stem. Broken and ambiguous wikilinks that come from frontmatter name their property in the message.
 - Registry check: `MissingRegistryNote` warns when a File Registry table (a table with a file column and a Feature or Component column) names a feature or component that has no note. `registry_names` reads those tables and `missing_registry_names` returns each missing name with its row count, which `coverage` sums into `registry_rows_without_note`.
+- Summary check: `LongSummary` warns when the `summary` property runs past `SUMMARY_MAX_WORDS` (40) words. The migrate drafter never cuts a summary, so a long one is flagged for rewriting instead.
 

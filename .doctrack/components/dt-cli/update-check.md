@@ -19,7 +19,7 @@ related:
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
 aliases:
   - "Release Update Checker and Skill Drift Detection"
-summary: "Provides non-blocking GitHub Release update notifications and Agent Skill version-drift detection in crates/dt-cli/src/update_check.rs, presenting agents with the exact multi-step upgrade flow."
+summary: "Provides non-blocking GitHub Release update notifications (check_for_update_cached in doctrack coverage, check_for_update_now for doctrack update --check) and Agent Skill version-drift detection (check_skill_version_drift) in crates/dt-cli/src/update_check.rs, presenting agents with the exact multi-step upgrade flow."
 ---
 # Release Update Checker and Skill Drift Detection
 

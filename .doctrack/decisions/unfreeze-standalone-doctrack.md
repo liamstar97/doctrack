@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Unfreeze Standalone Doctrack"
-summary: "Unfreeze standalone doctrack, merge the July 2026 correctness and test-coverage pass onto main, remove EOL/frozen banners from README.md and CONTRIBUTING.md, add an unfreeze note to docs/ANALYSIS.md."
+summary: "Unfreeze standalone doctrack: merge the July 2026 correctness and test pass onto main, drop the frozen banners, set up local binary development with direnv and track the repository with its own .doctrack/ vault."
 ---
 # Decision: Unfreeze Standalone Doctrack
 

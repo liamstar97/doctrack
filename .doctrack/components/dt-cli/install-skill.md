@@ -23,7 +23,7 @@ related:
   - "[[features/doctrack-skill|doctrack-skill]]"
 aliases:
   - "Skill Installer and Release Distribution"
-summary: "Embeds the skills/doctrack/ Agent Skill directly inside the doctrack binary and pairs it with zero-publish single-command installers backed by tag-triggered multi-platform GitHub Releases."
+summary: "Embeds the skills/doctrack/ Agent Skill directly inside the doctrack binary (install-skill) and pairs it with zero-publish single-command installers (npx github:Imminent-Latency/doctrack, install.sh, install.ps1) backed by tag-triggered multi-platform GitHub Releases."
 ---
 # Skill Installer and Release Distribution
 

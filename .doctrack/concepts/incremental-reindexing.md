@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Incremental Reindexing"
-summary: "Long-lived LSP servers and warm CLI invocations keep Index accurate across live edits, symbol renames."
+summary: "Keeps the Index accurate across live edits, renames and deletions without re-parsing unchanged files: dt-watch updates sym_to_docs and doc_to_syms in doctrack-lsp, and the Symbol Cache in .doctrack/.cache/ carries parses across CLI runs."
 ---
 # Incremental Reindexing
 

@@ -18,7 +18,7 @@ related:
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
 aliases:
   - "Semantic Vault Merge Driver"
-summary: "Implements doctrack merge-driver in crates/dt-cli/src/merge_driver.rs so Git merges across migrated and outdated branches resolve .doctrack/ YAML frontmatter conflicts automatically while running standard 3-way merge on Markdown note bodies."
+summary: "Implements doctrack merge-driver in crates/dt-cli/src/merge_driver.rs so Git merges across migrated (v4.0.0) and outdated (v2/v3) branches resolve .doctrack/ YAML frontmatter conflicts automatically while running standard 3-way merge on Markdown note bodies."
 ---
 # Semantic Vault Merge Driver
 

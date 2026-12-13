@@ -12,7 +12,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Adopted AGENTS.md and Agent Skills Standard"
-summary: "Align skills/doctrack/ with the open Agent Skills specification distributed via npx skills add Imminent-Latency/doctrack into .agents/skills/."
+summary: "Align skills/doctrack/ with the open Agent Skills specification (description under 1,024 chars, license, compatibility, lean SKILL.md under 150 lines, and skills/doctrack/references/*.md progressive disclosure) distributed via npx skills add Imminent-Latency/doctrack into .agents/skills/."
 ---
 # Decision: Adopted AGENTS.md and Agent Skills Standard
 
