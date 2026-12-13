@@ -768,7 +768,14 @@ pub fn draft_summary(body: &str, note_type: &str) -> Option<String> {
     let para = preferred_sections(note_type)
         .iter()
         .find_map(|h| section_paragraph(body, Some(h), &[]))
-        .or_else(|| section_paragraph(body, None, skipped_sections(note_type)))?;
+        .or_else(|| section_paragraph(body, None, skipped_sections(note_type)))
+        .or_else(|| {
+            // A repo doc often opens with a table of contents or a badge
+            // list; for a link note, any prose paragraph will do.
+            (note_type == "reference")
+                .then(|| first_prose_anywhere(body))
+                .flatten()
+        })?;
     let text = strip_markup(&para);
     let sentence = first_sentence(&text).trim();
     let sentence = sentence.trim_end_matches(':').trim();
@@ -859,6 +866,67 @@ fn section_paragraph(body: &str, heading: Option<&str>, skip: &[&str]) -> Option
         para.push(t.to_string());
     }
     (!para.is_empty()).then(|| para.join(" "))
+}
+
+/// The first paragraph anywhere in the body that opens a section (comes
+/// right after a heading, or starts the document) and is plain prose: not a
+/// list, table, quote, HTML or code block, and not a `Label:` metadata line.
+fn first_prose_anywhere(body: &str) -> Option<String> {
+    let good = |para: &[&str]| {
+        let text = para.join(" ");
+        let first_word = text.split_whitespace().next().unwrap_or("");
+        let ok = text.chars().next().is_some_and(char::is_alphabetic)
+            && !first_word.ends_with(':')
+            && text.chars().count() >= 30;
+        ok.then_some(text)
+    };
+    let mut in_fence = false;
+    let mut para: Vec<&str> = Vec::new();
+    let mut block_is_prose = true;
+    let mut opens_section = true;
+    let mut prev_was_heading = true;
+    for line in body.lines() {
+        let t = line.trim();
+        if t.starts_with("```") {
+            in_fence = !in_fence;
+            if !in_fence {
+                prev_was_heading = false;
+            }
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        if t.is_empty() || t.starts_with('#') {
+            if !para.is_empty() {
+                if block_is_prose
+                    && opens_section
+                    && let Some(text) = good(&para)
+                {
+                    return Some(text);
+                }
+                prev_was_heading = false;
+            }
+            if t.starts_with('#') {
+                prev_was_heading = true;
+            }
+            para.clear();
+            block_is_prose = true;
+            continue;
+        }
+        if para.is_empty() {
+            opens_section = prev_was_heading;
+        }
+        if t.starts_with(['|', '>', '!', '<', '-', '*', '+', '[', '\\']) || is_numbered_item(t) {
+            block_is_prose = false;
+        }
+        para.push(t);
+    }
+    if block_is_prose && opens_section {
+        good(&para)
+    } else {
+        None
+    }
 }
 
 fn is_numbered_item(t: &str) -> bool {
@@ -1320,6 +1388,10 @@ mod tests {
         assert!(!out.contains("An old copy"));
         assert!(!out.contains("aliases"));
         assert!(out.contains("summary: \"How to run the app locally.\""));
+        assert_eq!(
+            draft_summary("# Doc\n\n- [Intro](#intro)\n- [Use](#use)\n\n## Intro\n\nThis doc explains how the job queue works.\n", "reference").as_deref(),
+            Some("This doc explains how the job queue works.")
+        );
         assert!(out.contains("`docs/GUIDE.md`"));
         assert!(out.contains("(../../../docs/GUIDE.md)"));
         // Running again changes nothing.
