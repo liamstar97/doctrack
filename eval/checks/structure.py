@@ -70,6 +70,34 @@ def registry_missing(ctx: Context) -> Result:
                   {"rows_affected": sum(missing.values()), "registry_rows": len(ctx.registry_rows)})
 
 
+FENCE_LINE_RE = re.compile(r"^\s*(```|~~~)")
+CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\1).)*?\1")
+# A `|` inside a wikilink that no backslash escapes.
+TABLE_LINK_PIPE_RE = re.compile(r"\[\[[^\]]*?(?<!\\)\|[^\]]*?\]\]")
+
+
+@check("table_links_unescaped_pipe",
+       "Wikilinks in table rows whose alias pipe is not escaped ([[a|b]] instead of [[a\\|b]]); "
+       "the pipe ends the cell, so the link breaks across two cells",
+       direction=LOWER, group="structure")
+def table_link_pipes(ctx: Context) -> Result:
+    hits, notes = 0, {}
+    for n in ctx.notes:
+        in_fence = False
+        for line in n.body.splitlines():
+            if FENCE_LINE_RE.match(line):
+                in_fence = not in_fence
+                continue
+            if in_fence or not line.lstrip().startswith("|"):
+                continue
+            c = len(TABLE_LINK_PIPE_RE.findall(CODE_SPAN_RE.sub("", line)))
+            if c:
+                hits += c
+                notes[n.path] = notes.get(n.path, 0) + c
+    top = sorted(notes.items(), key=lambda kv: -kv[1])
+    return Result(hits, examples(f"{p}: {c}" for p, c in top), {"notes_affected": len(notes)})
+
+
 RELATIONSHIP_HEADINGS = ("relationships", "dependencies", "related", "related documentation")
 
 

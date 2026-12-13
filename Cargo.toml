@@ -54,3 +54,4 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
 walkdir = "2"
 globset = "0.4"
+sha2 = "0.10"

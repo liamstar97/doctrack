@@ -70,6 +70,44 @@ pub struct Frontmatter {
     /// One-line description of the note, shown in Bases views and used as the
     /// note's summary instead of its first paragraph when present.
     pub summary: Option<String>,
+    /// `generated: true` marks a note that a script or tool writes, such as a
+    /// file registry or an endpoint inventory. Validate skips its prose checks
+    /// and warns when its body no longer matches `generated_hash`.
+    #[serde(deserialize_with = "bool_like")]
+    pub generated: bool,
+    /// `sha256:` and the hex digest of the body the generator wrote. See
+    /// [`generated_body_hash`].
+    pub generated_hash: Option<String>,
+}
+
+/// Accept `true`/`false` or the strings `"true"`/`"yes"`, so a quoted value
+/// does not make the whole frontmatter unreadable.
+fn bool_like<'de, D>(de: D) -> std::result::Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum BoolLike {
+        Bool(bool),
+        Text(String),
+    }
+    Ok(match BoolLike::deserialize(de)? {
+        BoolLike::Bool(b) => b,
+        BoolLike::Text(s) => matches!(s.trim().to_lowercase().as_str(), "true" | "yes"),
+    })
+}
+
+/// The `generated_hash` value for a note body: `sha256:` and the hex SHA-256
+/// of the body after the frontmatter, with `\r\n` read as `\n` and leading
+/// and trailing whitespace removed. A generator can write the same value with
+/// `sha256sum` over that text.
+pub fn generated_body_hash(body: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let text = body.replace("\r\n", "\n");
+    let digest = Sha256::digest(text.trim().as_bytes());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("sha256:{hex}")
 }
 
 /// Accept either a single string or a list for list-like properties, so a
@@ -460,8 +498,15 @@ fn looks_like_path(s: &str) -> bool {
 
 /// Normalize an Obsidian wikilink target by stripping `|alias`, `#heading`/`#^block`,
 /// leading `./` or `/`, and an explicit `.md` extension.
+///
+/// Inside a Markdown table the alias pipe is written `\|` (`[[a\|b]]`), because a
+/// bare `|` ends the cell. The backslash before the pipe is part of that escape,
+/// not of the target.
 pub fn normalize_wikilink_target(raw: &str) -> &str {
-    let without_alias = raw.split('|').next().unwrap_or(raw);
+    let without_alias = match raw.find('|') {
+        Some(i) => raw[..i].strip_suffix('\\').unwrap_or(&raw[..i]),
+        None => raw,
+    };
     let without_anchor = without_alias.split('#').next().unwrap_or(without_alias);
     let trimmed = without_anchor
         .trim()
@@ -472,6 +517,118 @@ pub fn normalize_wikilink_target(raw: &str) -> &str {
         .or_else(|| trimmed.strip_suffix(".MD"))
         .unwrap_or(trimmed)
         .trim()
+}
+
+/// Byte offsets of the alias pipes in one table row that are not escaped.
+///
+/// A `|` inside `[[target|alias]]` ends the table cell in Obsidian and GitHub,
+/// so the cell holds `[[target` and the next cell holds `alias]]`, and the
+/// link breaks. Obsidian's fix is `[[target\|alias]]`. Inline code spans are
+/// skipped. A line that is not a table row (it must start with `|`) has none.
+fn unescaped_link_pipes_in_row(line: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    if !line.trim_start().starts_with('|') {
+        return out;
+    }
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            // Skip an inline code span: a run of N backticks up to the next run of N.
+            let run = bytes[i..].iter().take_while(|&&b| b == b'`').count();
+            let fence = &line[i..i + run];
+            match line[i + run..].find(fence) {
+                Some(end) => i += run + end + run,
+                None => i += run,
+            }
+            continue;
+        }
+        if bytes[i] == b'[' && bytes.get(i + 1) == Some(&b'[') {
+            let start = i + 2;
+            let Some(end) = line[start..].find("]]") else {
+                break;
+            };
+            for (j, b) in line[start..start + end].bytes().enumerate() {
+                let at = start + j;
+                if b == b'|' && (at == 0 || bytes[at - 1] != b'\\') {
+                    out.push(at);
+                }
+            }
+            i = start + end + 2;
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Walk the lines of a note outside fenced code blocks, giving each line
+/// (without its line ending), its ending, and its 1-based line number.
+fn for_each_unfenced_line(content: &str, mut f: impl FnMut(&str, &str, usize, bool)) {
+    let mut in_fence = false;
+    for (n, segment) in content.split_inclusive('\n').enumerate() {
+        let (line, nl) = if let Some(s) = segment.strip_suffix("\r\n") {
+            (s, "\r\n")
+        } else if let Some(s) = segment.strip_suffix('\n') {
+            (s, "\n")
+        } else {
+            (segment, "")
+        };
+        let t = line.trim_start();
+        let fence_line = t.starts_with("```") || t.starts_with("~~~");
+        if fence_line {
+            in_fence = !in_fence;
+        }
+        f(line, nl, n + 1, in_fence || fence_line);
+    }
+}
+
+/// Table-row wikilinks whose alias pipe is not escaped, as `(line, link)`.
+/// See [`escape_table_link_pipes`] for the fix.
+pub fn unescaped_table_links(content: &str) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    for_each_unfenced_line(content, |line, _, n, fenced| {
+        if fenced {
+            return;
+        }
+        for at in unescaped_link_pipes_in_row(line) {
+            let start = line[..at].rfind("[[").unwrap_or(at);
+            let end = line[at..].find("]]").map_or(line.len(), |e| at + e + 2);
+            found.push((n, line[start..end].to_string()));
+        }
+    });
+    found
+}
+
+/// Escape the alias pipe of every wikilink in a table row (`[[a|b]]` becomes
+/// `[[a\|b]]`), outside fenced blocks and inline code. Returns the new content
+/// and how many pipes were escaped. Running it twice changes nothing.
+pub fn escape_table_link_pipes(content: &str) -> (String, usize) {
+    let mut out = String::with_capacity(content.len());
+    let mut count = 0;
+    for_each_unfenced_line(content, |line, nl, _, fenced| {
+        let pipes = if fenced {
+            Vec::new()
+        } else {
+            unescaped_link_pipes_in_row(line)
+        };
+        // A formatter that read the pipe as a cell break may have padded the
+        // two halves with spaces (`[[a    |    b]]`); drop that padding too.
+        let mut last = 0;
+        for &at in &pipes {
+            let before = line[last..at].trim_end_matches([' ', '\t']);
+            let after = at
+                + 1
+                + (line[at + 1..].len() - line[at + 1..].trim_start_matches([' ', '\t']).len());
+            out.push_str(before);
+            out.push_str("\\|");
+            last = after;
+        }
+        out.push_str(&line[last..]);
+        out.push_str(nl);
+        count += pipes.len();
+    });
+    (out, count)
 }
 
 /// Extract [[wikilinks]] from markdown body, skipping code blocks and inline code.
@@ -630,6 +787,50 @@ fn extract_summary(body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn escaped_table_alias_resolves_to_its_target() {
+        assert_eq!(
+            normalize_wikilink_target("features/auth\\|Auth"),
+            "features/auth"
+        );
+        assert_eq!(
+            normalize_wikilink_target("features/auth|Auth"),
+            "features/auth"
+        );
+        let links = extract_wikilinks("| x | [[features/auth\\|Auth]] |\n");
+        assert_eq!(links, vec!["features/auth"]);
+    }
+
+    #[test]
+    fn finds_unescaped_pipes_in_table_rows_only() {
+        let body = "\nProse [[a|A]] is fine.\n\n| Note | Why |\n|---|---|\n| [[a|A]] | one |\n| [[b\\|B]] | escaped |\n| `[[c|C]]` | code |\n\n```\n| [[d|D]] | fenced |\n```\n";
+        let found = unescaped_table_links(body);
+        assert_eq!(found, vec![(6, "[[a|A]]".to_string())]);
+    }
+
+    #[test]
+    fn escaping_table_links_is_idempotent_and_drops_padding() {
+        let body = "| [[a|A]] — x |\n| [[features/b      | b]]      | y |\nProse [[c|C]].\n";
+        let (once, n) = escape_table_link_pipes(body);
+        assert_eq!(n, 2);
+        assert_eq!(
+            once,
+            "| [[a\\|A]] — x |\n| [[features/b\\|b]]      | y |\nProse [[c|C]].\n"
+        );
+        let (twice, m) = escape_table_link_pipes(&once);
+        assert_eq!(m, 0);
+        assert_eq!(once, twice);
+        assert!(unescaped_table_links(&once).is_empty());
+    }
+
+    #[test]
+    fn generated_hash_ignores_line_endings_and_outer_whitespace() {
+        let a = generated_body_hash("\n# T\nbody\n");
+        assert_eq!(a, generated_body_hash("\r\n# T\r\nbody\r\n\r\n"));
+        assert_ne!(a, generated_body_hash("\n# T\nbody edited\n"));
+        assert!(a.starts_with("sha256:") && a.len() == 7 + 64);
+    }
 
     #[test]
     fn test_split_frontmatter() {

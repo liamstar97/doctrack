@@ -2,6 +2,7 @@
 
 Each check reads note prose (no frontmatter, fences, inline code, headings or
 tables) plus the `summary` property, which agents and Bases views show.
+Notes marked `generated: true` are skipped, as `doctrack validate` skips them.
 """
 
 import re
@@ -10,7 +11,10 @@ from doctrack_eval.core import LOWER, Context, Result, check, examples, sentence
 
 
 def _texts(ctx: Context):
+    # A generated note's prose is the generator's to fix (`generated: true`).
     for n in ctx.notes:
+        if n.generated:
+            continue
         yield n, n.prose
         if n.summary:
             yield n, n.summary

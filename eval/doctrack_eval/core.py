@@ -124,6 +124,13 @@ class Note:
         return self.path.split("/")[0].rstrip("s")
 
     @property
+    def generated(self) -> bool:
+        """`generated: true`: a script or tool writes this note, so its prose
+        is the generator's to fix and the writing checks skip it."""
+        g = self.frontmatter.get("generated")
+        return g is True or (isinstance(g, str) and g.strip().lower() in ("true", "yes"))
+
+    @property
     def summary(self) -> str | None:
         s = self.frontmatter.get("summary")
         return s.strip() if isinstance(s, str) and s.strip() else None
@@ -177,8 +184,9 @@ def parse_note(text: str) -> tuple[dict, str]:
 
 
 def link_target(raw: str) -> str:
-    """`[[a/b#h|Alias]]` -> `a/b`."""
-    return raw.split("|")[0].split("#")[0].strip()
+    """`[[a/b#h|Alias]]` -> `a/b`. In a table the alias pipe is escaped
+    (`[[a/b\\|Alias]]`), and that backslash is not part of the target."""
+    return raw.split("|")[0].removesuffix("\\").split("#")[0].strip()
 
 
 def strip_link(value) -> str:

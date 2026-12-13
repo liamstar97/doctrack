@@ -41,7 +41,7 @@ summary: "Writes the files that make a vault easy for a person to browse in Obsi
 - **Map layout:** features sit in a grid of up to three columns, each with its components in three columns below the feature card.
 - **Arrows:** a feature's `depends_on` and `used_by` links are counted per target feature. Each feature draws at most three arrows, to its strongest targets, and its card lists every feature it uses.
 - **Overviews:** a folder needs two notes or more. A components subfolder is titled after its feature. Decisions list newest first.
-- **Ownership:** an overview carries a generated marker. A `_overview.md` without the marker is the user's and is never touched.
+- **Ownership:** an overview carries a generated marker plus `generated: true` and a `generated_hash`, so validate flags hand edits. A `_overview.md` without the marker is the user's and is never touched.
 - **Merging:** personal Obsidian files keep every setting the user had. doctrack only replaces its own color groups and its own bookmark group.
 
 ## Key symbols
@@ -52,6 +52,7 @@ summary: "Writes the files that make a vault easy for a person to browse in Obsi
 | `build_canvas` | Lays out the JSON Canvas map. |
 | `feature_dependencies`, `strongest_edges` | Count links between features and pick the arrows. |
 | `build_overviews` | Writes one landing note per qualifying folder. |
+| `stamp_generated` | Adds `generated: true` and the body hash to an overview. |
 | `merge_bookmarks`, `merge_graph`, `merge_appearance` | Merge into Obsidian's own settings files. |
 | `format_obsidian` | Text report for the CLI. |
 

@@ -3,6 +3,12 @@ type: index
 ---
 # Demo
 
+## Features
+
+| Feature | Note |
+| --- | --- |
+| auth | [[features/auth|Auth]] |
+
 ## File Registry
 
 | Source File | Feature | Component |

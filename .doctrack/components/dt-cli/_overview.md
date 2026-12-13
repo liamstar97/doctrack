@@ -5,6 +5,8 @@ tags:
   - doctrack/type/overview
   - doctrack/status/active
   - doctrack/audience/human
+generated: true
+generated_hash: "sha256:0e5c051b282778bb0c1014e81f5f2125d32858f1ca4c4242e117cfd49dad518b"
 ---
 
 # dt-cli components

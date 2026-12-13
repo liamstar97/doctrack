@@ -907,6 +907,21 @@ fn md_link(text: &str, rel: &str) -> String {
     format!("[{}](./{})", cell(&text), rel.replace(' ', "%20"))
 }
 
+/// Mark a generated note with `generated: true` and the `generated_hash` of
+/// its body, so validate skips its prose checks and flags hand edits.
+fn stamp_generated(text: &str) -> String {
+    let Some(rest) = text.strip_prefix("---\n") else {
+        return text.to_string();
+    };
+    let Some(end) = rest.find("\n---\n") else {
+        return text.to_string();
+    };
+    let (front, after) = rest.split_at(end);
+    let body = &after["\n---\n".len()..];
+    let hash = dt_index::vault::generated_body_hash(body);
+    format!("---\n{front}\ngenerated: true\ngenerated_hash: \"{hash}\"\n---\n{body}")
+}
+
 fn build_overviews(notes: &[Note]) -> BTreeMap<String, String> {
     let by_id: HashMap<&str, &Note> = notes.iter().map(|n| (n.id.as_str(), n)).collect();
     let listed: Vec<&Note> = notes.iter().filter(|n| n.id != "_project").collect();
@@ -1109,7 +1124,7 @@ fn build_overviews(notes: &[Note]) -> BTreeMap<String, String> {
             body,
             "<!-- {GENERATED_MARKER}. Edits here are overwritten: change the notes it lists, then run `doctrack obsidian`. -->"
         );
-        out.insert(format!("{dir}/{OVERVIEW_FILE}"), body);
+        out.insert(format!("{dir}/{OVERVIEW_FILE}"), stamp_generated(&body));
     }
     out
 }
@@ -1434,6 +1449,14 @@ mod tests {
         let jwt = decisions.find("chose-jwt").unwrap();
         let cookies = decisions.find("chose-cookies").unwrap();
         assert!(jwt < cookies, "newest decision first");
+        // Overviews are generated notes whose hash matches their body, so
+        // validate skips their prose checks and flags hand edits.
+        let note = dt_index::vault::parse_note(&v.join("decisions/_overview.md")).unwrap();
+        assert!(note.frontmatter.generated);
+        assert_eq!(
+            note.frontmatter.generated_hash.as_deref(),
+            Some(dt_index::vault::generated_body_hash(&note.body).as_str())
+        );
     }
 
     #[test]

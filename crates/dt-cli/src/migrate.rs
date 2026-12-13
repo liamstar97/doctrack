@@ -757,6 +757,28 @@ fn migrate_vault(
             up.copies_replaced
         ));
     }
+    if up.table_links_escaped > 0 {
+        actions.push(format!(
+            "{} the alias pipe in {} table link(s) across {} note(s) (`[[a|b]]` to `[[a\\|b]]`), so each link stays in its cell.",
+            w("escape", "Escaped"),
+            up.table_links_escaped,
+            up.table_link_notes
+        ));
+    }
+    if up.machine_retagged > 0 {
+        actions.push(format!(
+            "{} `doctrack/audience/machine` with `doctrack/audience/agent` and `generated: true` in {} note(s).",
+            w("replace", "Replaced"),
+            up.machine_retagged
+        ));
+    }
+    if up.generated_hashes_written > 0 {
+        actions.push(format!(
+            "{} `generated_hash` for {} generated note(s), so validate can catch hand edits.",
+            w("record", "Recorded"),
+            up.generated_hashes_written
+        ));
+    }
     if up.views_written {
         actions.push(format!(
             "{} `.doctrack/{}` (Bases views).",
@@ -909,13 +931,25 @@ pub fn check_migration_notices(root: &Path) -> Vec<String> {
                 "{stale_versions} note(s) with `doctrack_version` != `{TARGET_VERSION}`"
             ));
         }
-        if let Ok(up) = crate::properties::upgrade_vault(&vault_root, true)
-            && up.features_linked + up.related_features_linked + up.relationship_notes > 0
-        {
-            notices.push(format!(
-                "{} note(s) keep relationships outside link properties (schema 4.1)",
-                up.notes_changed
-            ));
+        if let Ok(up) = crate::properties::upgrade_vault(&vault_root, true) {
+            if up.features_linked + up.related_features_linked + up.relationship_notes > 0 {
+                notices.push(format!(
+                    "{} note(s) keep relationships outside link properties (schema 4.1)",
+                    up.notes_changed
+                ));
+            }
+            if up.table_links_escaped > 0 {
+                notices.push(format!(
+                    "{} table link(s) in {} note(s) break across cells (unescaped `|`)",
+                    up.table_links_escaped, up.table_link_notes
+                ));
+            }
+            if up.machine_retagged > 0 {
+                notices.push(format!(
+                    "{} note(s) tagged `doctrack/audience/machine`",
+                    up.machine_retagged
+                ));
+            }
         }
     }
 
