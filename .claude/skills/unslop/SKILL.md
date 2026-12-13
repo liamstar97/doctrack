@@ -3,7 +3,7 @@ name: unslop
 description: Cut AI tells from any writing.
 ---
 
-<!-- Copied from cursor/plugins (pstack/skills/unslop/SKILL.md) on 2026-12-13. The disable-model-invocation line was removed so Claude can load this skill; the rest is unchanged. -->
+<!-- Copied from cursor/plugins (pstack/skills/unslop/SKILL.md) on 2026-12-13. MIT License, Copyright (c) 2026 Lauren Tan (pstack/LICENSE); the full license text is in LICENSE next to this file. The disable-model-invocation line was removed so Claude can load this skill; the rest is unchanged. -->
 
 # Unslop
 
