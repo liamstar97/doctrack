@@ -18,7 +18,9 @@ OPTIONS:
     --no-lsp            Skip installing doctrack-lsp
     --binaries-only     Install binaries only (skip installing the Agent Skill)
     --bin-dir <DIR>     Install directory for binaries (default: ~/.local/bin)
-    --version <TAG>     Install a specific release tag (default: latest release)
+    --version <TAG>     Install a specific release tag (default: latest release;
+                        falls back to the newest vX.Y.Z git tag when the
+                        GitHub "latest release" redirect cannot be resolved)
     --force             Replace an existing symlinked skill directory
     -h, --help          Show this help message
 
@@ -204,6 +206,25 @@ check_path_guidance() {
   fi
 }
 
+# Newest stable vX.Y.Z tag of the doctrack repository, via the git protocol.
+# Used when the GitHub "latest release" redirect is unreachable (for example a
+# proxy that blocks release pages but still serves git and release downloads).
+latest_tag_from_git() {
+  command -v git >/dev/null 2>&1 || return 1
+  git ls-remote --tags --refs "$REPO_GIT_URL" 2>/dev/null | awk '
+    {
+      ref = $2
+      sub(/^refs\/tags\//, "", ref)
+      if (ref ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/) {
+        split(substr(ref, 2), p, ".")
+        key = sprintf("%010d.%010d.%010d", p[1], p[2], p[3])
+        if (best == "" || key > best) { best = key; tag = ref }
+      }
+    }
+    END { if (tag != "") print tag }
+  '
+}
+
 INSTALL_VIA_CARGO=0
 TARGET=""
 if ! TARGET="$(detect_target)"; then
@@ -224,11 +245,20 @@ else
       *) TAG="v$VERSION" ;;
     esac
   else
-    EFFECTIVE_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${BASE_URL}/latest" || true)"
+    TAG=""
+    EFFECTIVE_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${BASE_URL}/latest" 2>/dev/null || true)"
     EFFECTIVE_URL="${EFFECTIVE_URL%/}"
-    TAG="${EFFECTIVE_URL##*/tag/}"
-    if [ -z "$EFFECTIVE_URL" ] || [ "$TAG" = "$EFFECTIVE_URL" ] || [ -z "$TAG" ]; then
-      if [ -z "$VERSION" ] && command -v cargo >/dev/null 2>&1; then
+    case "$EFFECTIVE_URL" in
+      */tag/*) TAG="${EFFECTIVE_URL##*/tag/}" ;;
+    esac
+    if [ -z "$TAG" ] && [ "$BASE_URL" = "$DEFAULT_RELEASE_BASE" ]; then
+      TAG="$(latest_tag_from_git || true)"
+      if [ -n "$TAG" ]; then
+        echo "install.sh: could not resolve ${BASE_URL}/latest; using newest git tag ${TAG}" >&2
+      fi
+    fi
+    if [ -z "$TAG" ]; then
+      if command -v cargo >/dev/null 2>&1; then
         echo "install.sh: could not resolve latest GitHub Release tag; using cargo fallback." >&2
         cargo_fallback
         INSTALL_VIA_CARGO=1
