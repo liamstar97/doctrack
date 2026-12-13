@@ -26,7 +26,9 @@ Hook configs written by `doctrack setup-hooks` are committed to the repository, 
 ## Decision
 
 1. Gate every generated hook on `command -v doctrack >/dev/null 2>&1` and exit 0 silently when it fails. The Git merge driver falls back to `git merge-file %A %O %B`, which matches Git's default text merge.
-2. Add an opt-in `doctrack setup-hooks --install-script` that writes `.doctrack/hooks/session-start.sh` and points the `SessionStart` hooks at it. The script installs doctrack from GitHub Releases when it is missing (binaries only), then runs `doctrack coverage`. It always exits 0. The script pins the release tag of the doctrack binary that generated it (`DOCTRACK_VERSION` overrides), so installs are reproducible and skip the GitHub "latest release" redirect, which some cloud proxies block.
+2. Add an opt-in `doctrack setup-hooks --install-script` that writes `.doctrack/hooks/session-start.sh` and points the `SessionStart` hooks at it.
+   - The script installs doctrack from GitHub Releases when it is missing (binaries only), then runs `doctrack coverage`. It always exits 0.
+   - It pins the release tag of the doctrack binary that generated it (`DOCTRACK_VERSION` overrides), so installs are reproducible and skip the GitHub "latest release" redirect, which some cloud proxies block.
 3. Once the script exists, re-runs of `setup-hooks` and `migrate` keep using it, so the opt-in survives upgrades without extra flags.
 
 ```mermaid

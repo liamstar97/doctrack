@@ -149,10 +149,10 @@ tags:
 
 # Component Name
 
-## Responsibility
-Single-sentence summary.
+> [!abstract] At a glance
+> One to three sentences: what this component is responsible for and when someone would open it.
 
-## Internal Logic
+## How it works
 
 ```mermaid
 stateDiagram-v2
@@ -161,12 +161,24 @@ stateDiagram-v2
     Active --> Idle : complete()
 ```
 
+- Short bullets, one idea each, under 60 words.
+- Name the file or symbol that does the work.
+
 ## Key Symbols
-List key types and functions accurately so `doctrack refresh` detects symbol drift cleanly.
+
+| Symbol | File | Role |
+| --- | --- | --- |
+| `trigger` | `src/path/to/component.ts` | Starts a run. |
+| `complete` | `src/path/to/component.ts` | Ends a run and saves the result. |
 
 ## Relationships
 - **Depends on**: [[components/parent-feature/other-component|Other Component]] for token lookup (`lookup()`).
+
+> [!info]- Details: edge cases
+> Long detail that most readers can skip goes in a collapsed callout like this one, so the note stays short when it opens.
 ```
+
+Keep key symbols accurate so `doctrack refresh` detects symbol drift cleanly. A component with one or two symbols can list them in a sentence instead of a table.
 
 The link properties are the list of relationships. The body section adds what a property can't hold: why the link exists and which symbol carries it. Leave the body section out when it would only repeat the properties.
 
@@ -295,6 +307,28 @@ classDiagram
 ## Validation rules
 Key invariants on the boundary.
 ```
+
+## Note Shape for People
+
+People open notes in Obsidian to understand a part of the project quickly, so every note should read well at a glance. Agents read the same notes, and short, structured notes serve them too.
+
+| Do | Instead of |
+| --- | --- |
+| Open with a `> [!abstract] At a glance` callout of one to three sentences. | A long first paragraph or a one-sentence "Responsibility" section that runs 80 words. |
+| Use a table for anything with a repeated shape: files, symbols, options, settings, routes, decisions. | A bullet per item, each with the same three facts in a different order. |
+| Keep bullets to one idea and under 60 words. | A paragraph written as a bullet. |
+| Keep lists to 15 items or fewer, or split them under headings. | One long list that scrolls past the screen. |
+| Put long detail in a collapsed `> [!info]- Details: topic` callout at the end of its section. | Per-file walkthroughs that push the main points below the fold. |
+| Keep sections short, with `##` headings a person can scan in the outline. | One section that holds everything. |
+
+`doctrack validate` warns about bullets over 60 words (LONG BULLET) and lists over 15 items (LONG LIST). Callouts and fenced code don't count toward either, so moving detail into a collapsed callout is a fix, not a workaround.
+
+## Generated Notes (`_overview.md`, `_map.canvas`)
+
+`doctrack obsidian` writes these; never edit them by hand, since the next run overwrites them. Change the notes they list, then run it again.
+
+- **`_map.canvas`:** one box per feature holding its components, side columns for concepts, decisions and the other note types, and arrows to the features each one uses most. Cards come from `aliases`, `summary`, `status`, `feature`, `depends_on` and `used_by`, so good properties make a good map.
+- **`<folder>/_overview.md`:** a landing note for each folder with two or more notes. It opens with an at-a-glance callout and lists the folder's notes in a table with their summaries. Frontmatter: `type: overview`, tags `doctrack/type/overview`, `doctrack/status/active`, `doctrack/audience/human`.
 
 ## Guide (`guides/{name}.md`) & Reference (`references/{name}.md`)
 

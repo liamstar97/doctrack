@@ -34,6 +34,10 @@ pub enum IssueKind {
     /// A `summary` property longer than `SUMMARY_MAX_WORDS` words. doctrack
     /// never cuts a summary to fit, so a long one is a note to rewrite.
     LongSummary,
+    /// A bullet over `shape::BULLET_MAX_WORDS` words.
+    LongBullet,
+    /// A list over `shape::LIST_MAX_ITEMS` items.
+    LongList,
 }
 
 /// The most words a `summary` should have. Rule 28 of the writing rules calls
@@ -186,6 +190,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
     check_mermaid_links(index, &vault_note.body, &mut issues);
     check_registry(index, &vault_note.body, &mut issues);
     check_summary(vault_note.frontmatter.summary.as_deref(), &mut issues);
+    check_shape(&vault_note.body, &mut issues);
     check_aliases(
         index,
         note_path,
@@ -211,6 +216,34 @@ fn check_summary(summary: Option<&str>, issues: &mut Vec<ValidationIssue>) {
             kind: IssueKind::LongSummary,
             message: format!(
                 "LONG SUMMARY: {words} words; rewrite it as one sentence of {SUMMARY_MAX_WORDS} words or fewer"
+            ),
+        });
+    }
+}
+
+/// Warn once per note about bullets and lists too long to skim.
+fn check_shape(body: &str, issues: &mut Vec<ValidationIssue>) {
+    use crate::shape::{BULLET_MAX_WORDS, LIST_MAX_ITEMS, scan};
+    let shape = scan(body);
+    if let Some((line, words)) = shape.long_bullets.first() {
+        let more = match shape.long_bullets.len() {
+            1 => String::new(),
+            n => format!(" and {} more", n - 1),
+        };
+        issues.push(ValidationIssue {
+            severity: IssueSeverity::Warning,
+            kind: IssueKind::LongBullet,
+            message: format!(
+                "LONG BULLET: a {words}-word bullet at body line {line}{more}; keep bullets to {BULLET_MAX_WORDS} words, and move detail into a table or a collapsed `> [!info]-` callout"
+            ),
+        });
+    }
+    if let Some((line, items)) = shape.long_lists.first() {
+        issues.push(ValidationIssue {
+            severity: IssueSeverity::Warning,
+            kind: IssueKind::LongList,
+            message: format!(
+                "LONG LIST: {items} items from body line {line}; past {LIST_MAX_ITEMS}, use a table or split it under headings"
             ),
         });
     }

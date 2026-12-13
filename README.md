@@ -22,6 +22,7 @@ Notes are connected via `[[wikilinks]]` and visualized in Obsidian's graph view.
 - **Code↔doc index** — Tree-sitter symbol extraction across 8 languages, graded confidence tiers, and an atomic `.doctrack/.cache/` for fast warm CLI and LSP queries
 - **Link integrity** — Obsidian-accurate wikilink resolution (`#heading`, `#^block`, stems), `doctrack mv` with automatic backlink rewriting, and schema/Mermaid validation, including diagram nodes that link to no note
 - **Obsidian-native notes** — Relationships live in quoted link properties (`feature`, `depends_on`, `used_by`, `implements`) that Obsidian's graph, backlinks and Bases read, plus `aliases`, one-line `summary` properties and ready-made Bases views in `.doctrack/_views.base`
+- **Easy to browse** — `doctrack obsidian` writes a map canvas of features, components and decisions, a landing note per folder, colors by note type and a bookmarks group, and `doctrack validate` warns about bullets and lists too long to skim
 - **Monorepo support** — Per-package documentation with cross-package concepts and interfaces
 - **Decision tracking** — Records why decisions were made AND why alternatives were rejected
 
@@ -89,6 +90,7 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack search <QUERY>` | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Move/rename a note and rewrite incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | List notes whose wikilinks resolve to `<NOTE>` |
+| `doctrack obsidian [--check\|--dry-run]` | Write the map canvas, folder overview notes, folder and graph colors, and a bookmarks group for people browsing the vault in Obsidian |
 | `doctrack setup-hooks [TARGET] [--install-script]` | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git`; `--install-script` adds a session-start script that installs doctrack when missing |
 | `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Check or upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/*.md` |

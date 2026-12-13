@@ -78,6 +78,7 @@ Current phase: **complete**
 | `crates/dt-index/src/vault.rs` | dt-index | [[components/dt-index/vault-parser|Vault Parser]] |
 | `crates/dt-index/src/symbols.rs` | dt-index | [[components/dt-index/symbol-extractor|Symbol Extractor]] |
 | `crates/dt-index/src/matching.rs` | dt-index | [[components/dt-index/doc-matcher|Doc Matcher]] |
+| `crates/dt-index/src/shape.rs` | dt-index | [[components/dt-index/note-shape-checks|Note Shape Checks]] |
 | `crates/dt-index/tests/index_integration.rs` | dt-index | [[components/dt-index/index-integration-tests|Index Integration Tests]] |
 | `crates/dt-watch/src/lib.rs` | dt-watch | [[components/dt-watch/debounced-watcher|Debounced Watcher]] |
 | `crates/dt-watch/src/watcher.rs` | dt-watch | [[components/dt-watch/debounced-watcher|Debounced Watcher]] |
@@ -88,6 +89,7 @@ Current phase: **complete**
 | `crates/dt-cli/src/install_skill.rs` | dt-cli | [[components/dt-cli/install-skill|Skill Installer and Release Distribution]] |
 | `crates/dt-cli/src/merge_driver.rs` | dt-cli | [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]] |
 | `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover|Note Mover]] |
+| `crates/dt-cli/src/obsidian.rs` | dt-cli | [[components/dt-cli/obsidian-browsing|Obsidian Browsing]] |
 | `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
 | `crates/dt-cli/src/migrate.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
 | `crates/dt-cli/src/properties.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
@@ -116,8 +118,10 @@ Current phase: **complete**
 
 ## Core Symbol Map
 
-- **Index & Cache (`dt-index`)**: `Index` (`flush_symbol_cache`), `WikilinkResolution`, `SymbolCache` (`Default::default`, `load`, `get`, `save`, `inspect`, `clear`), `CacheStatus`, `CacheClearResult`, `cache_dir`, `cache_file_path`, `CachedFile`, `CACHE_SCHEMA_VERSION`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`, `file_stamp`, `validate_note`, `validate_vault`, `IssueSeverity`, `IssueKind`, `ValidationIssue`, `NoteValidation` (`has_errors`, `has_issues`), `check_tags`, `check_mermaid`, `contains_hex_color`.
-- **Matching (`dt-index`)**: `link_all`, `link_note`, `best_fuzzy_file`, `FUZZY_SCORE_THRESHOLD`, `MAX_STRONG_FANOUT`, `MIN_IDENT_LEN`.
-- **Watcher (`dt-watch`)**: `FileWatcher::new`, `FileWatcher::start`, `WatchEvent`, `is_markdown`.
-- **CLI (`dt-cli`)**: `default_project_root`, `version_string`, `emit`, `require_single_arg`, `reject_extra_args`, `fail_usage`, `print_help`, `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `cache_status`, `cache_clear`, `CacheStatusReport`, `CacheClearReport`, `format_cache_status`, `format_cache_clear`, `run_update`, `UpdateOptions`, `print_post_update_next_steps`, `install_skill`, `InstallSkillOptions`, `InstallSkillReport`, `EmbeddedSkillFile`, `EMBEDDED_SKILL_FILES`, `resolve_home_dir`, `format_install_skill`, `ensure_claude_link`, `ClaudeLinkReport`, `CLAUDE_LINK_TARGET`, `format_claude_link`, `move_note`, `MoveReport`, `UpdatedBacklinkFile`, `format_move`, `replace_wikilink_target`, `rewrite_wikilinks_in_markdown`, `setup_hooks`, `HookTarget`, `session_start_script_body`, `migrate`, `MigrateScope`, `InstructionCase`, `MigrateOptions`, `check_migration_notices`, `run_merge_driver`, `merge_vault_note_contents`, `MergeOutcome`, `UpdateCheckCache`, `UpdateNotice`, `UpdateCheckReport`, `SkillDriftNotice`, `check_for_update_cached`, `check_for_update_now`, `format_update_check`, `check_skill_version_drift`, `record_installed_version`.
-- **LSP Server (`dt-lsp`)**: `run_check`, `DoctrackServer` (`new`, `LanguageServer` trait: `initialize`, `initialized`, `shutdown`, `goto_definition`, `did_open`, `did_save`), `run_watcher`, `server_capabilities`, `handle_hover`, `handle_goto_definition`, `check_note`.
+| Area | Crate | Key symbols |
+| --- | --- | --- |
+| Index & Cache | `dt-index` | `Index` (`flush_symbol_cache`), `WikilinkResolution`, `SymbolCache` (`Default::default`, `load`, `get`, `save`, `inspect`, `clear`), `CacheStatus`, `CacheClearResult`, `cache_dir`, `cache_file_path`, `CachedFile`, `CACHE_SCHEMA_VERSION`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`, `file_stamp`, `validate_note`, `validate_vault`, `IssueSeverity`, `IssueKind`, `ValidationIssue`, `NoteValidation` (`has_errors`, `has_issues`), `check_tags`, `check_mermaid`, `contains_hex_color`. |
+| Matching | `dt-index` | `link_all`, `link_note`, `best_fuzzy_file`, `FUZZY_SCORE_THRESHOLD`, `MAX_STRONG_FANOUT`, `MIN_IDENT_LEN`. |
+| Watcher | `dt-watch` | `FileWatcher::new`, `FileWatcher::start`, `WatchEvent`, `is_markdown`. |
+| CLI | `dt-cli` | `default_project_root`, `version_string`, `emit`, `require_single_arg`, `reject_extra_args`, `fail_usage`, `print_help`, `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `cache_status`, `cache_clear`, `CacheStatusReport`, `CacheClearReport`, `format_cache_status`, `format_cache_clear`, `run_update`, `UpdateOptions`, `print_post_update_next_steps`, `install_skill`, `InstallSkillOptions`, `InstallSkillReport`, `EmbeddedSkillFile`, `EMBEDDED_SKILL_FILES`, `resolve_home_dir`, `format_install_skill`, `ensure_claude_link`, `ClaudeLinkReport`, `CLAUDE_LINK_TARGET`, `format_claude_link`, `move_note`, `MoveReport`, `UpdatedBacklinkFile`, `format_move`, `replace_wikilink_target`, `rewrite_wikilinks_in_markdown`, `setup_hooks`, `HookTarget`, `session_start_script_body`, `migrate`, `MigrateScope`, `InstructionCase`, `MigrateOptions`, `check_migration_notices`, `run_merge_driver`, `merge_vault_note_contents`, `MergeOutcome`, `UpdateCheckCache`, `UpdateNotice`, `UpdateCheckReport`, `SkillDriftNotice`, `check_for_update_cached`, `check_for_update_now`, `format_update_check`, `check_skill_version_drift`, `record_installed_version`. |
+| LSP Server | `dt-lsp` | `run_check`, `DoctrackServer` (`new`, `LanguageServer` trait: `initialize`, `initialized`, `shutdown`, `goto_definition`, `did_open`, `did_save`), `run_watcher`, `server_capabilities`, `handle_hover`, `handle_goto_definition`, `check_note`. |

@@ -64,6 +64,9 @@ Every check works on the files themselves. None of them use the doctrack under t
 | `prose_dashes` | lower | Rule 13 of `skills/doctrack/references/writing.md`: em dashes, en dashes and spaced hyphens in prose and summaries. |
 | `prose_arrows` | lower | Rule 33: arrows used as words in prose. |
 | `long_sentences` | lower | Rule 28: sentences over 40 words. |
+| `bullets_over_60_words` | lower | Bullets over 60 words, wrapped lines included. Fenced code and callouts don't count, since a collapsed callout is where long detail belongs. `doctrack validate` warns about these as LONG BULLET. |
+| `lists_over_15_items` | lower | Lists with more than 15 top-level items. `doctrack validate` warns about these as LONG LIST. |
+| `notes_with_at_a_glance` | info | Notes that open with a summary callout (`> [!abstract]`, `[!summary]` or `[!tldr]`) before their first section. |
 | `prose_words` | info | Words the writing checks read. Divide by it when a change adds or removes a lot of text. |
 | `notes` | info | Notes in the vault, by type in the JSON. |
 

@@ -33,6 +33,8 @@ Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsid
 | **Specs** | `specs/{name}.md` | Machine-readable specs (OpenAPI, schemas) | Machine |
 | **References** | `references/{name}.md` | Links to pre-existing repo docs (not copies) | Agent |
 
+`doctrack obsidian` also writes browsing aids for people, which you never edit by hand: `_map.canvas` (a map of features, their components, concepts and decisions), an `_overview.md` landing note per folder (frontmatter `type: overview`, tag `doctrack/type/overview`), a `doctrack` CSS snippet that colors folders by note type, and a Doctrack bookmarks group. A `_overview.md` you write yourself, without the generated marker, is left alone.
+
 **Rules for every note:**
 - **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Avoid orphan notes. Put structural relationships in quoted link properties (`feature: "[[features/auth]]"`, `depends_on`, `used_by`, `implements`) and give each note an `aliases` title and a one-line `summary`, as in [references/templates.md](references/templates.md) "Properties and Links". Obsidian's graph, backlinks and the Bases views in `_views.base` read those properties.
 - **Mermaid for all diagrams:** Never use ASCII art. Use `class A,B internal-link;` with node labels matching note paths or titles for clickable graph links (`doctrack validate` warns about ones that match no note). **Never** put `[[wikilinks]]` or `#hex` colors (`#e1f5fe`) inside Mermaid code fences (Obsidian turns `#hex` into spurious tags).
@@ -41,6 +43,7 @@ Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsid
   - `doctrack/status/{active|accepted|rejected|superseded|deprecated|draft}`
   - `doctrack/audience/{agent|human|machine}` *(legacy `doctrack/audience/claude` is accepted in unmigrated vaults)*
   - Optional: `doctrack/project/{name}`, `doctrack/package/{name}`. Never invent domain-specific tags.
+- **Shape notes so a person can skim them:** open with a `> [!abstract] At a glance` callout of one to three sentences, keep sections short, use tables for anything with a repeated shape (files, symbols, options, settings), keep each bullet under 60 words and each list under 16 items, and put long detail in a collapsed `> [!info]- Details` callout. `doctrack validate` warns about longer bullets and lists (LONG BULLET, LONG LIST). See [references/templates.md](references/templates.md) "Note Shape for People".
 - **Accurate file references:** Put full project-relative paths in YAML `files:` and the File Registry table (`references/file-registry.md`, or `_project.md` in small projects). Keep illustrative/non-existent example filenames inside fenced code blocks (not inline backticks in prose, which the indexer treats as real file references).
 
 ## When to Use Doctrack
@@ -76,8 +79,9 @@ Runs at session start when `.doctrack/` exists (idempotent):
 3. **Edit notes directly:** Update changed architecture, symbols, interfaces, or File Registry entries, and set `last_updated` to today's UTC date. Write the prose by the numbered rules in [references/writing.md](references/writing.md); load it only when writing or updating notes. When you edit an existing note for any reason, also bring that note's prose in line with the rules, keeping its meaning, `[[wikilinks]]`, file references and frontmatter intact.
 4. **Record choices:** Create a note in `decisions/` for non-trivial choices or rejected alternatives.
 5. **Rename safely:** Use `doctrack mv <old> <new>` instead of bare filesystem renames so all incoming `[[wikilinks]]` update automatically with `#anchor` and `|alias` preserved.
-6. **Validate:** Run `doctrack validate <note>` (or `doctrack validate --all`) to verify file refs, wikilinks, tags, Mermaid hygiene, and that every File Registry row names a note that exists.
-7. **Check coverage:** `doctrack coverage` lists files no note names by path. "Named only by a symbol" means a note mentions a name the file defines but never names the file, so treat those as undocumented too.
+6. **Refresh the map:** After adding, renaming or deleting notes, or changing their `feature`, `depends_on`, `used_by` or `summary` properties, run `doctrack obsidian` so the map canvas and folder overviews match. `doctrack obsidian --check` exits 1 when they are out of date.
+7. **Validate:** Run `doctrack validate <note>` (or `doctrack validate --all`) to verify file refs, wikilinks, tags, Mermaid hygiene, and that every File Registry row names a note that exists.
+8. **Check coverage:** `doctrack coverage` lists files no note names by path. "Named only by a symbol" means a note mentions a name the file defines but never names the file, so treat those as undocumented too.
 
 ## Refresh Workflow (`doctrack refresh`)
 
@@ -117,6 +121,7 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack search <QUERY>` | Full index (cached) | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Fast vault-only | Move/rename a note and rewrite all incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | Fast vault-only | List every note linking to `<NOTE>` |
+| `doctrack obsidian [--check\|--dry-run]` | Fast vault-only | Write the map canvas, folder overview notes, folder colors, graph colors and bookmarks for people browsing in Obsidian; `--check` exits 1 when any is out of date |
 | `doctrack setup-hooks [TARGET] [--install-script]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` (skip silently without doctrack); `--install-script` adds a session-start installer |
 | `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Fast vault-only | Check/apply v2/v3 → v4 upgrades (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
 | `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Instant | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/` |

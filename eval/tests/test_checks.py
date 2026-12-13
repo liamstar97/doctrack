@@ -37,6 +37,9 @@ EXPECTED = {
     "prose_arrows": 2,
     "long_sentences": 1,
     "summaries_over_40_words": 1,
+    "bullets_over_60_words": 1,
+    "lists_over_15_items": 1,
+    "notes_with_at_a_glance": 1,
 }
 
 

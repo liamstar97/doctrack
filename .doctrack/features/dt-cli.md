@@ -9,6 +9,7 @@ files:
   - crates/dt-cli/src/commands.rs
   - crates/dt-cli/src/install_skill.rs
   - crates/dt-cli/src/mv.rs
+  - crates/dt-cli/src/obsidian.rs
   - crates/dt-cli/src/hooks.rs
   - crates/dt-cli/src/merge_driver.rs
   - crates/dt-cli/src/migrate.rs
@@ -51,6 +52,7 @@ flowchart TD
 - [[components/dt-cli/note-mover|Note Mover]] — `move_note` and `rewrite_wikilinks_in_markdown` preserving `#anchor` and `|alias` suffixes while skipping code spans.
 - [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] — Multi-harness `setup_hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git` + `pre-merge-commit`), collision-safe `migrate` (`--check`, `--harness-only`, `--vault-only`), and `check_migration_notices`.
 - [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]] — `doctrack merge-driver` merging `.doctrack/` YAML frontmatter semantically plus 3-way Markdown body merge.
+- [[components/dt-cli/obsidian-browsing|Obsidian Browsing]] — `doctrack obsidian`: the project map canvas, folder overview notes, colors by note type and a Doctrack bookmarks group.
 
 ## Key Files
 
@@ -60,6 +62,7 @@ flowchart TD
 - `crates/dt-cli/src/commands.rs` — Core query, refresh, and release-update handlers + text formatters.
 - `crates/dt-cli/src/install_skill.rs` — Embedded Agent Skill extraction and symlink-safe installation.
 - `crates/dt-cli/src/mv.rs` — Vault note move and backlink rewrite logic.
+- `crates/dt-cli/src/obsidian.rs` — Project map canvas, folder overviews and shared Obsidian colors and bookmarks.
 - `crates/dt-cli/src/update_check.rs` — Release update check cache and skill version drift detector.
 - `crates/dt-cli/src/hooks.rs` — Multi-harness hooks (each gated on `doctrack` being on `PATH`), optional `.doctrack/hooks/session-start.sh` installer, `pre-commit`, `pre-merge-commit`, and `.doctrack/.gitattributes` + Git merge driver setup.
 - `crates/dt-cli/src/merge_driver.rs` — Semantic 3-way YAML frontmatter + Markdown body Git merge driver.

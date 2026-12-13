@@ -765,6 +765,28 @@ fn migrate_vault(
         ));
     }
 
+    // 4. Browsing aids for people: the map canvas, folder overviews and
+    //    shared Obsidian colors and bookmarks.
+    let ob = crate::obsidian::obsidian(
+        root,
+        crate::obsidian::ObsidianOptions {
+            dry_run,
+            check: false,
+        },
+    )?;
+    let touched = ob.written.len() + ob.removed.len();
+    if touched > 0 {
+        actions.push(format!(
+            "{} the project map, {} and the shared Obsidian colors and bookmarks ({touched} file(s); `doctrack obsidian` keeps them current).",
+            w("write", "Wrote"),
+            if ob.overviews == 1 {
+                "1 folder overview".to_string()
+            } else {
+                format!("{} folder overviews", ob.overviews)
+            }
+        ));
+    }
+
     Ok(())
 }
 
