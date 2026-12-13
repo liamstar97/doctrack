@@ -10,6 +10,9 @@ tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: LSP Protocol Surface"
+summary: "doctrack-lsp implements the Language Server Protocol over stdio (tower-lsp) so editors inspect and navigate bidirectional code↔doc links and surface note staleness diagnostics."
 ---
 # Interface: LSP Protocol Surface
 

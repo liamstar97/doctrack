@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: "2026-12-10"
 related_features:
-  - dt-cli
-  - dt-index
-  - doctrack-skill
+  - "[[features/dt-cli]]"
+  - "[[features/dt-index]]"
+  - "[[features/doctrack-skill]]"
 last_updated: "2026-12-10"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Dropped mcpvault and Moved CLI-First"
+summary: "Drop bitbonsai/mcpvault and dt-mcp (rmcp/schemars) completely; replace them with the standalone doctrack CLI (crates/dt-cli)."
 ---
 # Decision: Dropped mcpvault and Moved CLI-First
 

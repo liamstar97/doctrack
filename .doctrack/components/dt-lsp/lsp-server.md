@@ -1,5 +1,5 @@
 ---
-feature: dt-lsp
+feature: "[[features/dt-lsp]]"
 type: component
 files:
   - crates/dt-lsp/build.rs
@@ -12,6 +12,15 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+implements:
+  - "[[interfaces/lsp-protocol-surface|LSP Protocol Surface]]"
+related:
+  - "[[components/dt-lsp/hover-and-definition|Hover and Definition]]"
+  - "[[components/dt-lsp/vault-diagnostics|Vault Diagnostics]]"
+  - "[[components/dt-watch/debounced-watcher|Debounced Watcher]]"
+aliases:
+  - "LSP Server"
+summary: "Hosts the tower-lsp DoctrackServer, manages atomic index swapping via ArcSwap<Index>, handles workspace initialization and document lifecycle events, spawns the background file watcher."
 ---
 # LSP Server
 
@@ -38,8 +47,3 @@ flowchart TD
 - `run_watcher`, `run_check`, `capabilities::server_capabilities`.
 - `crates/dt-lsp/build.rs` embeds `GIT_HASH`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-lsp|dt-lsp]]
-- **Delegates to**: [[components/dt-lsp/hover-and-definition|Hover and Definition]], [[components/dt-lsp/vault-diagnostics|Vault Diagnostics]], [[components/dt-watch/debounced-watcher|Debounced Watcher]]
-- **Interfaces**: [[interfaces/lsp-protocol-surface|LSP Protocol Surface]]

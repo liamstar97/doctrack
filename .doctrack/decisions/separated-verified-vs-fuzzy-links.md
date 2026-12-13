@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: "2026-07-26"
 related_features:
-  - dt-index
+  - "[[features/dt-index]]"
   - dt-mcp
-  - dt-lsp
+  - "[[features/dt-lsp]]"
 last_updated: "2026-12-01"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Separated Verified vs Fuzzy Links"
+summary: "Add confidence: MatchConfidence to DocLink, introduce MatchConfidence::is_verified and Index::verified_docs_for_symbol, restrict Tier 3 Fuzzy matching in Doc Matcher to notes lacking any Exact link."
 ---
 # Decision: Separated Verified vs Fuzzy Links
 

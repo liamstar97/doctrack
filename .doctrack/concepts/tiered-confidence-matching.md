@@ -1,15 +1,18 @@
 ---
 type: concept
 related_features:
-  - dt-index
-  - dt-cli
-  - dt-lsp
+  - "[[features/dt-index]]"
+  - "[[features/dt-cli]]"
+  - "[[features/dt-lsp]]"
 last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Tiered Confidence Matching"
+summary: "Every link between a vault note and a code symbol carries a MatchConfidence (Exact < Strong < Fuzzy) reflecting how directly the note proves it documents that symbol."
 ---
 # Tiered Confidence Matching
 

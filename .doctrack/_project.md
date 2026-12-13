@@ -1,10 +1,10 @@
 ---
 project: doctrack
 type: index
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 monorepo: false
 initialized: "2026-12-01"
-last_updated: "2026-12-12"
+last_updated: "2026-12-13"
 files:
   - AGENTS.md
   - CLAUDE.md
@@ -18,6 +18,8 @@ tags:
   - doctrack/type/index
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Doctrack"
 ---
 # Doctrack
 
@@ -51,6 +53,10 @@ Current phase: **complete**
 | doctrack-skill | [[features/doctrack-skill|doctrack-skill]] | Harness-agnostic skill (`SKILL.md` + `references/`) for init and refresh | active |
 | vault-evaluator | [[features/vault-evaluator|vault-evaluator]] | Benchmark scorer for vault coverage, density, tags, and Mermaid | active |
 
+## Views
+
+![[_views.base#Components by feature]]
+
 ## Cross-Cutting Knowledge
 
 - **Concepts**: [[concepts/two-half-architecture|Two-Half Architecture]], [[concepts/tiered-confidence-matching|Tiered Confidence Matching]], [[concepts/incremental-reindexing|Incremental Reindexing]], [[concepts/knowledge-graph-schema|Knowledge Graph Schema]]
@@ -82,6 +88,7 @@ Current phase: **complete**
 | `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover|Note Mover]] |
 | `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
 | `crates/dt-cli/src/migrate.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
+| `crates/dt-cli/src/properties.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
 | `crates/dt-cli/src/update_check.rs` | dt-cli | [[components/dt-cli/update-check|Release Update Checker and Skill Drift Detection]] |
 | `crates/dt-cli/tests/cli_integration.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] |
 | `crates/dt-lsp/build.rs` | dt-lsp | [[components/dt-lsp/lsp-server|LSP Server]] |

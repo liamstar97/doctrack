@@ -25,6 +25,10 @@ pub enum IssueKind {
     StrayTag,
     MermaidWikilink,
     MermaidHexColor,
+    /// A Mermaid node marked `class ... internal-link;` whose label names no note.
+    MermaidDeadLink,
+    /// An `aliases` entry that matches another note's alias, title or file name.
+    AliasCollision,
 }
 
 /// Single validation issue discovered in a vault note.
@@ -41,6 +45,9 @@ pub struct NoteValidation {
     pub note: String,
     pub issues: Vec<ValidationIssue>,
     pub resolved_file_refs: usize,
+    /// File references that name no tracked file but are not stale: globs and
+    /// placeholders, gitignored paths, or refs in a superseded note.
+    pub unchecked_file_refs: usize,
     pub wikilinks: usize,
 }
 
@@ -69,10 +76,13 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
 
     let mut issues = Vec::new();
     let mut resolved_file_refs = 0usize;
+    let mut unchecked_file_refs = 0usize;
 
     for file_ref in &vault_note.file_refs {
         let paths = index.resolve_file_ref(file_ref);
-        if paths.is_empty() {
+        if paths.is_empty() && index.unchecked_ref(&vault_note, file_ref).is_some() {
+            unchecked_file_refs += 1;
+        } else if paths.is_empty() {
             issues.push(ValidationIssue {
                 severity: IssueSeverity::Error,
                 kind: IssueKind::StaleFileRef,
@@ -120,6 +130,14 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
         }
     }
 
+    let property_of = |link: &str| {
+        vault_note
+            .property_links
+            .iter()
+            .find(|(_, t)| t == link)
+            .map(|(k, _)| format!(" (in property `{k}`)"))
+            .unwrap_or_default()
+    };
     for link in &vault_note.wikilinks {
         match index.resolve_wikilink(link) {
             WikilinkResolution::Resolved(_) => {}
@@ -137,7 +155,8 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
                     severity: IssueSeverity::Warning,
                     kind: IssueKind::AmbiguousWikilink,
                     message: format!(
-                        "AMBIGUOUS WIKILINK: [[{link}]] resolves to {} notes ({})",
+                        "AMBIGUOUS WIKILINK: [[{link}]]{} resolves to {} notes ({})",
+                        property_of(link),
                         paths.len(),
                         candidates.join(", ")
                     ),
@@ -147,7 +166,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
                 issues.push(ValidationIssue {
                     severity: IssueSeverity::Error,
                     kind: IssueKind::BrokenWikilink,
-                    message: format!("BROKEN WIKILINK: [[{link}]]"),
+                    message: format!("BROKEN WIKILINK: [[{link}]]{}", property_of(link)),
                 });
             }
         }
@@ -155,11 +174,19 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
 
     check_tags(&vault_note.frontmatter.tags, &mut issues);
     check_mermaid(&vault_note.body, &mut issues);
+    check_mermaid_links(index, &vault_note.body, &mut issues);
+    check_aliases(
+        index,
+        note_path,
+        &vault_note.frontmatter.aliases,
+        &mut issues,
+    );
 
     Some(NoteValidation {
         note: rel_note,
         issues,
         resolved_file_refs,
+        unchecked_file_refs,
         wikilinks: vault_note.wikilinks.len(),
     })
 }
@@ -300,4 +327,239 @@ fn contains_hex_color(line: &str) -> bool {
         i += 1;
     }
     false
+}
+
+/// Obsidian turns a Mermaid node into a link when the node carries the
+/// `internal-link` class: it links to the node's label, or to its ID when the
+/// node has no label. Flag the ones whose target is no note in the vault, since
+/// those render as clickable boxes that go nowhere.
+fn check_mermaid_links(index: &Index, body: &str, issues: &mut Vec<ValidationIssue>) {
+    let mut dead: Vec<String> = Vec::new();
+    for block in mermaid_blocks(body) {
+        for target in mermaid_link_targets(&block) {
+            if matches!(index.resolve_wikilink(&target), WikilinkResolution::Broken)
+                && !dead.contains(&target)
+            {
+                dead.push(target);
+            }
+        }
+    }
+    for target in dead {
+        issues.push(ValidationIssue {
+            severity: IssueSeverity::Warning,
+            kind: IssueKind::MermaidDeadLink,
+            message: format!(
+                "MERMAID DEAD LINK: diagram node `{target}` is marked `internal-link` but no note matches it — use the note's path or title as the label, or drop the class"
+            ),
+        });
+    }
+}
+
+fn mermaid_blocks(body: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut current: Option<String> = None;
+    for line in body.lines() {
+        let trimmed = line.trim();
+        match current.as_mut() {
+            None if trimmed.starts_with("```mermaid") => current = Some(String::new()),
+            None => {}
+            Some(_) if trimmed.starts_with("```") => blocks.extend(current.take()),
+            Some(buf) => {
+                buf.push_str(line);
+                buf.push('\n');
+            }
+        }
+    }
+    blocks
+}
+
+/// Link targets of every `internal-link` node in one Mermaid block.
+pub fn mermaid_link_targets(block: &str) -> Vec<String> {
+    let mut linked_ids: Vec<String> = Vec::new();
+    for line in block.lines() {
+        for stmt in line.split(';') {
+            let mut words = stmt.split_whitespace();
+            if words.next() != Some("class") {
+                continue;
+            }
+            let (Some(ids), Some(classes)) = (words.next(), words.next()) else {
+                continue;
+            };
+            if classes.split(',').any(|c| c == "internal-link") {
+                linked_ids.extend(ids.split(',').map(|s| s.trim().to_string()));
+            }
+        }
+    }
+    if linked_ids.is_empty() {
+        return Vec::new();
+    }
+    let labels = mermaid_node_labels(block);
+    linked_ids
+        .into_iter()
+        .filter(|id| !id.is_empty())
+        .map(|id| {
+            labels
+                .iter()
+                .find(|(nid, _)| *nid == id)
+                .map(|(_, label)| label.clone())
+                .unwrap_or(id)
+        })
+        .collect()
+}
+
+fn is_id_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '-'
+}
+
+/// `(node id, label)` for every node shape found in a Mermaid block, e.g.
+/// `A[Label]`, `B("Label")`, `C{Label}`, `D([Label])`, `E[[Label]]`.
+fn mermaid_node_labels(block: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for line in block.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("%%")
+            || trimmed.starts_with("class ")
+            || trimmed.starts_with("classDef ")
+        {
+            continue;
+        }
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            if !is_id_char(chars[i]) || (i > 0 && is_id_char(chars[i - 1])) {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < chars.len() && is_id_char(chars[i]) {
+                i += 1;
+            }
+            let mut id: String = chars[start..i].iter().collect();
+            // `A-->B` style edges glue arrows onto IDs; keep only the part before them.
+            if let Some(pos) = id.find("--")
+                && pos > 0
+            {
+                i = start + id[..pos].chars().count();
+                id.truncate(pos);
+            }
+            if id.is_empty()
+                || id.starts_with('-')
+                || i >= chars.len()
+                || !matches!(chars[i], '[' | '(' | '{' | '>')
+            {
+                continue;
+            }
+            // Opening shape characters, then the label up to its closer.
+            let mut j = i;
+            while j < chars.len() && matches!(chars[j], '[' | '(' | '{' | '>' | '/' | '\\') {
+                j += 1;
+            }
+            let label: String;
+            if j < chars.len() && chars[j] == '"' {
+                let lstart = j + 1;
+                let mut k = lstart;
+                while k < chars.len() && chars[k] != '"' {
+                    k += 1;
+                }
+                label = chars[lstart..k.min(chars.len())].iter().collect();
+                j = k + 1;
+            } else {
+                let lstart = j;
+                let mut k = lstart;
+                while k < chars.len() && !matches!(chars[k], ']' | ')' | '}') {
+                    k += 1;
+                }
+                label = chars[lstart..k]
+                    .iter()
+                    .collect::<String>()
+                    .trim_end_matches(['/', '\\'])
+                    .to_string();
+                j = k;
+            }
+            while j < chars.len() && matches!(chars[j], ']' | ')' | '}' | '/' | '\\') {
+                j += 1;
+            }
+            let label = label.trim().to_string();
+            if !label.is_empty() && !out.iter().any(|(nid, _)| *nid == id) {
+                out.push((id, label));
+            }
+            i = j;
+        }
+    }
+    out
+}
+
+/// Aliases surface in Obsidian's link suggestions; two notes sharing one makes
+/// the suggestion list ambiguous. Doctrack does not resolve `[[Alias]]` itself,
+/// matching Obsidian, so this only warns.
+fn check_aliases(
+    index: &Index,
+    note_path: &Path,
+    aliases: &[String],
+    issues: &mut Vec<ValidationIssue>,
+) {
+    for alias in aliases {
+        let wanted = alias.trim().to_lowercase();
+        if wanted.is_empty() {
+            continue;
+        }
+        let mut clashes: Vec<String> = index
+            .vault_notes
+            .iter()
+            .filter(|e| e.key().as_path() != note_path)
+            .filter(|e| {
+                let other = e.value();
+                let stem = other
+                    .path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
+                stem == wanted
+                    || other.title.to_lowercase() == wanted
+                    || other
+                        .frontmatter
+                        .aliases
+                        .iter()
+                        .any(|a| a.trim().to_lowercase() == wanted)
+            })
+            .map(|e| {
+                e.key()
+                    .strip_prefix(&index.vault_root)
+                    .unwrap_or(e.key())
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        clashes.sort();
+        if !clashes.is_empty() {
+            issues.push(ValidationIssue {
+                severity: IssueSeverity::Warning,
+                kind: IssueKind::AliasCollision,
+                message: format!(
+                    "ALIAS COLLISION: alias `{alias}` also names {}",
+                    clashes.join(", ")
+                ),
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod mermaid_tests {
+    use super::*;
+
+    #[test]
+    fn targets_use_labels_or_ids() {
+        let block = "flowchart LR\n  A[features/auth|Auth] --> B(\"Token Store\")\n  C{{Decide}}\n  plain\n  A-->D([Session])\n  class A,B,plain,D internal-link;\n";
+        let t = mermaid_link_targets(block);
+        assert_eq!(
+            t,
+            vec!["features/auth|Auth", "Token Store", "plain", "Session"]
+        );
+    }
+
+    #[test]
+    fn no_internal_link_class_means_no_targets() {
+        assert!(mermaid_link_targets("graph TD\n A[x] --> B[y]\n").is_empty());
+    }
 }

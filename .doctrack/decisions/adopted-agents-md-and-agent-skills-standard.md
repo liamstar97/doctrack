@@ -3,13 +3,16 @@ type: decision
 status: accepted
 date: "2026-12-10"
 related_features:
-  - doctrack-skill
-  - dt-cli
+  - "[[features/doctrack-skill]]"
+  - "[[features/dt-cli]]"
 last_updated: "2026-12-10"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Adopted AGENTS.md and Agent Skills Standard"
+summary: "Align skills/doctrack/ with the open Agent Skills specification distributed via npx skills add liamstar97/doctrack into .agents/skills/."
 ---
 # Decision: Adopted AGENTS.md and Agent Skills Standard
 

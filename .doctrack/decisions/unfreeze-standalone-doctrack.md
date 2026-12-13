@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: "2026-11-30"
 related_features:
-  - doctrack-skill
-  - dt-index
+  - "[[features/doctrack-skill]]"
+  - "[[features/dt-index]]"
   - dt-mcp
 last_updated: "2026-12-01"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Unfreeze Standalone Doctrack"
+summary: "Unfreeze standalone doctrack, merge the July 2026 correctness and test-coverage pass onto main, remove EOL/frozen banners from README.md and CONTRIBUTING.md, add an unfreeze note to docs/ANALYSIS.md."
 ---
 # Decision: Unfreeze Standalone Doctrack
 

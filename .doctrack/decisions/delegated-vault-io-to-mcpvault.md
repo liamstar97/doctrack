@@ -4,13 +4,16 @@ status: superseded
 superseded_by: dropped-mcpvault-and-moved-cli-first
 date: "2026-03-30"
 related_features:
-  - doctrack-skill
-  - dt-cli
+  - "[[features/doctrack-skill]]"
+  - "[[features/dt-cli]]"
 last_updated: "2026-12-10"
 tags:
   - doctrack/type/decision
   - doctrack/status/deprecated
   - doctrack/audience/agent
+aliases:
+  - "Decision: Delegated Vault I/O to mcpvault"
+summary: "Store the knowledge graph as a standard local Obsidian vault (.doctrack/) and delegate vault read/write/patch/tag/search I/O to the companion obsidian skill (bitbonsai/mcpvault) configured in .mcp.json."
 ---
 # Decision: Delegated Vault I/O to mcpvault
 

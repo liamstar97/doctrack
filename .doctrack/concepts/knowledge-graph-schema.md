@@ -1,15 +1,18 @@
 ---
 type: concept
 related_features:
-  - doctrack-skill
-  - dt-index
-  - vault-evaluator
+  - "[[features/doctrack-skill]]"
+  - "[[features/dt-index]]"
+  - "[[features/vault-evaluator]]"
 last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Knowledge Graph Schema"
+summary: "Doctrack organizes project memory as an Obsidian vault at .doctrack/ composed of typed nodes, connected via wikilinks, annotated with a strict three-axis doctrack/ tag taxonomy."
 ---
 # Knowledge Graph Schema
 

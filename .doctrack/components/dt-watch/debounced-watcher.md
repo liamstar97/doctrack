@@ -1,5 +1,5 @@
 ---
-feature: dt-watch
+feature: "[[features/dt-watch]]"
 type: component
 files:
   - crates/dt-watch/src/lib.rs
@@ -10,6 +10,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-lsp/lsp-server|LSP Server]]"
+depends_on:
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[components/dt-index/vault-parser|Vault Parser]]"
+  - "[[components/dt-index/symbol-extractor|Symbol Extractor]]"
+related:
+  - "[[concepts/incremental-reindexing|Incremental Reindexing]]"
+aliases:
+  - "Debounced Watcher"
+summary: "Monitors .doctrack/ and the project root recursively with a 500ms debouncer, mutates the shared Index incrementally on file creation, modification, or deletion, and forwards WatchEvent messages to callers."
 ---
 # Debounced Watcher
 
@@ -36,9 +47,3 @@ flowchart TD
 - `WatchEvent` (`VaultNoteChanged`, `VaultNoteRemoved`, `CodeFileChanged`, `CodeFileRemoved`).
 - Helper: `is_markdown`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-watch|dt-watch]]
-- **Calls**: [[components/dt-index/index-store|Index Store]], [[components/dt-index/vault-parser|Vault Parser]], [[components/dt-index/symbol-extractor|Symbol Extractor]]
-- **Consumed by**: [[components/dt-lsp/lsp-server|LSP Server]]
-- **Concepts**: [[concepts/incremental-reindexing|Incremental Reindexing]]

@@ -160,7 +160,7 @@ fn run_check(project_path: &str) -> Result<()> {
     for note in &notes {
         for file_ref in &note.file_refs {
             let resolved = index.resolve_file_ref(file_ref);
-            if resolved.is_empty() {
+            if resolved.is_empty() && index.unchecked_ref(note, file_ref).is_none() {
                 println!(
                     "  STALE: {} references `{}`{} — not found",
                     note.title,

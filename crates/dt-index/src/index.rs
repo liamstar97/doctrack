@@ -108,6 +108,20 @@ pub struct Index {
     pub root: PathBuf,
     /// Vault root (.doctrack/ directory)
     pub vault_root: PathBuf,
+    /// The project's `.gitignore` rules, read on first use.
+    gitignore: std::sync::OnceLock<crate::gitignore::GitIgnore>,
+}
+
+/// Why a file reference that names no tracked file is not reported as stale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UncheckedRef {
+    /// A glob, brace list or placeholder such as `providers/{java,cpp}.ts` or
+    /// `.local/evals/<run-id>/report.json`, not one file.
+    Pattern,
+    /// A path git ignores: build output, installed packages, local results.
+    Gitignored,
+    /// The note is superseded, deprecated or archived, so it records history.
+    Historical,
 }
 
 impl Index {
@@ -121,7 +135,45 @@ impl Index {
             symbol_names: DashMap::new(),
             root,
             vault_root,
+            gitignore: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The project's root `.gitignore` rules.
+    pub fn gitignore(&self) -> &crate::gitignore::GitIgnore {
+        self.gitignore
+            .get_or_init(|| crate::gitignore::GitIgnore::load(&self.root))
+    }
+
+    /// For a file reference that resolved to nothing, say why it should not
+    /// count as stale, or `None` when it really points at a missing file.
+    pub fn unchecked_ref(
+        &self,
+        note: &crate::vault::VaultNote,
+        file_ref: &crate::vault::FileRef,
+    ) -> Option<UncheckedRef> {
+        let path = file_ref.path.to_string_lossy().replace('\\', "/");
+        if path.contains(['*', '{', '}', '<', '>', '$']) {
+            return Some(UncheckedRef::Pattern);
+        }
+        let gi = self.gitignore();
+        let trimmed = path.trim_start_matches('/');
+        // A leading `/` is usually a URL the app serves from a web root.
+        let candidates: Vec<String> = if path.starts_with('/') {
+            ["", "public/", "static/"]
+                .iter()
+                .map(|root| format!("{root}{trimmed}"))
+                .collect()
+        } else {
+            vec![trimmed.to_string()]
+        };
+        if candidates.iter().any(|c| gi.is_ignored(c)) {
+            return Some(UncheckedRef::Gitignored);
+        }
+        if is_historical(note) {
+            return Some(UncheckedRef::Historical);
+        }
+        None
     }
 
     /// Vault-only index build — walks project files for path resolution and
@@ -625,6 +677,18 @@ impl Index {
             return WikilinkResolution::Resolved(exact_path);
         }
 
+        // 1b. Non-note file in the vault, linked with its extension
+        // (`[[_views.base]]`, `[[diagram.canvas]]`, `![[logo.png]]`).
+        let has_other_ext = std::path::Path::new(&target)
+            .extension()
+            .is_some_and(|e| !e.eq_ignore_ascii_case("md"));
+        if has_other_ext {
+            let file_path = self.vault_root.join(target);
+            if file_path.is_file() {
+                return WikilinkResolution::Resolved(file_path);
+            }
+        }
+
         let target_norm = target.replace('\\', "/");
 
         // 2. Case-insensitive vault-relative path match
@@ -709,4 +773,21 @@ impl Index {
         backlinks.dedup();
         backlinks
     }
+}
+
+/// True for notes whose status says they record history rather than the
+/// current code: superseded, deprecated or archived.
+fn is_historical(note: &crate::vault::VaultNote) -> bool {
+    const PAST: &[&str] = &["superseded", "deprecated", "archived"];
+    let status = note
+        .frontmatter
+        .status
+        .as_deref()
+        .unwrap_or("")
+        .to_lowercase();
+    PAST.iter().any(|p| status.starts_with(p))
+        || note.frontmatter.tags.iter().any(|t| {
+            t.strip_prefix("doctrack/status/")
+                .is_some_and(|s| PAST.contains(&s))
+        })
 }

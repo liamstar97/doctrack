@@ -10,6 +10,9 @@ tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: CLI Surface"
+summary: "The doctrack binary exposes all index, validation, note-movement, hook-setup, and migration workflows as shell subcommands with optional --json and --root <DIR> flags."
 ---
 # Interface: CLI Surface
 

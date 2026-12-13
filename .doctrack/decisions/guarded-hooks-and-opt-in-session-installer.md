@@ -3,12 +3,15 @@ type: decision
 status: accepted
 date: "2026-12-12"
 related_features:
-  - dt-cli
+  - "[[features/dt-cli]]"
 last_updated: "2026-12-12"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Guarded Hooks and Opt-In Session Installer"
+summary: "Gate every generated hook on command -v doctrack >/dev/null 2>&1 and exit 0 silently when it fails."
 ---
 # Decision: Guarded Hooks and Opt-In Session Installer
 

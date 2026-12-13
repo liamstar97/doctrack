@@ -34,7 +34,13 @@ pub struct VaultNote {
     pub note_type: String,
     pub frontmatter: Frontmatter,
     pub file_refs: Vec<FileRef>,
+    /// Every wikilink target in the note: body links plus links held in
+    /// frontmatter properties (e.g. `feature: "[[features/auth]]"`).
     pub wikilinks: Vec<String>,
+    /// The subset of `wikilinks` that came from frontmatter, as
+    /// `(property key, target)`. Obsidian counts these as real links (graph,
+    /// backlinks, Bases), so doctrack does too.
+    pub property_links: Vec<(String, String)>,
     /// Code identifiers found in inline backticks, deduplicated. Precomputed at
     /// parse time so linking is a map lookup rather than a scan of the note body.
     pub code_idents: Vec<String>,
@@ -57,6 +63,78 @@ pub struct Frontmatter {
     pub related: Vec<String>,
     pub last_updated: Option<String>,
     pub status: Option<String>,
+    /// Obsidian's built-in `aliases` property: other names for the note that
+    /// show up in link suggestions and search.
+    #[serde(deserialize_with = "string_or_seq")]
+    pub aliases: Vec<String>,
+    /// One-line description of the note, shown in Bases views and used as the
+    /// note's summary instead of its first paragraph when present.
+    pub summary: Option<String>,
+}
+
+/// Accept either a single string or a list for list-like properties, so a
+/// hand-written `aliases: Foo` does not make the whole frontmatter unreadable.
+fn string_or_seq<'de, D>(de: D) -> std::result::Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(String),
+        Many(Vec<String>),
+        Null(()),
+    }
+    Ok(match OneOrMany::deserialize(de)? {
+        OneOrMany::One(s) => vec![s],
+        OneOrMany::Many(v) => v,
+        OneOrMany::Null(()) => Vec::new(),
+    })
+}
+
+/// Frontmatter keys whose values are never wikilinks.
+const NON_LINK_PROPERTIES: &[&str] = &["tags", "files", "file-registry", "last_updated", "date"];
+
+/// Collect `[[...]]` targets held in frontmatter property values, as
+/// `(property key, target)`. Obsidian requires such links to be quoted strings
+/// (`feature: "[[features/auth]]"`); both single values and lists are read.
+pub fn extract_property_links(yaml: &str) -> Vec<(String, String)> {
+    let Ok(serde_yaml::Value::Mapping(map)) = serde_yaml::from_str::<serde_yaml::Value>(yaml)
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (key, value) in &map {
+        let Some(key) = key.as_str() else { continue };
+        if NON_LINK_PROPERTIES.contains(&key) {
+            continue;
+        }
+        let mut strings = Vec::new();
+        collect_strings(value, &mut strings);
+        for s in strings {
+            for target in extract_wikilinks(s) {
+                out.push((key.to_string(), target));
+            }
+        }
+    }
+    out
+}
+
+fn collect_strings<'a>(value: &'a serde_yaml::Value, out: &mut Vec<&'a str>) {
+    match value {
+        serde_yaml::Value::String(s) => out.push(s),
+        serde_yaml::Value::Sequence(seq) => {
+            for v in seq {
+                collect_strings(v, out);
+            }
+        }
+        serde_yaml::Value::Mapping(map) => {
+            for (_, v) in map {
+                collect_strings(v, out);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Vault subdirectories that hold Obsidian's own state rather than notes.
@@ -124,9 +202,17 @@ pub fn parse_note(path: &Path) -> Result<VaultNote> {
     let prose = strip_fenced_blocks(body);
 
     let file_refs = extract_file_refs(&fm, &prose);
-    let wikilinks = extract_wikilinks(body);
+    let property_links = frontmatter.map(extract_property_links).unwrap_or_default();
+    let mut wikilinks: Vec<String> = property_links.iter().map(|(_, t)| t.clone()).collect();
+    wikilinks.extend(extract_wikilinks(body));
     let code_idents = extract_code_idents(&prose);
-    let summary = extract_summary(body);
+    let summary = fm
+        .summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| extract_summary(body));
 
     Ok(VaultNote {
         path: path.to_path_buf(),
@@ -135,6 +221,7 @@ pub fn parse_note(path: &Path) -> Result<VaultNote> {
         frontmatter: fm,
         file_refs,
         wikilinks,
+        property_links,
         code_idents,
         summary,
         body: body.to_string(),
@@ -388,7 +475,7 @@ pub fn normalize_wikilink_target(raw: &str) -> &str {
 }
 
 /// Extract [[wikilinks]] from markdown body, skipping code blocks and inline code.
-fn extract_wikilinks(body: &str) -> Vec<String> {
+pub fn extract_wikilinks(body: &str) -> Vec<String> {
     // First, strip fenced code blocks and inline code to avoid false positives
     let stripped = strip_code_spans(body);
 

@@ -1,16 +1,19 @@
 ---
 type: concept
 related_features:
-  - dt-index
-  - dt-watch
-  - dt-cli
-  - dt-lsp
+  - "[[features/dt-index]]"
+  - "[[features/dt-watch]]"
+  - "[[features/dt-cli]]"
+  - "[[features/dt-lsp]]"
 last_updated: "2026-12-10"
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Incremental Reindexing"
+summary: "Long-lived LSP servers and warm CLI invocations keep Index accurate across live edits, symbol renames."
 ---
 # Incremental Reindexing
 

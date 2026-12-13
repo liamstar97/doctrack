@@ -1,7 +1,7 @@
 ---
 feature: dt-lsp
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - crates/dt-lsp/build.rs
   - crates/dt-lsp/src/main.rs
@@ -10,12 +10,13 @@ files:
   - crates/dt-lsp/src/hover.rs
   - crates/dt-lsp/src/definition.rs
   - crates/dt-lsp/src/diagnostics.rs
-last_updated: "2026-12-10"
+last_updated: "2026-12-13"
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+summary: "dt-lsp compiles the doctrack-lsp binary, implementing an LSP server via tower-lsp so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and .doctrack/ notes."
 ---
 # dt-lsp
 
@@ -28,7 +29,7 @@ tags:
 ```mermaid
 flowchart TD
     Main[LSP Server] -->|--check| Index[dt-index]
-    Main -->|stdio| Server[DoctrackServer]
+    Main -->|stdio| Server[LSP Server]
     Server -->|ArcSwap| Index
     Server --> Hover[Hover and Definition]
     Server --> Diag[Vault Diagnostics]

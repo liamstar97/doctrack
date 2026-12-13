@@ -6,6 +6,9 @@ tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+aliases:
+  - "Benchmarking Guide"
+summary: "Procedural workflow for scoring a .doctrack/ vault and comparing runs using vault-evaluator (scripts/evaluate_vault.py)."
 ---
 # Benchmarking Guide
 

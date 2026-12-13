@@ -1,5 +1,5 @@
 ---
-feature: dt-index
+feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/cache.rs
@@ -9,6 +9,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[components/dt-cli/commands|CLI Commands]]"
+implements:
+  - "[[interfaces/dt-index-api|dt-index API]]"
+related:
+  - "[[concepts/incremental-reindexing|Incremental Reindexing]]"
+aliases:
+  - "Symbol Cache"
+summary: "Persists tree-sitter symbol extraction results per source file in .doctrack/.cache/ (symbols-v1.json) keyed by (mtime_secs, mtime_nanos, size) so warm doctrack CLI and doctrack-lsp builds skip unchanged files."
 ---
 # Symbol Cache
 
@@ -33,9 +43,3 @@ flowchart LR
 
 - `SymbolCache` (`new`, `load`, `get`, `save`, `inspect`, `clear`), `CacheStatus`, `CacheClearResult`, `cache_dir`, `cache_file_path`, `CachedFile`, `CACHE_SCHEMA_VERSION`, `file_stamp`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-index|dt-index]]
-- **Used by**: [[components/dt-index/index-store|Index Store]], [[components/dt-cli/commands|CLI Commands]]
-- **Concepts**: [[concepts/incremental-reindexing|Incremental Reindexing]]
-- **Interfaces**: [[interfaces/dt-index-api|dt-index API]]

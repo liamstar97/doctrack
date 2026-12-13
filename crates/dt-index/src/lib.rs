@@ -1,4 +1,5 @@
 pub mod cache;
+pub mod gitignore;
 pub mod index;
 pub mod matching;
 pub mod symbols;

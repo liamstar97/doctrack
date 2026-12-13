@@ -1,5 +1,5 @@
 ---
-feature: dt-cli
+feature: "[[features/dt-cli]]"
 type: component
 files:
   - crates/dt-cli/src/update_check.rs
@@ -9,6 +9,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-cli/cli-entrypoint|CLI Entrypoint]]"
+  - "[[components/dt-cli/commands|CLI Commands]]"
+implements:
+  - "[[interfaces/cli-surface|CLI Surface]]"
+related:
+  - "[[components/dt-cli/install-skill|Skill Installer and Release Distribution]]"
+  - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
+aliases:
+  - "Release Update Checker and Skill Drift Detection"
+summary: "Provides non-blocking GitHub Release update notifications and Agent Skill version-drift detection in crates/dt-cli/src/update_check.rs, presenting agents with the exact multi-step upgrade flow."
 ---
 # Release Update Checker and Skill Drift Detection
 
@@ -40,9 +51,3 @@ flowchart TD
 - Skill drift: `extract_skill_version`, `check_skill_version_drift`.
 - Unit tests (`tests`): `semver_comparison_handles_v_prefix_and_ordering`, `extract_skill_version_parses_metadata_version`, `cached_update_check_honors_ttl_without_network`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-cli|dt-cli]]
-- **Called by**: [[components/dt-cli/cli-entrypoint|CLI Entrypoint]], [[components/dt-cli/commands|CLI Commands]]
-- **Works with**: [[components/dt-cli/install-skill|Skill Installer and Release Distribution]], [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]
-- **Interfaces**: [[interfaces/cli-surface|CLI Surface]]

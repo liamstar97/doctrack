@@ -1,5 +1,5 @@
 ---
-feature: dt-cli
+feature: "[[features/dt-cli]]"
 type: component
 files:
   - crates/dt-cli/src/commands.rs
@@ -9,6 +9,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-cli/cli-entrypoint|CLI Entrypoint]]"
+depends_on:
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[components/dt-index/vault-validator|Vault Validator]]"
+  - "[[components/dt-index/symbol-cache|Symbol Cache]]"
+implements:
+  - "[[interfaces/cli-surface|CLI Surface]]"
+  - "[[interfaces/dt-index-api|dt-index API]]"
+aliases:
+  - "CLI Commands"
+summary: "Implements all read-only query, validation, search, refresh-planning, and self-update subcommands along with their JSON-serializable report structs and text formatters."
 ---
 # CLI Commands
 
@@ -36,9 +48,3 @@ flowchart TD
 - Update helpers: `current_release_target`, `is_cargo_target_dir`, `default_local_bin_dir`, `resolve_update_bin_dir`, `normalize_release_tag`, `expected_sha256_for_archive`, `run_cargo_update`, `resolve_latest_tag_unix`, `curl_download`, `sha256_file_unix`, `atomic_install_unix`, `run_prebuilt_update`, `print_post_update_next_steps`.
 - Query/text helpers: `resolve_note_path`, `rel_to_vault`, `rel_to_root`, `find_unimported_docs`, `truncate_excerpt`, `multi_token_score`, `format_bytes`, `format_coverage`, `format_validate`, `format_impact`, `format_docs`, `format_resolve`, `format_stale`, `format_refresh`, `format_search`, `format_backlinks`, `format_cache_status`, `format_cache_clear`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-cli|dt-cli]]
-- **Called by**: [[components/dt-cli/cli-entrypoint|CLI Entrypoint]]
-- **Uses**: [[components/dt-index/index-store|Index Store]], [[components/dt-index/vault-validator|Vault Validator]], [[components/dt-index/symbol-cache|Symbol Cache]]
-- **Interfaces**: [[interfaces/cli-surface|CLI Surface]], [[interfaces/dt-index-api|dt-index API]]

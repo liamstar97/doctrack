@@ -1,5 +1,5 @@
 ---
-feature: dt-index
+feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/symbols.rs
@@ -9,6 +9,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/dt-index/index-store|Index Store]]"
+  - "[[components/dt-watch/debounced-watcher|Debounced Watcher]]"
+implements:
+  - "[[interfaces/dt-index-api|dt-index API]]"
+related:
+  - "[[decisions/chose-tree-sitter-and-dashmap|Chose Tree-sitter and DashMap]]"
+aliases:
+  - "Symbol Extractor"
+summary: "Extracts typed CodeSymbol definitions (name, SymbolKind, start_line, end_line) from source files across 8 programming languages using tree-sitter S-expression queries."
 ---
 # Symbol Extractor
 
@@ -35,9 +45,3 @@ flowchart LR
 - Per-language query builders: `rust_queries`, `python_queries`, `js_queries`, `ts_queries`, `go_queries`, `java_queries`, `c_queries`, `cpp_queries`.
 - Internal helpers and regression test: `language_for`, `extract_with_language`, `parse_kind`, `every_language_query_compiles`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-index|dt-index]]
-- **Used by**: [[components/dt-index/index-store|Index Store]], [[components/dt-watch/debounced-watcher|Debounced Watcher]]
-- **Decisions**: [[decisions/chose-tree-sitter-and-dashmap|Chose Tree-sitter and DashMap]]
-- **Interfaces**: [[interfaces/dt-index-api|dt-index API]]

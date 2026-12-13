@@ -1,6 +1,6 @@
 # Version History & Migrations
 
-Current schema and skill version: **`4.0.0`**.
+Current schema and skill version: **`4.1.0`**.
 
 ## Version History
 
@@ -10,6 +10,7 @@ Current schema and skill version: **`4.0.0`**.
 | **2.0** | Local Obsidian vault (`.doctrack/`), knowledge graph node types, Mermaid diagrams, `mcpvault` delegation. |
 | **3.0** | Companion `doctrack-mcp` & `doctrack-lsp` Rust binaries with tree-sitter bidirectional index and Claude Code hooks. |
 | **4.0** | Harness- & LLM-agnostic CLI-first `doctrack` binary, `agentskills.io` progressive disclosure, `AGENTS.md` standard, `doctrack/audience/agent`, Obsidian-accurate wikilinks, `mv`/`backlinks`, shared `.doctrack/.cache/`, multi-harness hooks, and `doctrack migrate`. |
+| **4.1** | Obsidian-native notes: relationships as quoted link properties (`feature`, `depends_on`, `used_by`, `implements`, `related`), `aliases`, one-line `summary`, `_views.base` Bases views, callouts, `references/file-registry.md`, link notes in place of copied repo docs, one home for relationships, and validate warnings for dead Mermaid `internal-link` nodes and alias collisions. |
 
 ## Automated v2/v3 → v4 Migration (`doctrack migrate`)
 
@@ -23,7 +24,7 @@ doctrack migrate             # apply full migration
 
 Optional two-phase flags (mutually exclusive):
 - `doctrack migrate --harness-only`: migrates `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, hooks, and `.doctrack/.gitignore` without modifying `.doctrack/**/*.md` frontmatter (keeps outdated branches conflict-free).
-- `doctrack migrate --vault-only`: sweeps `doctrack/audience/claude` → `doctrack/audience/agent` and `doctrack_version` → `"4.0.0"` across `.doctrack/**/*.md` once active pre-v4 branches have merged.
+- `doctrack migrate --vault-only`: sweeps `doctrack/audience/claude` → `doctrack/audience/agent`, `doctrack_version` → `"4.1.0"` and the schema 4.1 link properties across `.doctrack/**/*.md` once active older branches have merged.
 
 `doctrack coverage` (and `SessionStart` hooks) automatically detect unmigrated files or legacy `.mcp.json` / hook entries and surface a notice without modifying files.
 
@@ -38,8 +39,17 @@ What `doctrack migrate` handles automatically:
    - **Symlink pair:** Updates only the real target in place, preserves the symlink, and advises replacing with `@AGENTS.md` for Windows compatibility.
    - **Both exist (`CLAUDE.md` already has `@AGENTS.md`):** Updates `AGENTS.md` and strips any duplicate clean `# Doctrack` block from `CLAUDE.md`.
    - **True collision (both real files, no `@AGENTS.md`):** Updates `AGENTS.md`, strips any cleanly bounded `# Doctrack` block from `CLAUDE.md`, preserves 100% of custom rules, prepends `@AGENTS.md` so Claude Code reads both, and prints a manual review notice. (If a file mentions `doctrack` without clean heading boundaries, nothing is deleted.)
-4. **`.doctrack/` vault:** Appends `.cache/` to `.doctrack/.gitignore`, rewrites `doctrack/audience/claude` → `doctrack/audience/agent` strictly inside YAML frontmatter, updates `doctrack_version: "4.0.0"`, and validates the vault.
-5. **Cleanup hints:** Detects optional legacy artifacts (`doctrack-mcp` on `PATH`, `.agents/skills/obsidian`) without deleting external/global state silently. A `.claude/skills/doctrack` symlink to `.agents/skills/doctrack` is the v4 layout and is kept; migrate suggests `doctrack install-skill` when that link is missing and `doctrack install-skill --force` when `.claude/skills/doctrack` is a separate copy.
+4. **`.doctrack/` vault:** Appends `.cache/` to `.doctrack/.gitignore`, rewrites `doctrack/audience/claude` → `doctrack/audience/agent` strictly inside YAML frontmatter, updates `doctrack_version: "4.1.0"`, and validates the vault.
+5. **Schema 4.1 properties (frontmatter only, bodies untouched):**
+   - `feature: slug` on non-feature notes and `related_features` entries become links (`"[[features/slug]]"`) when that feature note exists.
+   - Bullets under a component's `## Relationships` heading are copied into `used_by` (Used by, Called by), `depends_on` (Depends on, Uses, Calls), `implements` (Implements, Interfaces) and `related` (anything else). `Part of` is skipped because `feature` already holds it. Existing properties are never overwritten. Bullets that hold nothing but links the properties now carry are then removed from the body, so each relationship lives in one place; bullets that also explain the link stay, and the heading goes when nothing is left under it.
+   - A drafted `summary` is the first sentence of the note's first prose paragraph; for a decision, of its `## Decision` section, so it says what was decided. Long sentences lose their parentheticals and end at a clause instead of being cut. Summaries the first 4.1.0 drafter wrote are redrafted; summaries anyone edited are kept.
+   - A `references/` note whose `original_path` doc still exists in the repo is replaced by a short note with the doc's path, a link to it and a drafted summary. The copy is gone; the repo file is the source of truth, and validate flags the path if the doc moves.
+   - The note's H1 title is added to `aliases` when it differs from the file name and no other note goes by that name.
+   - A one-line `summary` is drafted from the first prose paragraph (skipping `## Status` sections, tables and lists). Review the drafts.
+   - `.doctrack/_views.base` is written if missing.
+   - Running migrate again changes nothing.
+6. **Cleanup hints:** Detects optional legacy artifacts (`doctrack-mcp` on `PATH`, `.agents/skills/obsidian`) without deleting external/global state silently. A `.claude/skills/doctrack` symlink to `.agents/skills/doctrack` is the v4 layout and is kept; migrate suggests `doctrack install-skill` when that link is missing and `doctrack install-skill --force` when `.claude/skills/doctrack` is a separate copy.
 
 ## Merging Outdated Branches & Vault Conflict Resolution
 
@@ -61,7 +71,8 @@ What `doctrack migrate` handles automatically:
 
 Read `doctrack_version` from `.doctrack/_project.md`:
 - **Missing** → v1.x filesystem docs (`.claude_docs/`). Offer v1 → v4 migration below.
-- **`4.0.0`** → proceed normally.
+- **`4.1.0`** → proceed normally.
+- **`4.0.0`** → proceed; offer `doctrack migrate --vault-only --dry-run` to add the 4.1 link properties, aliases, summaries and Bases views.
 - **Same major (`4.x`), older minor** → proceed and update stamp when touching `_project.md`.
 - **`2.x` or `3.x`** → recommend `doctrack migrate --dry-run` (all existing `doctrack/audience/claude` notes remain valid until migrated).
 - **Newer than skill** → warn user and proceed carefully.
