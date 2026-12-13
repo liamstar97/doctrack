@@ -2,7 +2,7 @@
 type: reference
 original_path: README.md
 files:
-  - README.md
+  - ./README.md
 last_updated: "2026-12-13"
 status: active
 tags:

@@ -1,0 +1,390 @@
+{
+  "schema": 1,
+  "label": "main (4.0.5)",
+  "fixture": {
+    "name": "cue2code",
+    "repo": "https://github.com/Imminent-Latency/cue2code",
+    "commit": "64c27a02dc05cb685c436c0004e41b74734fd385"
+  },
+  "doctrack": "doctrack 4.0.5 (a429e75)",
+  "steps": [
+    {
+      "command": "migrate --vault-only",
+      "exit_code": 0
+    },
+    {
+      "command": "validate --all",
+      "exit_code": 1
+    }
+  ],
+  "metrics": {
+    "code_names_missing": {
+      "value": 32,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "accuracy",
+      "description": "Distinct symbol-like code spans in note prose (camelCase, PascalCase with two words, snake_case, or a call like `name()`) that appear nowhere in the tracked source",
+      "examples": [
+        "AcpBridgeProvider (decisions/chose-modular-ide-platform-architecture.md)",
+        "AgentHub (features/diagnostics-feedback-and-reports.md)",
+        "BrandMark (decisions/chose-c-squared-placeholder-logo.md)",
+        "C2C_CXX_BIN (components/advent-of-code-workbench/aoc-local-runner.md)",
+        "C2C_JAVA_HOME (components/advent-of-code-workbench/aoc-local-runner.md)"
+      ],
+      "detail": {
+        "symbols_checked": 3041
+      }
+    },
+    "code_files_covered_pct": {
+      "value": 68.83,
+      "direction": "higher",
+      "tolerance": 0.05,
+      "group": "coverage",
+      "description": "Percent of tracked code files that a note's `files:` list or File Registry row names"
+    },
+    "code_files_uncovered": {
+      "value": 197,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "coverage",
+      "description": "Tracked code files that no note's `files:` list or File Registry row names",
+      "examples": [
+        ".agents/skills/ui-polish/scripts/compare.mjs",
+        ".agents/skills/ui-polish/scripts/crop.mjs",
+        ".agents/skills/ui-polish/scripts/lib.mjs",
+        ".agents/skills/ui-polish/scripts/pages.mjs",
+        ".agents/skills/ui-polish/scripts/states.example.mjs"
+      ],
+      "detail": {
+        "by_directory": {
+          "tests": {
+            "files": 96,
+            "uncovered": 94
+          },
+          "spikes": {
+            "files": 52,
+            "uncovered": 34
+          },
+          "toolchains": {
+            "files": 21,
+            "uncovered": 16
+          },
+          "packages/languages": {
+            "files": 17,
+            "uncovered": 13
+          },
+          ".agents": {
+            "files": 7,
+            "uncovered": 7
+          },
+          "packages/intellisense": {
+            "files": 8,
+            "uncovered": 7
+          },
+          "packages/vfs": {
+            "files": 8,
+            "uncovered": 6
+          },
+          "packages/code-editor": {
+            "files": 6,
+            "uncovered": 5
+          },
+          "packages/runtimes": {
+            "files": 7,
+            "uncovered": 5
+          },
+          "packages/workbench": {
+            "files": 16,
+            "uncovered": 4
+          },
+          "packages/agents": {
+            "files": 5,
+            "uncovered": 3
+          },
+          "lib": {
+            "files": 215,
+            "uncovered": 1
+          },
+          "(root)": {
+            "files": 1,
+            "uncovered": 1
+          },
+          "tools": {
+            "files": 46,
+            "uncovered": 1
+          }
+        },
+        "code_files": 632
+      }
+    },
+    "file_refs_ambiguous": {
+      "value": 1,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "file references",
+      "description": "File paths named by notes that don't exist as written and whose file name or trailing path matches more than one tracked file",
+      "examples": [
+        "components/editor-and-languages/java-browser-lsp.md (body): scripts/stage-artifacts.mjs matches 2 files"
+      ]
+    },
+    "file_refs_gitignored": {
+      "value": 88,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "file references",
+      "description": "File paths named by notes that don't exist because the project's .gitignore excludes them (generated output). A validator that reports these as stale is raising false alarms",
+      "examples": [
+        "components/agent-eval-suite/cli-eval-runners.md (body): .local/agent-settings.json",
+        "components/agent-eval-suite/cli-eval-runners.md (body): .local/evals/fixtures/auditor-golden.json",
+        "components/agent-runtime-and-harness/acp-provider-pool.md (body): node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+        "components/agent-runtime-and-harness/acp-provider-pool.md (body): node_modules/@agentclientprotocol/codex-acp/dist/index.js",
+        "components/agent-runtime-and-harness/agent-settings-and-routing.md (body): .local/agent-settings.json"
+      ]
+    },
+    "file_refs_missing": {
+      "value": 14,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "file references",
+      "description": "File paths named by notes (frontmatter `files:`, File Registry rows, path-shaped code spans) that match no file in the source tree and that no .gitignore excludes",
+      "examples": [
+        "components/agent-runtime-and-harness/acp-provider-pool.md (body): .agents/agents/cue2code-sandbox.md",
+        "decisions/chose-acp-and-openai-compat-runtimes.md (body): .agents/agents/cue2code-sandbox.md",
+        "decisions/chose-c-squared-placeholder-logo.md (body): components/brand-mark.tsx",
+        "decisions/chose-c-squared-placeholder-logo.md (body): app/icon.svg",
+        "decisions/chose-c-squared-placeholder-logo.md (body): app/icon.tsx"
+      ],
+      "detail": {
+        "by_source": {
+          "body": 14
+        }
+      }
+    },
+    "file_refs_suffix_only": {
+      "value": 4,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "file references",
+      "description": "File paths named by notes that resolve only by trailing path or file name, to exactly one file",
+      "examples": [
+        "components/leetcode-bridge-and-catalog/chrome-extension-bridge.md (body): extension/origins.mjs -> spikes/leetcode/extension/origins.mjs",
+        "components/leetcode-bridge-and-catalog/chrome-extension-bridge.md (body): tools/extension-icon.svg -> spikes/leetcode/tools/extension-icon.svg",
+        "components/workspace-shell-and-routing/app-router-and-paths.md (body): ./globals.css -> app/globals.css",
+        "components/workspace-shell-and-routing/app-router-and-paths.md (body): ./mantine.css -> app/mantine.css"
+      ]
+    },
+    "imported_copies_drifted": {
+      "value": 9,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "file references",
+      "description": "Notes with `original_path` that copy the original document and no longer match it",
+      "examples": [
+        "references/imported/AGENTS.md: 37 original lines missing, 28 extra",
+        "references/imported/COACHING_FAILURE_DIAGNOSIS_2026-11-27.md: 27 original lines missing, 23 extra",
+        "references/imported/COACHING_SESSION_FINDINGS_2026-11-29.md: 10 original lines missing, 10 extra",
+        "references/imported/COACHING_SESSION_FINDINGS_2026-11-30.md: 9 original lines missing, 9 extra",
+        "references/imported/COACHING_UX_AND_FLOW_NOTES.md: 29 original lines missing, 29 extra"
+      ],
+      "detail": {
+        "copies": 18,
+        "link_notes": 0,
+        "original_missing": []
+      }
+    },
+    "broken_wikilinks": {
+      "value": 1,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "structure",
+      "description": "Wikilinks (body and frontmatter) that resolve to no note or vault file by path, file name or alias",
+      "examples": [
+        "components/editor-and-languages/monaco-code-editor.md: [[attributes]]"
+      ]
+    },
+    "notes": {
+      "value": 152,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "structure",
+      "description": "Markdown notes in the vault",
+      "detail": {
+        "by_type": {
+          "component": 74,
+          "concept": 8,
+          "decision": 25,
+          "feature": 13,
+          "guide": 6,
+          "index": 1,
+          "interface": 6,
+          "reference": 18,
+          "spec": 1
+        }
+      }
+    },
+    "registry_components_missing": {
+      "value": 7,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "structure",
+      "description": "Distinct component names in File Registry tables with no component note of that name",
+      "examples": [
+        "blob-store-abstraction (5 rows)",
+        "browser-lsp-engines (6 rows)",
+        "browser-wasm-runners (16 rows)",
+        "modular-ide-platform (15 rows)",
+        "platform-context-and-capabilities (7 rows)"
+      ],
+      "detail": {
+        "rows_affected": 55,
+        "registry_rows": 443
+      }
+    },
+    "relationship_links_repeated": {
+      "value": 0,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "structure",
+      "description": "Links in a frontmatter link property that a Relationships, Dependencies or Related section lists again with nothing added; a link followed by its own explanation is kept",
+      "detail": {
+        "notes_affected": 0,
+        "explained_repeats_kept": 0
+      }
+    },
+    "decision_summaries_describe_context": {
+      "value": 22,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "summaries",
+      "description": "Decision notes whose summary shares more words with the Context section than with the Decision section, or has no summary",
+      "examples": [
+        "decisions/chose-acp-and-openai-compat-runtimes.md: no summary",
+        "decisions/chose-app-tokens-and-two-views-for-docs-pages.md: no summary",
+        "decisions/chose-async-sql-database-adapter.md: no summary",
+        "decisions/chose-browser-extension-bridge.md: no summary",
+        "decisions/chose-c-squared-placeholder-logo.md: no summary"
+      ],
+      "detail": {
+        "decisions_checked": 22
+      }
+    },
+    "notes_missing_summary": {
+      "value": 151,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "summaries",
+      "description": "Notes other than the hub with no `summary` property",
+      "examples": [
+        "components/advent-of-code-workbench/aoc-api-routes.md",
+        "components/advent-of-code-workbench/aoc-calendar-and-bridge.md",
+        "components/advent-of-code-workbench/aoc-disk-workspace-and-store.md",
+        "components/advent-of-code-workbench/aoc-local-runner.md",
+        "components/advent-of-code-workbench/aoc-workbench-ui.md"
+      ]
+    },
+    "summaries_cut_off": {
+      "value": 0,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "summaries",
+      "description": "Summaries cut short mid-thought: an ellipsis or no closing punctuation",
+      "detail": {
+        "by_reason": {}
+      }
+    },
+    "summaries_drop_sentence_end": {
+      "value": 0,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "summaries",
+      "description": "Summaries that are the opening of a longer body sentence, ending cleanly but leaving out its last clause or list item",
+      "detail": {
+        "list_item_dropped": 0,
+        "clause_dropped": 0
+      }
+    },
+    "long_sentences": {
+      "value": 349,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "writing",
+      "description": "Rule 28: sentences in prose longer than 40 words",
+      "examples": [
+        "_project.md: 51 words",
+        "components/advent-of-code-workbench/aoc-api-routes.md: 44 words",
+        "components/advent-of-code-workbench/aoc-calendar-and-bridge.md: 57 words",
+        "components/advent-of-code-workbench/aoc-local-runner.md: 41 words",
+        "components/advent-of-code-workbench/aoc-workbench-ui.md: 47 words"
+      ]
+    },
+    "prose_arrows": {
+      "value": 303,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "writing",
+      "description": "Rule 33: arrows used as words in prose (->, =>, and their Unicode forms)",
+      "examples": [
+        "references/imported/SKILL_RATINGS_DESIGN.md: 35",
+        "references/imported/PEDAGOGY_LITERATURE_LIBRARY.md: 26",
+        "references/imported/README.md: 17",
+        "references/imported/COACHING_SESSION_FINDINGS_2026-11-29.md: 15",
+        "decisions/chose-one-control-per-action-and-merged-row-cards.md: 13"
+      ],
+      "detail": {
+        "notes_affected": 64
+      }
+    },
+    "prose_dashes": {
+      "value": 615,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "writing",
+      "description": "Rule 13: em dashes, en dashes and spaced hyphens used as dashes in prose",
+      "examples": [
+        "references/imported/PEDAGOGY_LITERATURE_LIBRARY.md: 44",
+        "features/storage-and-profiles.md: 28",
+        "references/imported/SKILL_RATINGS_DESIGN.md: 27",
+        "references/imported/AGENT_EVALS_DESIGN.md: 21",
+        "features/assessment-and-recording.md: 20"
+      ],
+      "detail": {
+        "notes_affected": 83
+      }
+    },
+    "prose_words": {
+      "value": 127145,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "writing",
+      "description": "Words of prose and summaries the writing checks read. Use it to read the writing counts as a rate when a change adds or removes text"
+    },
+    "validator.errors": {
+      "value": 62,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "validator",
+      "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
+    },
+    "validator.warnings": {
+      "value": 9,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "validator",
+      "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
+    },
+    "validator.ambiguous_file_ref": {
+      "value": 9,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "validator",
+      "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
+    },
+    "validator.stale_file_ref": {
+      "value": 62,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "validator",
+      "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
+    }
+  }
+}

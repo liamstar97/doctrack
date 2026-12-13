@@ -1,0 +1,101 @@
+# Vault evaluator
+
+The evaluator shows what a doctrack change does to a real vault. It copies a pinned project, runs a doctrack binary on it, scores the vault that comes out, and compares the scores with a stored baseline. CI runs it on every push and pull request and fails when a score gets worse.
+
+`scripts/evaluate_vault.py` is a different tool. It scores any vault's graph shape (density, orphans, depth) once. This evaluator scores the same input every time, so a change in a number comes from the doctrack change and not from a different vault.
+
+## Quick start
+
+```bash
+cargo build --release --bin doctrack
+python3 eval/run.py run --doctrack target/release/doctrack --baseline eval/baselines/cue2code.json
+```
+
+It needs Python 3.10 or later, `pyyaml`, `git` and `tar`. The first run fetches the fixture (about 17 MB) into `~/.cache/doctrack-eval/`. Set `DOCTRACK_EVAL_CACHE` to put it elsewhere. Later runs take a few seconds.
+
+The exit code is 0 when nothing got worse, 1 when a check got worse than the baseline, and 2 when the run failed.
+
+## Commands
+
+- `run --doctrack BIN [--fixture NAME]` copies the fixture to a temp directory, makes it a one-commit git repository, runs the fixture's doctrack steps (`migrate --vault-only` for cue2code), scores the vault, and counts the issues `doctrack validate --all` reports. Add `--keep` to keep the copy for inspection, or `--fixture-dir PATH` to use a local checkout instead of fetching.
+- `score PATH` scores a project's vault as it is, with no doctrack steps. Use it on a vault an agent wrote, such as a cue2code pull request. Add `--doctrack BIN` to also count that binary's validator issues.
+- `compare BASE.json NEW.json` prints both reports side by side and exits 1 on a regression. `--no-fail` prints without failing.
+- `list` prints every check with its direction and tolerance.
+
+`run` and `score` take `--out FILE` to write the JSON report, `--baseline FILE` to compare with a stored report, `--markdown FILE` to append a Markdown table (CI passes `$GITHUB_STEP_SUMMARY`), `--label` to name the run in tables, `--only ID...` to run some checks, and `--json` to print the report.
+
+To compare two doctrack versions:
+
+```bash
+python3 eval/run.py run --doctrack /path/to/old/doctrack --label old --out benchmarks/local/old.json
+python3 eval/run.py run --doctrack target/release/doctrack --label new --out benchmarks/local/new.json
+python3 eval/run.py compare benchmarks/local/old.json benchmarks/local/new.json
+```
+
+## The fixture
+
+`eval/fixtures.json` names each fixture, its repository and the full commit to use. The one fixture today is `cue2code` at `64c27a0`: 982 tracked files and 152 notes written with doctrack 4.0.0, the commit that cue2code pull request 56 started from. Running doctrack 4.1.0's `migrate` on it reproduces 96 of the 152 notes in that pull request exactly. The other notes differ because an agent edited them after the migration.
+
+The fixture is fetched at run time and never copied into this repository. cue2code has no license file, and a copy would add 17 MB. If the repository becomes private or the commit disappears, the CI job fails at the fetch step. To fix that, pin a new commit or add another fixture.
+
+To add a fixture, add an entry with `repo`, `commit` (the full 40-character hash), `description` and `steps` (doctrack arguments, one list per command), then generate a baseline for it.
+
+## What each check measures
+
+Every check works on the files themselves. None of them use the doctrack under test, so a check means the same thing when a change makes the validator louder or quieter. The `validator.*` rows come from the binary under test and are for information only.
+
+| Check | Direction | Counts |
+| --- | --- | --- |
+| `notes_missing_summary` | lower | Notes other than `_project.md` with no `summary` property. |
+| `summaries_cut_off` | lower | Summaries cut short mid-thought: they end in an ellipsis or have no closing punctuation. |
+| `summaries_drop_sentence_end` | lower | Summaries that end cleanly but are only the start of a longer body sentence, leaving out its last clause or list item. A summary that stops before a colon still counts as whole. |
+| `decision_summaries_describe_context` | lower | Decision notes whose summary shares more words with the Context section than with the Decision section, shares under 30% of its words with the Decision section, or is missing. |
+| `file_refs_missing` | lower | Paths in `files:`, File Registry rows and path-shaped code spans that match no tracked file and that no `.gitignore` excludes. |
+| `file_refs_gitignored` | info | Paths that don't exist because `.gitignore` excludes them. A validator that reports these as stale raises false alarms. |
+| `file_refs_ambiguous` | lower | Paths that don't exist as written and whose trailing part matches more than one file. |
+| `file_refs_suffix_only` | info | Paths that resolve only by trailing part, to one file. |
+| `imported_copies_drifted` | lower | Notes with `original_path` that copy the original document and no longer match it line for line. A short note that links to the original doesn't count. |
+| `code_files_uncovered`, `code_files_covered_pct` | lower, higher | Tracked code files that no `files:` list or File Registry row names. Coverage is by path, not by symbol. The JSON breaks it down by top folder, with two levels for `packages/` and similar. |
+| `registry_components_missing` | lower | Component names in File Registry tables with no component note. |
+| `code_names_missing` | lower | Symbol-shaped code spans in note prose (`camelCase`, `PascalCase`, `snake_case`, `name()`) that appear nowhere in the tracked source. |
+| `relationship_links_repeated` | lower | Links in a frontmatter link property that a Relationships, Dependencies or Related section lists again with nothing added. A link followed by its own explanation, such as the files it uses, is not counted. |
+| `broken_wikilinks` | lower | Wikilinks that resolve to no note or vault file by path, file name or alias. |
+| `prose_dashes` | lower | Rule 13 of `skills/doctrack/references/writing.md`: em dashes, en dashes and spaced hyphens in prose and summaries. |
+| `prose_arrows` | lower | Rule 33: arrows used as words in prose. |
+| `long_sentences` | lower | Rule 28: sentences over 40 words. |
+| `prose_words` | info | Words the writing checks read. Divide by it when a change adds or removes a lot of text. |
+| `notes` | info | Notes in the vault, by type in the JSON. |
+
+Prose means note bodies without frontmatter, fenced blocks (code, Mermaid, Bases), inline code, headings and tables. The writing checks also read `summary`.
+
+Each check returns up to five examples. A regression prints them, and the JSON report keeps them.
+
+## Adding a check
+
+1. Add a function to a file in `eval/checks/`, or add a new file there. Every `.py` file in that folder is loaded.
+2. Decorate it with `@check`. Give it an id, a one-line description, a direction (`LOWER`, `HIGHER` or `INFO`), a group, and a tolerance if the number may wobble.
+3. Return `Result(value, examples, detail)`. Read the vault through the `Context` it receives: `ctx.notes` (parsed notes with `frontmatter`, `body`, `prose`, `summary` and `sections()`), `ctx.tracked_files`, `ctx.code_files`, `ctx.registry_rows`, `ctx.file_refs()`, `ctx.resolve(link)`, `ctx.ignored(paths)` and `ctx.source_identifiers`.
+4. Add a case to `eval/tests/fixture/` that trips the check, and its expected value to `EXPECTED` in `eval/tests/test_checks.py`. The test fails when a check has no expected value.
+5. Regenerate the baseline (below) so the new check has a starting number.
+
+```python
+from doctrack_eval.core import LOWER, Context, Result, check, examples
+
+@check("notes_without_heading", "Notes whose body has no H1 heading", direction=LOWER, group="structure")
+def no_heading(ctx: Context) -> Result:
+    bad = [n.path for n in ctx.notes if not n.body.lstrip().startswith("# ")]
+    return Result(len(bad), examples(bad))
+```
+
+Run the unit tests with `python3 -m unittest discover -s eval/tests`.
+
+## Updating the baseline
+
+The baseline is the report for the doctrack on `main`. When a pull request improves a score on purpose, or trades one score for another, regenerate the baseline in that pull request so the next change is measured against the new numbers:
+
+```bash
+cargo build --release --bin doctrack
+python3 eval/run.py run --doctrack target/release/doctrack --label "main ($(target/release/doctrack --version | cut -d' ' -f2))" --out eval/baselines/cue2code.json
+```
+
+Say in the pull request which numbers moved and why. A baseline that gets worse needs a reason a reviewer can check.

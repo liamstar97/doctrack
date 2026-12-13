@@ -1,6 +1,6 @@
 # Development
 
-- **Workspace layout**: Rust 2024 workspace (`dt-index ← dt-watch ← dt-lsp` and `dt-index ← dt-cli`), the [Agent Skills](https://agentskills.io)-compliant skill in `skills/doctrack/SKILL.md` (+ `skills/doctrack/references/`), and the vault evaluator in `scripts/evaluate_vault.py`.
+- **Workspace layout**: Rust 2024 workspace (`dt-index ← dt-watch ← dt-lsp` and `dt-index ← dt-cli`), the [Agent Skills](https://agentskills.io)-compliant skill in `skills/doctrack/SKILL.md` (+ `skills/doctrack/references/`), the vault evaluator in `scripts/evaluate_vault.py`, and the pinned-fixture regression checks in `eval/` (see `eval/README.md`).
 - **`direnv` environment**: Run `direnv allow` once per checkout. `.envrc` prepends `target/release` and `target/debug` to `PATH`, sets `DOCTRACK_ROOT="$PWD"`, and sources optional gitignored `.envrc.local` overrides.
 - **CI checks** (run before committing Rust changes):
   ```bash
@@ -16,6 +16,7 @@
   direnv exec . doctrack refresh
   direnv exec . doctrack-lsp --check .
   uv run --with pyyaml python3 scripts/evaluate_vault.py . --print --source crates scripts
+  uv run --with pyyaml python3 eval/run.py run --doctrack target/release/doctrack --baseline eval/baselines/cue2code.json
   ```
 
 <!-- doctrack:start -->

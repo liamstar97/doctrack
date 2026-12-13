@@ -1,0 +1,88 @@
+"""Unit tests for the evaluator's checks, run against eval/tests/fixture.
+
+Each value below is counted by hand from the fixture. When you add a check,
+add a case to the fixture that trips it and a line here.
+
+Run: python3 -m unittest discover -s eval/tests
+"""
+
+import shutil
+import sys
+import unittest
+from pathlib import Path
+
+EVAL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(EVAL))
+
+from doctrack_eval import fixtures  # noqa: E402
+from doctrack_eval.cli import compare, regressions, score  # noqa: E402
+
+EXPECTED = {
+    "notes": 7,
+    "notes_missing_summary": 1,
+    "summaries_cut_off": 1,
+    "summaries_drop_sentence_end": 2,
+    "decision_summaries_describe_context": 1,
+    "file_refs_missing": 2,
+    "file_refs_gitignored": 1,
+    "file_refs_ambiguous": 1,
+    "imported_copies_drifted": 1,
+    "broken_wikilinks": 1,
+    "registry_components_missing": 1,
+    "relationship_links_repeated": 1,
+    "code_files_uncovered": 3,
+    "code_files_covered_pct": 40.0,
+    "code_names_missing": 1,
+    "prose_dashes": 1,
+    "prose_arrows": 2,
+    "long_sentences": 1,
+}
+
+
+class ChecksTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # A git copy, so .gitignore rules apply the way they do in a real run.
+        cls.work = fixtures.materialize("unit", source=EVAL / "tests" / "fixture")
+        cls.metrics = score(cls.work)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.work, ignore_errors=True)
+
+    def test_expected_values(self):
+        for cid, want in EXPECTED.items():
+            with self.subTest(check=cid):
+                got = self.metrics[cid]["value"]
+                self.assertEqual(got, want, self.metrics[cid].get("examples"))
+
+    def test_every_check_has_a_case(self):
+        missing = set(self.metrics) - set(EXPECTED) - {"file_refs_suffix_only", "prose_words"}
+        self.assertFalse(missing, f"add fixture cases and EXPECTED entries for {sorted(missing)}")
+
+
+class CompareTest(unittest.TestCase):
+    def report(self, **values):
+        meta = {"lower": ("lower", 0), "higher": ("higher", 0.05)}
+        return {"metrics": {k: {"value": v, "direction": meta[d][0], "tolerance": meta[d][1], "group": "t",
+                                "description": ""} for k, (d, v) in values.items()}}
+
+    def test_regression_directions(self):
+        base = self.report(a=("lower", 5), b=("higher", 50.0), c=("lower", 3))
+        new = self.report(a=("lower", 6), b=("higher", 49.97), c=("lower", 1))
+        rows = {r["id"]: r for r in compare(base, new)}
+        self.assertEqual(rows["a"]["verdict"], "WORSE")
+        self.assertEqual(rows["b"]["verdict"], "within tolerance")
+        self.assertEqual(rows["c"]["verdict"], "better")
+        self.assertEqual([r["id"] for r in regressions(compare(base, new))], ["a"])
+
+    def test_validator_kinds_default_to_zero(self):
+        base = {"metrics": {"validator.stale_file_ref": {"value": 3, "direction": "info", "group": "validator",
+                                                         "description": ""}}}
+        rows = compare(base, {"metrics": {}})
+        self.assertEqual(rows[0]["new"], 0)
+        self.assertEqual(rows[0]["verdict"], "changed")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,6 +20,7 @@ doctrack/
 ├── skills/doctrack/
 │   ├── SKILL.md                  # Lean agent skill entrypoint (agentskills.io standard)
 │   └── references/               # Progressive-disclosure templates, init, migrations, harnesses
+├── eval/                         # Pinned-fixture vault regression checks (eval/README.md)
 ├── scripts/
 │   ├── evaluate_vault.py         # Vault quality benchmarking
 │   └── install.mjs               # Zero-dep `npx github:liamstar97/doctrack` installer
@@ -145,6 +146,21 @@ uv run --with pyyaml python scripts/evaluate_vault.py /path/to/project --compare
 
 Committed runs live in `benchmarks/`. Record one before and after a substantive
 skill change so the effect is visible rather than asserted.
+
+### Regression checks for CLI changes
+
+`eval/run.py` runs a doctrack binary on a pinned copy of a real project, scores
+the vault it produces, and fails when a score is worse than
+`eval/baselines/cue2code.json`. CI runs it on every pull request and writes the
+comparison to the job summary. Run it locally after building:
+
+```bash
+python3 eval/run.py run --doctrack target/release/doctrack --baseline eval/baselines/cue2code.json
+```
+
+When a change improves a score on purpose, regenerate the baseline in the same
+pull request. [eval/README.md](eval/README.md) explains each check and how to
+add one.
 
 ## Areas for contribution
 
