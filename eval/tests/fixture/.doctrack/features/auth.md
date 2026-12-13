@@ -7,7 +7,7 @@ summary: "Checks tokens and stores sessions."
 ---
 # Auth
 
-Checks tokens and stores sessions. It calls `verifyToken()` and `missingHelper()` — see [[components/auth/token-check]] and [[nowhere]].
+Checks tokens and stores [sessions](https://example.com/sessions). It calls `verifyToken()` and `missingHelper()` — see [[components/auth/token-check]] and [[nowhere]].
 
 The build writes `out/report.json` and reads `src/deleted.ts`.
 

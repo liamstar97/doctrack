@@ -29,6 +29,7 @@ def _norm(s: str) -> str:
 
 
 def cut_off_reason(note) -> str | None:
+    """A summary cut short mid-thought: an ellipsis or no closing punctuation."""
     s = note.summary
     if s is None:
         return None
@@ -36,8 +37,15 @@ def cut_off_reason(note) -> str | None:
         return "ends with an ellipsis"
     if not re.search(r"[.!?][\"')\]]*$", s):
         return "no closing punctuation"
-    # A summary that is the start of a longer sentence in the body, with the
-    # rest dropped, reads as whole but leaves out part of what the note says.
+    return None
+
+
+def dropped_end(note) -> str | None:
+    """The rest of the body sentence a summary was taken from, when the
+    summary stops partway through it and leaves out a clause or list item."""
+    s = note.summary
+    if s is None or cut_off_reason(note):
+        return None
     head = _norm(s).rstrip(".!?")
     if len(head) < 20:
         return None
@@ -47,12 +55,11 @@ def cut_off_reason(note) -> str | None:
         # Stopping before a colon keeps a whole statement ("Runs a two-stage
         # pipeline: stage A..."), so only a dropped clause or list item counts.
         if len(full) > len(head) + 3 and full.startswith(head) and not rest.startswith(":"):
-            return "drops the end of the body sentence it came from"
+            return rest
     return None
 
 
-@check("summaries_cut_off", "Summaries that are cut short: an ellipsis, no closing punctuation, "
-       "or the opening of a longer body sentence with its end dropped",
+@check("summaries_cut_off", "Summaries cut short mid-thought: an ellipsis or no closing punctuation",
        direction=LOWER, group="summaries")
 def cut_off(ctx: Context) -> Result:
     bad = [(n.path, r) for n in ctx.notes if (r := cut_off_reason(n))]
@@ -60,6 +67,17 @@ def cut_off(ctx: Context) -> Result:
     for _, r in bad:
         counts[r] = counts.get(r, 0) + 1
     return Result(len(bad), examples(f"{p}: {r}" for p, r in bad), {"by_reason": counts})
+
+
+@check("summaries_drop_sentence_end",
+       "Summaries that are the opening of a longer body sentence, ending cleanly but leaving out "
+       "its last clause or list item",
+       direction=LOWER, group="summaries")
+def drop_end(ctx: Context) -> Result:
+    bad = [(n.path, r) for n in ctx.notes if (r := dropped_end(n))]
+    list_items = sum(1 for _, r in bad if re.match(r",?\s*(and|or)\b", r))
+    return Result(len(bad), examples(f"{p}: leaves out \"{r[:60]}\"" for p, r in bad),
+                  {"list_item_dropped": list_items, "clause_dropped": len(bad) - list_items})
 
 
 def _words(text: str) -> set[str]:

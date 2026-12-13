@@ -1,6 +1,7 @@
 """Graph structure: links that resolve, registry names with notes, one home
 for each relationship."""
 
+import re
 
 from doctrack_eval.core import (INFO, LOWER, WIKILINK_RE, Context, Result, check, examples,
                                 link_target, strip_link)
@@ -72,12 +73,17 @@ def registry_missing(ctx: Context) -> Result:
 RELATIONSHIP_HEADINGS = ("relationships", "dependencies", "related", "related documentation")
 
 
+# Text after a link that adds nothing: separators and "and".
+BARE_TAIL_RE = re.compile(r"[\s,.;:]*(?:and\s*)?")
+
+
 @check("relationship_links_repeated",
-       "Links listed both in a frontmatter link property and again in a Relationships, "
-       "Dependencies or Related section of the body",
+       "Links in a frontmatter link property that a Relationships, Dependencies or Related "
+       "section lists again with nothing added; a link followed by its own explanation is kept",
        direction=LOWER, group="structure")
 def repeated(ctx: Context) -> Result:
     bad = []
+    explained = 0
     for n in ctx.notes:
         prop_targets = set()
         for key, v in n.frontmatter.items():
@@ -92,10 +98,18 @@ def repeated(ctx: Context) -> Result:
             continue
         secs = n.sections()
         for heading in RELATIONSHIP_HEADINGS:
-            for raw in WIKILINK_RE.findall(secs.get(heading, "")):
-                note = ctx.resolve(link_target(raw))
-                key = note.path if note else link_target(raw).lower()
-                if key in prop_targets:
-                    bad.append(f"{n.path}: {link_target(raw)}")
+            for line in secs.get(heading, "").splitlines():
+                links = list(WIKILINK_RE.finditer(line))
+                for i, m in enumerate(links):
+                    note = ctx.resolve(link_target(m.group(1)))
+                    key = note.path if note else link_target(m.group(1)).lower()
+                    if key not in prop_targets:
+                        continue
+                    end = links[i + 1].start() if i + 1 < len(links) else len(line)
+                    if BARE_TAIL_RE.fullmatch(line[m.end():end]):
+                        bad.append(f"{n.path}: {link_target(m.group(1))}")
+                    else:
+                        explained += 1
     notes = {b.split(": ", 1)[0] for b in bad}
-    return Result(len(bad), examples(bad), {"notes_affected": len(notes)})
+    return Result(len(bad), examples(bad),
+                  {"notes_affected": len(notes), "explained_repeats_kept": explained})

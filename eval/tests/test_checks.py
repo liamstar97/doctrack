@@ -20,7 +20,8 @@ from doctrack_eval.cli import compare, regressions, score  # noqa: E402
 EXPECTED = {
     "notes": 7,
     "notes_missing_summary": 1,
-    "summaries_cut_off": 3,
+    "summaries_cut_off": 1,
+    "summaries_drop_sentence_end": 2,
     "decision_summaries_describe_context": 1,
     "file_refs_missing": 2,
     "file_refs_gitignored": 1,

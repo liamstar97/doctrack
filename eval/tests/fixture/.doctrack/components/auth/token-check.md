@@ -14,3 +14,4 @@ Verifies bearer tokens before a request reaches a route handler.
 
 ## Relationships
 - **Depends on**: [[components/auth/session-store]]
+- **Part of**: [[features/auth]] (owns the token check)

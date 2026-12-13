@@ -47,7 +47,8 @@ Every check works on the files themselves. None of them use the doctrack under t
 | Check | Direction | Counts |
 | --- | --- | --- |
 | `notes_missing_summary` | lower | Notes other than `_project.md` with no `summary` property. |
-| `summaries_cut_off` | lower | Summaries that end in an ellipsis, have no closing punctuation, or are the start of a longer body sentence with a clause or list item dropped. A summary that stops before a colon still counts as whole. |
+| `summaries_cut_off` | lower | Summaries cut short mid-thought: they end in an ellipsis or have no closing punctuation. |
+| `summaries_drop_sentence_end` | lower | Summaries that end cleanly but are only the start of a longer body sentence, leaving out its last clause or list item. A summary that stops before a colon still counts as whole. |
 | `decision_summaries_describe_context` | lower | Decision notes whose summary shares more words with the Context section than with the Decision section, shares under 30% of its words with the Decision section, or is missing. |
 | `file_refs_missing` | lower | Paths in `files:`, File Registry rows and path-shaped code spans that match no tracked file and that no `.gitignore` excludes. |
 | `file_refs_gitignored` | info | Paths that don't exist because `.gitignore` excludes them. A validator that reports these as stale raises false alarms. |
@@ -57,7 +58,7 @@ Every check works on the files themselves. None of them use the doctrack under t
 | `code_files_uncovered`, `code_files_covered_pct` | lower, higher | Tracked code files that no `files:` list or File Registry row names. Coverage is by path, not by symbol. The JSON breaks it down by top folder, with two levels for `packages/` and similar. |
 | `registry_components_missing` | lower | Component names in File Registry tables with no component note. |
 | `code_names_missing` | lower | Symbol-shaped code spans in note prose (`camelCase`, `PascalCase`, `snake_case`, `name()`) that appear nowhere in the tracked source. |
-| `relationship_links_repeated` | lower | Links in a frontmatter link property that a Relationships, Dependencies or Related section lists again. |
+| `relationship_links_repeated` | lower | Links in a frontmatter link property that a Relationships, Dependencies or Related section lists again with nothing added. A link followed by its own explanation, such as the files it uses, is not counted. |
 | `broken_wikilinks` | lower | Wikilinks that resolve to no note or vault file by path, file name or alias. |
 | `prose_dashes` | lower | Rule 13 of `skills/doctrack/references/writing.md`: em dashes, en dashes and spaced hyphens in prose and summaries. |
 | `prose_arrows` | lower | Rule 33: arrows used as words in prose. |

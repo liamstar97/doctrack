@@ -93,6 +93,7 @@ def load_checks(checks_dir: Path) -> dict[str, Check]:
 FENCE_RE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.MULTILINE | re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
+MDLINK_RE = re.compile(r"(?<!!)\[([^\]]*)\]\([^)\s]*\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$", re.MULTILINE)
 
 
@@ -143,6 +144,8 @@ class Note:
         text = "\n".join(lines)
         text = INLINE_CODE_RE.sub("CODE", text)
         text = WIKILINK_RE.sub(lambda m: m.group(1).split("|")[-1], text)
+        # A markdown link reads as its text; the address isn't prose.
+        text = MDLINK_RE.sub(r"\1", text)
         return text
 
     def sections(self) -> dict[str, str]:
@@ -192,6 +195,9 @@ def sentences(text: str) -> list[str]:
         for item in re.split(r"\n(?=\s*(?:[-*+]|\d+[.)])\s)", para):
             item = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", item)
             item = " ".join(item.split())
+            # Bold and italic markers sit between a full stop and the next
+            # sentence ("**Done.** Next"), so drop them before splitting.
+            item = re.sub(r"\*\*|__", "", item)
             if item:
                 out.extend(s for s in SENTENCE_SPLIT_RE.split(item) if s)
     return out

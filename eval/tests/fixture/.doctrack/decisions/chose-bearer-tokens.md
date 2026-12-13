@@ -8,4 +8,4 @@ summary: "Use bearer tokens checked by verifyToken on every request."
 Cookies broke cross-origin calls.
 
 ## Decision
-Use bearer tokens checked by verifyToken on every request.
+**Use bearer tokens checked by verifyToken on every request.** Cookies stay for the docs site.
