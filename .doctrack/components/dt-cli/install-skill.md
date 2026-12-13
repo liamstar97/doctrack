@@ -29,7 +29,7 @@ summary: "Embeds the skills/doctrack/ Agent Skill directly inside the doctrack b
 
 ## Responsibility
 
-Embeds the `skills/doctrack/` Agent Skill directly inside the `doctrack` binary (`install-skill`) and pairs it with zero-publish single-command installers (`npx github:liamstar97/doctrack`, `install.sh`, `install.ps1`) backed by tag-triggered multi-platform GitHub Releases.
+Embeds the `skills/doctrack/` Agent Skill directly inside the `doctrack` binary (`install-skill`) and pairs it with zero-publish single-command installers (`npx github:Imminent-Latency/doctrack`, `install.sh`, `install.ps1`) backed by tag-triggered multi-platform GitHub Releases.
 
 ## Internal Logic
 

@@ -1,16 +1,16 @@
 #!/bin/sh
 set -eu
 
-DEFAULT_RELEASE_BASE="https://github.com/liamstar97/doctrack/releases"
-REPO_GIT_URL="https://github.com/liamstar97/doctrack.git"
+DEFAULT_RELEASE_BASE="https://github.com/Imminent-Latency/doctrack/releases"
+REPO_GIT_URL="https://github.com/Imminent-Latency/doctrack.git"
 
 print_help() {
   cat <<'EOF'
 doctrack single-command installer (POSIX sh)
 
 USAGE:
-    curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh
-    curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh -s -- [OPTIONS]
+    curl -fsSL https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.sh | sh
+    curl -fsSL https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.sh | sh -s -- [OPTIONS]
 
 OPTIONS:
     -g, --global        Install the Agent Skill into ~/.agents/skills/doctrack/

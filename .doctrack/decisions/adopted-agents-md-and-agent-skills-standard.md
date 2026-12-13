@@ -5,14 +5,14 @@ date: "2026-12-10"
 related_features:
   - "[[features/doctrack-skill]]"
   - "[[features/dt-cli]]"
-last_updated: "2026-12-10"
+last_updated: "2026-12-13"
 tags:
   - doctrack/type/decision
   - doctrack/status/accepted
   - doctrack/audience/agent
 aliases:
   - "Decision: Adopted AGENTS.md and Agent Skills Standard"
-summary: "Align skills/doctrack/ with the open Agent Skills specification distributed via npx skills add liamstar97/doctrack into .agents/skills/."
+summary: "Align skills/doctrack/ with the open Agent Skills specification distributed via npx skills add Imminent-Latency/doctrack into .agents/skills/."
 ---
 # Decision: Adopted AGENTS.md and Agent Skills Standard
 
@@ -26,7 +26,7 @@ Doctrack v3 coupled its distribution and runtime instructions to one LLM and har
 
 ## Decision
 
-1. Align `skills/doctrack/` with the open **[Agent Skills](https://agentskills.io)** specification (`description` under 1,024 chars, `license`, `compatibility`, lean `SKILL.md` under 150 lines, and `skills/doctrack/references/*.md` progressive disclosure) distributed via `npx skills add liamstar97/doctrack` into `.agents/skills/`.
+1. Align `skills/doctrack/` with the open **[Agent Skills](https://agentskills.io)** specification (`description` under 1,024 chars, `license`, `compatibility`, lean `SKILL.md` under 150 lines, and `skills/doctrack/references/*.md` progressive disclosure) distributed via `npx skills add Imminent-Latency/doctrack` into `.agents/skills/`.
 2. Standardize project orientation on canonical **`AGENTS.md`** wrapped in `<!-- doctrack:start/end -->` markers, paired with a 1-line `CLAUDE.md` containing `@AGENTS.md` (avoiding git symlinks on Windows and silent shadowing).
 3. Switch default audience tag to **`doctrack/audience/agent`** while keeping legacy `doctrack/audience/claude` valid in [[components/dt-index/vault-validator|Vault Validator]].
 4. Support multi-harness `doctrack setup-hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git`) and a 6-case collision-safe `AGENTS.md`/`CLAUDE.md` state machine in `doctrack migrate`.

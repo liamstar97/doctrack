@@ -1255,7 +1255,7 @@ fn print_post_update_next_steps() {
 }
 
 fn run_cargo_update(no_lsp: bool) -> Result<()> {
-    let repo = "https://github.com/liamstar97/doctrack.git";
+    let repo = "https://github.com/Imminent-Latency/doctrack.git";
 
     println!("Installing doctrack (dt-cli) from source via cargo...");
     let cli_status = std::process::Command::new("cargo")
@@ -1375,7 +1375,7 @@ fn run_prebuilt_update(opts: &UpdateOptions) -> Result<()> {
     let base_url = std::env::var("DOCTRACK_RELEASE_BASE_URL")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "https://github.com/liamstar97/doctrack/releases".to_string());
+        .unwrap_or_else(|| "https://github.com/Imminent-Latency/doctrack/releases".to_string());
     let base_url = base_url.trim_end_matches('/');
 
     let tag = match &opts.version {
@@ -1449,7 +1449,7 @@ fn run_prebuilt_update(opts: &UpdateOptions) -> Result<()> {
     let base_url = std::env::var("DOCTRACK_RELEASE_BASE_URL")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "https://github.com/liamstar97/doctrack/releases".to_string());
+        .unwrap_or_else(|| "https://github.com/Imminent-Latency/doctrack/releases".to_string());
     let base_url = base_url.trim_end_matches('/').to_string();
 
     let tag = match &opts.version {
@@ -1590,7 +1590,7 @@ pub fn run_update(version_banner: &str, opts: UpdateOptions) -> Result<()> {
                 return run_cargo_update(opts.no_lsp);
             }
             Err(err).context(
-                "prebuilt update failed; try `npx github:liamstar97/doctrack` or install.sh",
+                "prebuilt update failed; try `npx github:Imminent-Latency/doctrack` or install.sh",
             )
         }
     }

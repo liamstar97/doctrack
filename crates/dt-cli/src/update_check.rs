@@ -13,7 +13,7 @@ pub const UPDATE_CHECK_TTL_SECS: u64 = 86_400;
 pub const UPDATE_CHECK_ERROR_BACKOFF_SECS: u64 = 3_600;
 
 /// Default GitHub Releases base URL.
-pub const DEFAULT_RELEASE_BASE_URL: &str = "https://github.com/liamstar97/doctrack/releases";
+pub const DEFAULT_RELEASE_BASE_URL: &str = "https://github.com/Imminent-Latency/doctrack/releases";
 
 /// On-disk cache payload stored at `~/.cache/doctrack/update-check.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

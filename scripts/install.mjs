@@ -7,14 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DEFAULT_RELEASE_BASE = 'https://github.com/liamstar97/doctrack/releases';
-const REPO_GIT_URL = 'https://github.com/liamstar97/doctrack.git';
+const DEFAULT_RELEASE_BASE = 'https://github.com/Imminent-Latency/doctrack/releases';
+const REPO_GIT_URL = 'https://github.com/Imminent-Latency/doctrack.git';
 
 function printHelp() {
   console.log(`doctrack single-command installer
 
 USAGE:
-    npx github:liamstar97/doctrack [OPTIONS]
+    npx github:Imminent-Latency/doctrack [OPTIONS]
     node scripts/install.mjs [OPTIONS]
 
 OPTIONS:

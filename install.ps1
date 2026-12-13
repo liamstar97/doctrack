@@ -15,7 +15,7 @@ if ($Help) {
 doctrack single-command installer (Windows PowerShell)
 
 USAGE:
-    irm https://raw.githubusercontent.com/liamstar97/doctrack/main/install.ps1 | iex
+    irm https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.ps1 | iex
     .\install.ps1 [-Global] [-NoLsp] [-BinariesOnly] [-BinDir <DIR>] [-Version <TAG>] [-Force]
 
 ENVIRONMENT:
@@ -50,7 +50,7 @@ if ([string]::IsNullOrWhiteSpace($BinDir)) {
 $BaseUrl = if (-not [string]::IsNullOrWhiteSpace($env:DOCTRACK_RELEASE_BASE_URL)) {
     $env:DOCTRACK_RELEASE_BASE_URL.TrimEnd('/')
 } else {
-    "https://github.com/liamstar97/doctrack/releases"
+    "https://github.com/Imminent-Latency/doctrack/releases"
 }
 
 if (-not [Environment]::Is64BitOperatingSystem) {

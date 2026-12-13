@@ -23,7 +23,7 @@ doctrack/
 ├── eval/                         # Pinned-fixture vault regression checks (eval/README.md)
 ├── scripts/
 │   ├── evaluate_vault.py         # Vault quality benchmarking
-│   └── install.mjs               # Zero-dep `npx github:liamstar97/doctrack` installer
+│   └── install.mjs               # Zero-dep `npx github:Imminent-Latency/doctrack` installer
 ├── install.sh                    # POSIX single-command installer
 ├── install.ps1                   # Windows PowerShell single-command installer
 ├── package.json                  # `npx` package manifest (`doctrack-installer`)

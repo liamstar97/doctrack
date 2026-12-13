@@ -11,7 +11,7 @@ compatibility: >
   Works with any coding agent that can read/write files. Optional doctrack and
   doctrack-lsp binaries add tree-sitter code-to-doc indexing and validation.
 metadata:
-  version: "4.1.0"
+  version: "4.1.1"
   author: liamstar97
 ---
 
@@ -63,7 +63,7 @@ Runs at session start when `.doctrack/` exists (idempotent):
    ```bash
    doctrack --version 2>/dev/null
    ```
-   - If missing, offer single-command install: `npx github:liamstar97/doctrack` (or `curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh`; fallback: `cargo install --git https://github.com/liamstar97/doctrack doctrack`).
+   - If missing, offer single-command install: `npx github:Imminent-Latency/doctrack` (or `curl -fsSL https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.sh | sh`; fallback: `cargo install --git https://github.com/Imminent-Latency/doctrack doctrack`).
    - If unavailable, proceed using native file read/write tools.
 4. **Orient:** Run `doctrack coverage` (or `doctrack refresh` if code changed recently) and read only the notes relevant to the current task.
    - If `doctrack coverage` reports an **Update available** or **Skill outdated** notice, inform the user and offer to run the upgrade flow (`doctrack update` → `doctrack install-skill` (or `--global`) → `doctrack migrate --check` / `doctrack migrate` → `doctrack validate --all --strict`).

@@ -127,7 +127,7 @@ on_path() {
 }
 
 install_doctrack() {
-  url="${DOCTRACK_INSTALL_URL:-https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh}"
+  url="${DOCTRACK_INSTALL_URL:-https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.sh}"
   version="${DOCTRACK_VERSION:-@DOCTRACK_TAG@}"
   bin_dir="${DOCTRACK_INSTALL_DIR:-}"
   if [ -z "$bin_dir" ]; then

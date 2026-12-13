@@ -7,7 +7,7 @@ Use a **depth-first, write-as-you-go, resumable** workflow so progress survives 
 1. **Check existing state:**
    - If `.claude_docs/` exists without `.doctrack/` → offer v1 migration ([migrations.md](migrations.md)).
    - If `.doctrack/_project.md` exists and `Current phase` is `complete` → ask before re-initializing; if `Current phase` is not `complete` → resume from that phase.
-2. **Check `doctrack` CLI:** Run `doctrack --version`. If missing and `cargo` is available, offer `cargo install --git https://github.com/liamstar97/doctrack doctrack` (optional — vault authoring works without it).
+2. **Check `doctrack` CLI:** Run `doctrack --version`. If missing and `cargo` is available, offer `cargo install --git https://github.com/Imminent-Latency/doctrack doctrack` (optional — vault authoring works without it).
 3. **Create `.doctrack/` scaffold:**
    - Create `.doctrack/.obsidian/`, `features/`, `components/`, `concepts/`, `decisions/`, `interfaces/`, `guides/`, `references/`.
    - Write `.doctrack/.gitignore`:

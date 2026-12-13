@@ -33,20 +33,20 @@ Installs prebuilt `doctrack` and `doctrack-lsp` binaries into `~/.local/bin` and
 
 ```bash
 # Node.js / npx (no npm account or Rust required)
-npx github:liamstar97/doctrack
+npx github:Imminent-Latency/doctrack
 
 # macOS / Linux (POSIX sh)
-curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.sh | sh
 
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/liamstar97/doctrack/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.ps1 | iex
 ```
 
 Pass `-g` / `--global` (PowerShell: `-Global`) to install the skill globally across all projects (`~/.agents/skills/doctrack/`), or `--no-lsp` (PowerShell: `-NoLsp`) to skip `doctrack-lsp`:
 
 ```bash
-npx github:liamstar97/doctrack -- -g --no-lsp
-curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh -s -- -g
+npx github:Imminent-Latency/doctrack -- -g --no-lsp
+curl -fsSL https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.sh | sh -s -- -g
 ```
 
 ### Alternative / Partial Installs
@@ -58,14 +58,14 @@ curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh
   ```
 - **Skill only via `skills.sh`** (no binaries; agents use native file tools):
   ```bash
-  npx skills add liamstar97/doctrack      # project-local
-  npx skills add liamstar97/doctrack -g   # global
+  npx skills add Imminent-Latency/doctrack      # project-local
+  npx skills add Imminent-Latency/doctrack -g   # global
   ```
   This writes only `.agents/skills/doctrack/`. Claude Code needs `.claude/skills/doctrack` too: run `doctrack install-skill` afterwards, or `ln -s ../../.agents/skills/doctrack .claude/skills/doctrack`.
 - **Prebuilt binaries via [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall) or source build via Cargo:**
   ```bash
   cargo binstall doctrack dt-lsp
-  cargo install --git https://github.com/liamstar97/doctrack doctrack dt-lsp
+  cargo install --git https://github.com/Imminent-Latency/doctrack doctrack dt-lsp
   ```
 
 `doctrack update` upgrades both binaries from GitHub Releases (falling back to `cargo install` if needed).

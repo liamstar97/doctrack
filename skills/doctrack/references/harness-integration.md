@@ -6,13 +6,13 @@ Installs `doctrack` + `doctrack-lsp` into `~/.local/bin` and the Agent Skill int
 
 ```bash
 # Node.js / npx (no npm account or Rust required)
-npx github:liamstar97/doctrack
+npx github:Imminent-Latency/doctrack
 
 # POSIX shell (macOS / Linux)
-curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.sh | sh
 
 # Windows PowerShell
-irm https://raw.githubusercontent.com/liamstar97/doctrack/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Imminent-Latency/doctrack/main/install.ps1 | iex
 ```
 
 Flags:
@@ -41,20 +41,20 @@ One canonical copy lives in `.agents/skills/doctrack/`; `.claude/skills/doctrack
 
 `setup-hooks claude` (or `auto` with a `.claude/` directory) also creates the link when `.agents/skills/doctrack` exists. Commit both paths; if a `.gitignore` ignores `.claude/` or `.agents/`, un-ignore `.claude/skills/` and `.agents/skills/`.
 
-`npx skills add liamstar97/doctrack` writes only `.agents/skills/doctrack/`; run `doctrack install-skill` afterwards (or create the link yourself) so Claude Code loads the skill.
+`npx skills add Imminent-Latency/doctrack` writes only `.agents/skills/doctrack/`; run `doctrack install-skill` afterwards (or create the link yourself) so Claude Code loads the skill.
 
 Or install only the Markdown skill files via `skills.sh`:
 
 ```bash
-npx skills add liamstar97/doctrack
-npx skills add liamstar97/doctrack -g
+npx skills add Imminent-Latency/doctrack
+npx skills add Imminent-Latency/doctrack -g
 ```
 
 ## Installing Binaries via Cargo (Fallback)
 
 ```bash
 cargo binstall doctrack dt-lsp  # prebuilt via GitHub Releases (if cargo-binstall is installed)
-cargo install --git https://github.com/liamstar97/doctrack doctrack dt-lsp  # build from source
+cargo install --git https://github.com/Imminent-Latency/doctrack doctrack dt-lsp  # build from source
 ```
 
 ## `AGENTS.md` + `CLAUDE.md` Pattern
