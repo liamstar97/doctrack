@@ -843,7 +843,38 @@ fn has_legacy_mcp_servers(root: &Path) -> bool {
     has_dt || has_obs
 }
 
+/// UTC date the bundled writing rules (`references/writing.md`) shipped. Notes
+/// whose `last_updated` is older were written before the rules existed.
+pub const WRITING_RULES_SINCE: &str = "2026-12-13";
+
+/// Count vault notes last updated before [`WRITING_RULES_SINCE`]. Notes without
+/// a `last_updated` date are not counted.
+pub fn count_notes_before_writing_rules(root: &Path) -> usize {
+    let vault_root = root.join(".doctrack");
+    if !vault_root.is_dir() {
+        return 0;
+    }
+    dt_index::vault::parse_vault(&vault_root)
+        .map(|notes| {
+            notes
+                .iter()
+                .filter_map(|n| n.frontmatter.last_updated.as_deref())
+                .filter(|d| d.trim().get(..10).is_some_and(|d| d < WRITING_RULES_SINCE))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
 fn collect_cleanup_hints(root: &Path, hints: &mut Vec<String>) {
+    // Prose is never rewritten here: rewriting needs an agent and a reviewable
+    // diff, so migrate only points at the skill's optional style pass.
+    let older_notes = count_notes_before_writing_rules(root);
+    if older_notes > 0 {
+        hints.push(format!(
+            "{older_notes} note(s) predate doctrack's writing rules. They get the rules as agents edit them; for a one-time pass, ask your agent to run the \"Rewrite notes for style\" workflow in the doctrack skill and review the result as one change."
+        ));
+    }
+
     // Claude Code loads project skills only from `.claude/skills/`; every other
     // harness reads `.agents/skills/`. A `.claude/skills/doctrack` link to the
     // canonical copy is the v4 layout and must be kept.

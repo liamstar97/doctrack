@@ -474,7 +474,7 @@ fn install_skill_writes_embedded_files_and_protects_symlinks() {
     assert_eq!(j["scope"], "project");
     assert_eq!(j["skipped_symlink"], false);
     let written = j["files_written"].as_array().unwrap();
-    assert_eq!(written.len(), 5);
+    assert_eq!(written.len(), 6);
 
     let skill_dir = fx.root.join(".agents/skills/doctrack");
     let repo_skill_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills/doctrack");
@@ -484,6 +484,7 @@ fn install_skill_writes_embedded_files_and_protects_symlinks() {
         "references/init-workflow.md",
         "references/migrations.md",
         "references/templates.md",
+        "references/writing.md",
     ] {
         let installed = fs::read_to_string(skill_dir.join(rel)).unwrap();
         let source = fs::read_to_string(repo_skill_dir.join(rel)).unwrap();
@@ -522,7 +523,7 @@ fn install_skill_writes_embedded_files_and_protects_symlinks() {
         assert!(force_out.status.success(), "{}", stderr(&force_out));
         let fj: serde_json::Value = serde_json::from_str(&stdout(&force_out)).unwrap();
         assert_eq!(fj["skipped_symlink"], false);
-        assert_eq!(fj["files_written"].as_array().unwrap().len(), 5);
+        assert_eq!(fj["files_written"].as_array().unwrap().len(), 6);
         assert!(
             !fs::symlink_metadata(agents_skills.join("doctrack"))
                 .unwrap()
@@ -1716,4 +1717,31 @@ fn migrate_keeps_claude_skill_link_and_flags_gaps() {
     let h = hints(&v3);
     assert!(h.contains("install-skill --force"), "{h}");
     assert!(!h.contains("optionally remove"), "{h}");
+}
+
+#[test]
+fn migrate_suggests_style_pass_without_rewriting_prose() {
+    let fx = Fixture::new("mig-style-pass");
+    let old = "---\ntitle: Old\ntype: component\nlast_updated: \"2026-11-01\"\n---\n\n# Old\n\nIt is important to note that this serves as a pivotal layer.\n";
+    let new = "---\ntitle: New\ntype: component\nlast_updated: \"2026-12-20\"\n---\n\n# New\n\nParses the config.\n";
+    let old_path = fx.write(".doctrack/components/old.md", old);
+    fx.write(".doctrack/components/new.md", new);
+
+    let j = json_out(&fx.run(&["--json", "migrate", "--dry-run"]));
+    let hints = j["cleanup_hints"].to_string();
+    assert!(hints.contains("1 note(s) predate"), "{hints}");
+    assert!(hints.contains("Rewrite notes for style"), "{hints}");
+
+    assert!(fx.run(&["migrate"]).status.success());
+    let after = fs::read_to_string(&old_path).unwrap();
+    assert!(
+        after.contains("It is important to note that this serves as a pivotal layer."),
+        "migrate must not rewrite prose: {after}"
+    );
+
+    // No older notes: no suggestion.
+    let fresh = Fixture::new("mig-style-none");
+    fresh.write(".doctrack/components/new.md", new);
+    let j = json_out(&fresh.run(&["--json", "migrate", "--dry-run"]));
+    assert!(!j["cleanup_hints"].to_string().contains("predate"));
 }
