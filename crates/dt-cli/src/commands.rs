@@ -1675,7 +1675,7 @@ pub fn format_coverage(r: &CoverageReport) -> String {
     );
     if r.registry_rows_without_note > 0 {
         out.push_str(&format!(
-            ", {} registry row(s) name a missing note (run `doctrack validate _project.md`)",
+            ", {} registry row(s) name a missing note (see `doctrack validate --all`)",
             r.registry_rows_without_note
         ));
     }
