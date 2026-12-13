@@ -283,22 +283,32 @@
       }
     },
     "summaries_drop_sentence_end": {
-      "value": 2,
+      "value": 0,
       "direction": "lower",
       "tolerance": 0,
       "group": "summaries",
       "description": "Summaries that are the opening of a longer body sentence, ending cleanly but leaving out its last clause or list item",
-      "examples": [
-        "components/assessment-and-recording/test-cases-and-judge-workbench.md: leaves out \"(code, code)\"",
-        "components/promptbook-reference-help/reference-help-harness.md: leaves out \"(code): provider registry, system policy generation, paralle\""
-      ],
       "detail": {
         "list_item_dropped": 0,
-        "clause_dropped": 2
+        "clause_dropped": 0
       }
     },
+    "summaries_over_40_words": {
+      "value": 24,
+      "direction": "lower",
+      "tolerance": 0,
+      "group": "summaries",
+      "description": "Summaries longer than one 40-word sentence (writing rule 28); doctrack validate warns about these, since the drafter no longer cuts a summary to fit",
+      "examples": [
+        "features/advent-of-code-workbench.md: 93 words",
+        "components/leetcode-bridge-and-catalog/chrome-extension-bridge.md: 87 words",
+        "features/editor-and-languages.md: 84 words",
+        "features/leetcode-bridge-and-catalog.md: 74 words",
+        "features/agent-eval-suite.md: 66 words"
+      ]
+    },
     "long_sentences": {
-      "value": 222,
+      "value": 247,
       "direction": "lower",
       "tolerance": 0,
       "group": "writing",
@@ -307,12 +317,12 @@
         "_project.md: 51 words",
         "components/advent-of-code-workbench/aoc-api-routes.md: 44 words",
         "components/advent-of-code-workbench/aoc-calendar-and-bridge.md: 57 words",
-        "components/advent-of-code-workbench/aoc-local-runner.md: 41 words",
-        "components/advent-of-code-workbench/aoc-workbench-ui.md: 47 words"
+        "components/advent-of-code-workbench/aoc-calendar-and-bridge.md: 57 words",
+        "components/advent-of-code-workbench/aoc-local-runner.md: 41 words"
       ]
     },
     "prose_arrows": {
-      "value": 161,
+      "value": 163,
       "direction": "lower",
       "tolerance": 0,
       "group": "writing",
@@ -321,8 +331,8 @@
         "decisions/chose-one-control-per-action-and-merged-row-cards.md: 13",
         "components/diagnostics-feedback-and-reports/human-ai-feedback-system.md: 12",
         "components/workspace-shell-and-routing/app-router-and-paths.md: 10",
-        "components/storage-and-profiles/profile-registry.md: 7",
-        "decisions/chose-two-view-ai-settings-and-inline-bridge-notices.md: 7"
+        "components/coaching-and-reflection/question-review-pipeline.md: 7",
+        "components/storage-and-profiles/profile-registry.md: 7"
       ],
       "detail": {
         "notes_affected": 49
@@ -346,7 +356,7 @@
       }
     },
     "prose_words": {
-      "value": 84398,
+      "value": 85638,
       "direction": "info",
       "tolerance": 0,
       "group": "writing",
@@ -360,7 +370,7 @@
       "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
     },
     "validator.warnings": {
-      "value": 64,
+      "value": 88,
       "direction": "info",
       "tolerance": 0,
       "group": "validator",
@@ -368,6 +378,13 @@
     },
     "validator.ambiguous_file_ref": {
       "value": 2,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "validator",
+      "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
+    },
+    "validator.long_summary": {
+      "value": 24,
       "direction": "info",
       "tolerance": 0,
       "group": "validator",
