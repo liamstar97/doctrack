@@ -1,6 +1,6 @@
 # Version History & Migrations
 
-Current schema and skill version: **`4.1.0`**.
+Current schema version: **`4.1.0`** (CLI and skill: **`4.2.0`**).
 
 ## Version History
 
@@ -10,7 +10,8 @@ Current schema and skill version: **`4.1.0`**.
 | **2.0** | Local Obsidian vault (`.doctrack/`), knowledge graph node types, Mermaid diagrams, `mcpvault` delegation. |
 | **3.0** | Companion `doctrack-mcp` & `doctrack-lsp` Rust binaries with tree-sitter bidirectional index and Claude Code hooks. |
 | **4.0** | Harness- & LLM-agnostic CLI-first `doctrack` binary, `agentskills.io` progressive disclosure, `AGENTS.md` standard, `doctrack/audience/agent`, Obsidian-accurate wikilinks, `mv`/`backlinks`, shared `.doctrack/.cache/`, multi-harness hooks, and `doctrack migrate`. |
-| **4.1** | Obsidian-native notes: relationships as quoted link properties (`feature`, `depends_on`, `used_by`, `implements`, `related`), `aliases`, one-line `summary`, `_views.base` Bases views, callouts, `references/file-registry.md`, link notes in place of copied repo docs, one home for relationships, and validate warnings for dead Mermaid `internal-link` nodes, alias collisions and summaries over 40 words. 4.1.2 escapes table link pipes (`[[a\|b]]`), retires `doctrack/audience/machine` in favor of `generated: true` with a `generated_hash`, and warns about unescaped table links and hand-edited generated notes. |
+| **4.1** | Obsidian-native notes: relationships as quoted link properties (`feature`, `depends_on`, `used_by`, `implements`, `related`), `aliases`, one-line `summary`, `_views.base` Bases views, callouts, `references/file-registry.md`, link notes in place of copied repo docs, one home for relationships, and validate warnings for dead Mermaid `internal-link` nodes, alias collisions and summaries over 40 words. |
+| **4.2** | `doctrack obsidian` (`_map.canvas`, `_overview.md` folder hubs, shared bookmarks, color snippet and graph groups), escaped table link pipes (`[[a\|b]]`), `generated: true` with `generated_hash` (retiring `doctrack/audience/machine`), and validate warnings for unescaped table links, hand-edited generated notes, long bullets and long lists. |
 
 ## Automated v2/v3 → v4 Migration (`doctrack migrate`)
 

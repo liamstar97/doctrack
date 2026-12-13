@@ -11,7 +11,7 @@ compatibility: >
   Works with any coding agent that can read/write files. Optional doctrack and
   doctrack-lsp binaries add tree-sitter code-to-doc indexing and validation.
 metadata:
-  version: "4.1.2"
+  version: "4.2.0"
   author: liamstar97
 ---
 
