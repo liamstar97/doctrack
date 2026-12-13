@@ -19,7 +19,16 @@ pub struct CoverageReport {
     pub linked_notes: usize,
     pub link_coverage_pct: u32,
     pub stale_references: usize,
+    /// Code files that no note names by path (in `files:` or an inline path;
+    /// a File Registry row alone does not count), and whose symbols no note
+    /// mentions either.
     pub undocumented_files: Vec<String>,
+    /// Code files that no note names by path, but some note mentions one of
+    /// their symbols in backticks. They are not counted as documented: the
+    /// note may be about another file that defines the same name.
+    pub symbol_only_files: Vec<String>,
+    /// File Registry rows that assign files to a feature or component with no note.
+    pub registry_rows_without_note: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub migration_notices: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -223,6 +232,8 @@ pub fn coverage(root: &Path) -> Result<CoverageReport> {
             link_coverage_pct: 0,
             stale_references: 0,
             undocumented_files: Vec::new(),
+            symbol_only_files: Vec::new(),
+            registry_rows_without_note: 0,
             migration_notices: Vec::new(),
             update_available: None,
             skill_outdated: None,
@@ -263,18 +274,8 @@ pub fn coverage(root: &Path) -> Result<CoverageReport> {
         })
         .sum();
 
-    let mut undocumented_files = Vec::new();
-    for entry in index.code_symbols.iter() {
-        let file = entry.key();
-        let has_docs = entry
-            .value()
-            .iter()
-            .any(|sym| !index.verified_docs_for_symbol(file, &sym.name).is_empty());
-        if !has_docs {
-            undocumented_files.push(rel_to_root(root, file));
-        }
-    }
-    undocumented_files.sort();
+    let (undocumented_files, symbol_only_files) = classify_undocumented(root, &index);
+    let registry_rows_without_note = registry_rows_without_note(&index);
 
     let mut stale_references = 0;
     for entry in index.vault_notes.iter() {
@@ -303,10 +304,72 @@ pub fn coverage(root: &Path) -> Result<CoverageReport> {
         link_coverage_pct,
         stale_references,
         undocumented_files,
+        symbol_only_files,
+        registry_rows_without_note,
         migration_notices,
         update_available,
         skill_outdated,
     })
+}
+
+/// Every code file that some note names by path, through `files:` or an inline
+/// path. A File Registry row alone does not count: it says where a file
+/// belongs, not what it does, and the note it points to may not exist.
+fn files_named_by_notes(index: &Index) -> HashSet<PathBuf> {
+    let mut named = HashSet::new();
+    for entry in index.vault_notes.iter() {
+        for file_ref in &entry.value().file_refs {
+            if file_ref.source == dt_index::vault::FileRefSource::RegistryTable {
+                continue;
+            }
+            let paths = index.resolve_file_ref(file_ref);
+            // An ambiguous bare name names no file in particular.
+            if paths.len() == 1 {
+                named.extend(paths);
+            }
+        }
+    }
+    named
+}
+
+/// Split code files no note names by path into those with no doc link at all
+/// (undocumented) and those a note reaches only by mentioning a symbol name.
+fn classify_undocumented(root: &Path, index: &Index) -> (Vec<String>, Vec<String>) {
+    let named = files_named_by_notes(index);
+    let mut undocumented = Vec::new();
+    let mut symbol_only = Vec::new();
+    for entry in index.code_symbols.iter() {
+        let file = entry.key();
+        if named.contains(file) {
+            continue;
+        }
+        let has_symbol_docs = entry
+            .value()
+            .iter()
+            .any(|sym| !index.verified_docs_for_symbol(file, &sym.name).is_empty());
+        if has_symbol_docs {
+            symbol_only.push(rel_to_root(root, file));
+        } else {
+            undocumented.push(rel_to_root(root, file));
+        }
+    }
+    undocumented.sort();
+    symbol_only.sort();
+    (undocumented, symbol_only)
+}
+
+/// Count File Registry rows whose feature or component has no note.
+fn registry_rows_without_note(index: &Index) -> usize {
+    index
+        .vault_notes
+        .iter()
+        .map(|entry| {
+            dt_index::validate::missing_registry_names(index, &entry.value().body)
+                .iter()
+                .map(|(_, _, rows)| rows)
+                .sum::<usize>()
+        })
+        .sum()
 }
 
 /// `doctrack validate [<note> | --all]`
@@ -798,16 +861,9 @@ pub fn refresh(root: &Path) -> Result<RefreshReport> {
         }
     }
 
-    for entry in index.code_symbols.iter() {
-        let file = entry.key();
-        let has_docs = entry
-            .value()
-            .iter()
-            .any(|sym| !index.verified_docs_for_symbol(file, &sym.name).is_empty());
-        if !has_docs {
-            undocumented_files.push(rel_to_root(root, file));
-        }
-    }
+    let (undocumented, symbol_only) = classify_undocumented(root, &index);
+    undocumented_files.extend(undocumented);
+    undocumented_files.extend(symbol_only);
     undocumented_files.sort();
 
     let new_docs = find_unimported_docs(root, &index);
@@ -1604,15 +1660,25 @@ pub fn format_coverage(r: &CoverageReport) -> String {
     if !r.vault_exists {
         return "No .doctrack/ vault found in this directory.".to_string();
     }
+    // The first line is what a session-start hook shows, so it carries every
+    // gap count: a percentage of notes alone never drops when code goes undocumented.
     let mut out = format!(
-        "Doctrack: {} notes, {} code files, {} links ({} fuzzy), {}% coverage, {} stale ref(s)",
+        "Doctrack: {} notes, {} code files ({} undocumented, {} named only by a symbol), {} links ({} fuzzy), {}% of notes link to code, {} stale ref(s)",
         r.total_notes,
         r.code_files,
+        r.undocumented_files.len(),
+        r.symbol_only_files.len(),
         r.verified_links,
         r.fuzzy_links,
         r.link_coverage_pct,
         r.stale_references
     );
+    if r.registry_rows_without_note > 0 {
+        out.push_str(&format!(
+            ", {} registry row(s) name a missing note (run `doctrack validate _project.md`)",
+            r.registry_rows_without_note
+        ));
+    }
     if !r.undocumented_files.is_empty() {
         out.push_str(&format!(
             "\n\nUndocumented code files ({}):\n",
@@ -1625,6 +1691,21 @@ pub fn format_coverage(r: &CoverageReport) -> String {
             out.push_str(&format!(
                 "  ... and {} more\n",
                 r.undocumented_files.len() - 20
+            ));
+        }
+    }
+    if !r.symbol_only_files.is_empty() {
+        out.push_str(&format!(
+            "\nNamed only by a symbol ({}): no note names these files; a note mentions a name they define, which may belong to another file:\n",
+            r.symbol_only_files.len()
+        ));
+        for (i, f) in r.symbol_only_files.iter().take(10).enumerate() {
+            out.push_str(&format!("  {}. `{}`\n", i + 1, f));
+        }
+        if r.symbol_only_files.len() > 10 {
+            out.push_str(&format!(
+                "  ... and {} more\n",
+                r.symbol_only_files.len() - 10
             ));
         }
     }

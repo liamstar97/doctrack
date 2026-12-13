@@ -49,4 +49,5 @@ flowchart TD
 - `IssueSeverity` (`Error`, `Warning`), `IssueKind`, `ValidationIssue`, `NoteValidation` (`has_errors`, `has_issues`).
 - Functions: `validate_note`, `validate_vault`, `check_tags`, `check_mermaid`, `contains_hex_color`, `check_mermaid_links`, `mermaid_blocks`, `mermaid_link_targets`, `mermaid_node_labels`, `is_id_char`, `check_aliases`.
 - Schema 4.1 kinds: `MermaidDeadLink` warns when a node with the `internal-link` class has a label (or, without a label, an ID) that resolves to no note. `AliasCollision` warns when an `aliases` entry matches another note's alias, title or file stem. Broken and ambiguous wikilinks that come from frontmatter name their property in the message.
+- Registry check: `MissingRegistryNote` warns when a File Registry table (a table with a file column and a Feature or Component column) names a feature or component that has no note. `registry_names` reads those tables and `missing_registry_names` returns each missing name with its row count, which `coverage` sums into `registry_rows_without_note`.
 

@@ -3,7 +3,7 @@ feature: "[[features/dt-cli]]"
 type: component
 files:
   - crates/dt-cli/src/commands.rs
-last_updated: "2026-12-11"
+last_updated: "2026-12-13"
 status: active
 tags:
   - doctrack/type/component
@@ -30,7 +30,7 @@ Implements all read-only query, validation, search, refresh-planning, and self-u
 
 ## Internal Logic
 
-`FileWatcher`-free vault commands (`validate`, `stale`, `backlinks`) call `Index::build_vault_only()` via `resolve_note_path`, while symbol-aware commands (`coverage`, `impact`, `docs_for_file`, `resolve_symbol`, `refresh`, `search`) call `Index::build()` (which leverages `.doctrack/.cache/` `symbols-v1.json`). `coverage` also calls `check_migration_notices`, `check_for_update_cached`, and `check_skill_version_drift` to surface legacy layout notices, upgrade steps, and skill drift in `CoverageReport`. `search` scans note metadata *and* every note body line via `multi_token_score` and `truncate_excerpt`. `refresh` runs `find_unimported_docs`, skipping root agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`). `run_update` prefers SHA256-verified prebuilt archives from GitHub Releases (overridable via `DOCTRACK_RELEASE_BASE_URL` or `--from-source`), atomically replacing binaries outside build target directories, records the installed version via `record_installed_version`, prints `print_post_update_next_steps`, and falls back to `cargo install` when needed.
+`FileWatcher`-free vault commands (`validate`, `stale`, `backlinks`) call `Index::build_vault_only()` via `resolve_note_path`, while symbol-aware commands (`coverage`, `impact`, `docs_for_file`, `resolve_symbol`, `refresh`, `search`) call `Index::build()` (which leverages `.doctrack/.cache/` `symbols-v1.json`). `coverage` also calls `check_migration_notices`, `check_for_update_cached`, and `check_skill_version_drift` to surface legacy layout notices, upgrade steps, and skill drift in `CoverageReport`. A code file counts as documented only when a note names it by path (frontmatter `files:` or an inline path; File Registry rows alone don't count). Files with only symbol matches go in `symbol_only_files`, and `format_coverage` puts both counts and any registry rows that name a missing note into its first line, which the session-start hook prints. `search` scans note metadata *and* every note body line via `multi_token_score` and `truncate_excerpt`. `refresh` runs `find_unimported_docs`, skipping root agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`). `run_update` prefers SHA256-verified prebuilt archives from GitHub Releases (overridable via `DOCTRACK_RELEASE_BASE_URL` or `--from-source`), atomically replacing binaries outside build target directories, records the installed version via `record_installed_version`, prints `print_post_update_next_steps`, and falls back to `cargo install` when needed.
 
 ```mermaid
 flowchart TD

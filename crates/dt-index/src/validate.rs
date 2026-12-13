@@ -29,6 +29,8 @@ pub enum IssueKind {
     MermaidDeadLink,
     /// An `aliases` entry that matches another note's alias, title or file name.
     AliasCollision,
+    /// A File Registry row names a feature or component that has no note.
+    MissingRegistryNote,
 }
 
 /// Single validation issue discovered in a vault note.
@@ -175,6 +177,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
     check_tags(&vault_note.frontmatter.tags, &mut issues);
     check_mermaid(&vault_note.body, &mut issues);
     check_mermaid_links(index, &vault_note.body, &mut issues);
+    check_registry(index, &vault_note.body, &mut issues);
     check_aliases(
         index,
         note_path,
@@ -189,6 +192,172 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
         unchecked_file_refs,
         wikilinks: vault_note.wikilinks.len(),
     })
+}
+
+/// The feature and component names that a File Registry table assigns to
+/// source files, with how many rows name each.
+///
+/// A registry table is a Markdown table whose header has a file column
+/// (`Source File`, `File`, `Path` or `Source`) and a `Feature` or `Component`
+/// column. Cells may be plain names or wikilinks. Returned as
+/// `(column, name, rows)` in first-seen order, column being `feature` or
+/// `component`.
+pub fn registry_names(body: &str) -> Vec<(&'static str, String, usize)> {
+    let mut out: Vec<(&'static str, String, usize)> = Vec::new();
+    let mut columns: Option<(Option<usize>, Option<usize>)> = None;
+    let mut in_fence = false;
+
+    for line in body.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            columns = None;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        if !trimmed.starts_with('|') {
+            columns = None;
+            continue;
+        }
+        let cells = split_table_row(trimmed);
+        if cells
+            .iter()
+            .all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')))
+        {
+            continue; // separator row
+        }
+        let Some((feature_col, component_col)) = columns else {
+            // First row of a table: its header.
+            let find = |name: &str| {
+                cells
+                    .iter()
+                    .position(|c| c.trim().eq_ignore_ascii_case(name))
+            };
+            let f = find("feature");
+            let c = find("component");
+            let has_file_col = ["source file", "file", "path", "source"]
+                .iter()
+                .any(|n| find(n).is_some());
+            columns = if has_file_col && (f.is_some() || c.is_some()) {
+                Some((f, c))
+            } else {
+                Some((None, None))
+            };
+            continue;
+        };
+        for (kind, col) in [("feature", feature_col), ("component", component_col)] {
+            let Some(col) = col else { continue };
+            let Some(cell) = cells.get(col) else { continue };
+            let Some(name) = registry_cell_name(cell) else {
+                continue;
+            };
+            match out.iter_mut().find(|(k, n, _)| *k == kind && *n == name) {
+                Some(entry) => entry.2 += 1,
+                None => out.push((kind, name, 1)),
+            }
+        }
+    }
+    out
+}
+
+fn split_table_row(row: &str) -> Vec<String> {
+    let inner = row.trim().trim_start_matches('|').trim_end_matches('|');
+    // A `|` inside a wikilink (`[[a|b]]`) is an alias separator, not a cell break.
+    let mut cells = Vec::new();
+    let mut cur = String::new();
+    let mut depth = 0usize;
+    let chars: Vec<char> = inner.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '[' && chars.get(i + 1) == Some(&'[') {
+            depth += 1;
+            cur.push_str("[[");
+            i += 2;
+            continue;
+        }
+        if c == ']' && chars.get(i + 1) == Some(&']') && depth > 0 {
+            depth -= 1;
+            cur.push_str("]]");
+            i += 2;
+            continue;
+        }
+        if c == '|' && depth == 0 {
+            cells.push(cur.trim().to_string());
+            cur.clear();
+        } else if c == '\\' && chars.get(i + 1) == Some(&'|') {
+            cur.push('|');
+            i += 2;
+            continue;
+        } else {
+            cur.push(c);
+        }
+        i += 1;
+    }
+    cells.push(cur.trim().to_string());
+    cells
+}
+
+/// The note name a registry cell refers to, or `None` for an empty or
+/// placeholder cell.
+fn registry_cell_name(cell: &str) -> Option<String> {
+    let mut name = cell.trim().trim_matches('`').trim().to_string();
+    if let Some(inner) = name.strip_prefix("[[").and_then(|n| n.strip_suffix("]]")) {
+        name = inner.split('|').next().unwrap_or("").trim().to_string();
+    }
+    let name = name.split('#').next().unwrap_or("").trim().to_string();
+    if name.is_empty()
+        || matches!(
+            name.to_ascii_lowercase().as_str(),
+            "-" | "—" | "–" | "n/a" | "none" | "tbd"
+        )
+        || name.contains(' ')
+    {
+        return None;
+    }
+    Some(name)
+}
+
+/// The registry names in `body` that resolve to no note, as
+/// `(column, name, rows)`.
+pub fn missing_registry_names(index: &Index, body: &str) -> Vec<(&'static str, String, usize)> {
+    registry_names(body)
+        .into_iter()
+        .filter(|(kind, name, _)| {
+            let folder = if *kind == "feature" {
+                "features"
+            } else {
+                "components"
+            };
+            matches!(index.resolve_wikilink(name), WikilinkResolution::Broken)
+                && matches!(
+                    index.resolve_wikilink(&format!("{folder}/{name}")),
+                    WikilinkResolution::Broken
+                )
+        })
+        .collect()
+}
+
+/// Flag File Registry rows that assign a file to a feature or component with
+/// no note. Without this, a registry row can name a component that was never
+/// written and the vault still validates clean.
+fn check_registry(index: &Index, body: &str, issues: &mut Vec<ValidationIssue>) {
+    for (kind, name, rows) in missing_registry_names(index, body) {
+        let plural = if rows == 1 {
+            "row assigns"
+        } else {
+            "rows assign"
+        };
+        issues.push(ValidationIssue {
+            severity: IssueSeverity::Warning,
+            kind: IssueKind::MissingRegistryNote,
+            message: format!(
+                "REGISTRY: {rows} {plural} files to {kind} `{name}`, which has no note"
+            ),
+        });
+    }
 }
 
 /// Validate every note currently indexed in the vault, sorted by vault-relative path.

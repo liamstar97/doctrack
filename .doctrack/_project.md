@@ -71,6 +71,7 @@ Current phase: **complete**
 |-------------|---------|-----------|
 | `crates/dt-index/src/lib.rs` | dt-index | [[components/dt-index/index-store|Index Store]] |
 | `crates/dt-index/src/index.rs` | dt-index | [[components/dt-index/index-store|Index Store]] |
+| `crates/dt-index/src/gitignore.rs` | dt-index | [[components/dt-index/index-store|Index Store]] |
 | `crates/dt-index/src/cache.rs` | dt-index | [[components/dt-index/symbol-cache|Symbol Cache]] |
 | `crates/dt-index/src/validate.rs` | dt-index | [[components/dt-index/vault-validator|Vault Validator]] |
 | `crates/dt-index/src/vault.rs` | dt-index | [[components/dt-index/vault-parser|Vault Parser]] |
