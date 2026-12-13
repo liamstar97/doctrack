@@ -9,7 +9,7 @@ tags:
 ---
 # Benchmarking Guide
 
-Procedural workflow for scoring a `.doctrack/` vault and comparing runs using [[features/vault-evaluator|vault-evaluator]] (`scripts/evaluate_vault.py`).
+Procedural workflow for scoring a `.doctrack/` vault and comparing runs using [[features/vault-evaluator|vault-evaluator]] (`scripts/evaluate_vault.py`). To check a CLI change against a pinned project and a stored baseline, use [[features/vault-regression-eval|vault-regression-eval]] (`eval/run.py`, documented in `eval/README.md`).
 
 ## 1. Score a vault
 

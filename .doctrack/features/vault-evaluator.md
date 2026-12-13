@@ -52,4 +52,4 @@ CLI: `evaluate_vault.py <path> [-o report.json] [--print] [--source dirs...] [--
 
 ## Notes
 
-CI runs `py_compile` and a smoke test of `scripts/evaluate_vault.py` against a minimal vault on every push and PR. See [[guides/benchmarking|Benchmarking Guide]] for benchmark diffing instructions.
+CI runs `py_compile` and a smoke test of `scripts/evaluate_vault.py` against a minimal vault on every push and PR. To measure a doctrack change on a fixed input and catch regressions, use [[features/vault-regression-eval|vault-regression-eval]]. See [[guides/benchmarking|Benchmarking Guide]] for benchmark diffing instructions.

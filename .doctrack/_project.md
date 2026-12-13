@@ -50,6 +50,7 @@ Current phase: **complete**
 | dt-lsp | [[features/dt-lsp|dt-lsp]] | tower-lsp editor server for hover, go-to-definition, diagnostics | active |
 | doctrack-skill | [[features/doctrack-skill|doctrack-skill]] | Harness-agnostic skill (`SKILL.md` + `references/`) for init and refresh | active |
 | vault-evaluator | [[features/vault-evaluator|vault-evaluator]] | Benchmark scorer for vault coverage, density, tags, and Mermaid | active |
+| vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] | Runs a doctrack binary on a pinned project and fails CI when a vault score gets worse | active |
 
 ## Cross-Cutting Knowledge
 
@@ -92,6 +93,17 @@ Current phase: **complete**
 | `crates/dt-lsp/src/definition.rs` | dt-lsp | [[components/dt-lsp/hover-and-definition|Hover and Definition]] |
 | `crates/dt-lsp/src/diagnostics.rs` | dt-lsp | [[components/dt-lsp/vault-diagnostics|Vault Diagnostics]] |
 | `scripts/evaluate_vault.py` | vault-evaluator | [[features/vault-evaluator|vault-evaluator]] |
+| `eval/run.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/doctrack_eval/cli.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/doctrack_eval/core.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/doctrack_eval/fixtures.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/checks/summaries.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/checks/file_refs.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/checks/structure.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/checks/coverage.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/checks/code_names.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/checks/writing.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
+| `eval/tests/test_checks.py` | vault-regression-eval | [[features/vault-regression-eval|vault-regression-eval]] |
 | `skills/doctrack/SKILL.md` | doctrack-skill | [[features/doctrack-skill|doctrack-skill]] |
 
 ## Core Symbol Map

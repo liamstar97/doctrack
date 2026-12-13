@@ -1,0 +1,8 @@
+{
+  "cue2code": {
+    "description": "Imminent-Latency/cue2code just before its vault moved to doctrack 4.1 (the base of cue2code PR 56). 982 tracked files, 152 notes written with doctrack 4.0.0.",
+    "repo": "https://github.com/Imminent-Latency/cue2code",
+    "commit": "64c27a02dc05cb685c436c0004e41b74734fd385",
+    "steps": [["migrate", "--vault-only"]]
+  }
+}

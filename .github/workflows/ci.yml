@@ -74,3 +74,50 @@ jobs:
           Links to [[_project]].
           EOF
           python scripts/evaluate_vault.py /tmp/demo --print
+
+  vault-regression:
+    name: vault regression (eval/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install pyyaml
+
+      - name: Unit tests for the checks
+        run: python -m unittest discover -s eval/tests -v
+
+      - name: Build doctrack
+        run: cargo build --release --bin doctrack
+
+      # The fixture is pinned to one commit, so the cache key only changes
+      # when eval/fixtures.json does.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/doctrack-eval
+          key: doctrack-eval-${{ hashFiles('eval/fixtures.json') }}
+
+      - name: Score the cue2code fixture against the baseline
+        run: >
+          python eval/run.py run
+          --doctrack target/release/doctrack
+          --label "this change"
+          --baseline eval/baselines/cue2code.json
+          --out eval-report.json
+          --markdown "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vault-eval-report
+          path: eval-report.json
+          if-no-files-found: ignore
