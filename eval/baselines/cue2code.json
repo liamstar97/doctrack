@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "label": "main (4.0.5)",
+  "label": "main (4.1.0, 5152dbe)",
   "fixture": {
     "name": "cue2code",
     "repo": "https://github.com/Imminent-Latency/cue2code",
     "commit": "64c27a02dc05cb685c436c0004e41b74734fd385"
   },
-  "doctrack": "doctrack 4.0.5 (a429e75)",
+  "doctrack": "doctrack 4.1.0 (5152dbe)",
   "steps": [
     {
       "command": "migrate --vault-only",
@@ -19,7 +19,7 @@
   ],
   "metrics": {
     "code_names_missing": {
-      "value": 32,
+      "value": 29,
       "direction": "lower",
       "tolerance": 0,
       "group": "accuracy",
@@ -32,7 +32,7 @@
         "C2C_JAVA_HOME (components/advent-of-code-workbench/aoc-local-runner.md)"
       ],
       "detail": {
-        "symbols_checked": 3041
+        "symbols_checked": 2852
       }
     },
     "code_files_covered_pct": {
@@ -128,7 +128,7 @@
       ]
     },
     "file_refs_gitignored": {
-      "value": 88,
+      "value": 12,
       "direction": "info",
       "tolerance": 0,
       "group": "file references",
@@ -142,7 +142,7 @@
       ]
     },
     "file_refs_missing": {
-      "value": 14,
+      "value": 9,
       "direction": "lower",
       "tolerance": 0,
       "group": "file references",
@@ -156,7 +156,7 @@
       ],
       "detail": {
         "by_source": {
-          "body": 14
+          "body": 9
         }
       }
     },
@@ -174,21 +174,14 @@
       ]
     },
     "imported_copies_drifted": {
-      "value": 9,
+      "value": 0,
       "direction": "lower",
       "tolerance": 0,
       "group": "file references",
       "description": "Notes with `original_path` that copy the original document and no longer match it",
-      "examples": [
-        "references/imported/AGENTS.md: 37 original lines missing, 28 extra",
-        "references/imported/COACHING_FAILURE_DIAGNOSIS_2026-11-27.md: 27 original lines missing, 23 extra",
-        "references/imported/COACHING_SESSION_FINDINGS_2026-11-29.md: 10 original lines missing, 10 extra",
-        "references/imported/COACHING_SESSION_FINDINGS_2026-11-30.md: 9 original lines missing, 9 extra",
-        "references/imported/COACHING_UX_AND_FLOW_NOTES.md: 29 original lines missing, 29 extra"
-      ],
       "detail": {
-        "copies": 18,
-        "link_notes": 0,
+        "copies": 0,
+        "link_notes": 18,
         "original_missing": []
       }
     },
@@ -241,45 +234,42 @@
       }
     },
     "relationship_links_repeated": {
-      "value": 0,
+      "value": 95,
       "direction": "lower",
       "tolerance": 0,
       "group": "structure",
       "description": "Links in a frontmatter link property that a Relationships, Dependencies or Related section lists again with nothing added; a link followed by its own explanation is kept",
+      "examples": [
+        "components/advent-of-code-workbench/aoc-api-routes.md: components/advent-of-code-workbench/aoc-disk-workspace-and-store",
+        "components/advent-of-code-workbench/aoc-api-routes.md: components/advent-of-code-workbench/aoc-local-runner",
+        "components/advent-of-code-workbench/aoc-api-routes.md: components/advent-of-code-workbench/aoc-calendar-and-bridge",
+        "components/advent-of-code-workbench/aoc-workbench-ui.md: components/workspace-shell-and-routing/modular-workbench-shell",
+        "components/advent-of-code-workbench/aoc-workbench-ui.md: components/workspace-shell-and-routing/editor-surface-and-terminal"
+      ],
       "detail": {
-        "notes_affected": 0,
-        "explained_repeats_kept": 0
+        "notes_affected": 37,
+        "explained_repeats_kept": 148
       }
     },
     "decision_summaries_describe_context": {
-      "value": 22,
+      "value": 0,
       "direction": "lower",
       "tolerance": 0,
       "group": "summaries",
       "description": "Decision notes whose summary shares more words with the Context section than with the Decision section, or has no summary",
-      "examples": [
-        "decisions/chose-acp-and-openai-compat-runtimes.md: no summary",
-        "decisions/chose-app-tokens-and-two-views-for-docs-pages.md: no summary",
-        "decisions/chose-async-sql-database-adapter.md: no summary",
-        "decisions/chose-browser-extension-bridge.md: no summary",
-        "decisions/chose-c-squared-placeholder-logo.md: no summary"
-      ],
       "detail": {
         "decisions_checked": 22
       }
     },
     "notes_missing_summary": {
-      "value": 151,
+      "value": 2,
       "direction": "lower",
       "tolerance": 0,
       "group": "summaries",
       "description": "Notes other than the hub with no `summary` property",
       "examples": [
-        "components/advent-of-code-workbench/aoc-api-routes.md",
-        "components/advent-of-code-workbench/aoc-calendar-and-bridge.md",
-        "components/advent-of-code-workbench/aoc-disk-workspace-and-store.md",
-        "components/advent-of-code-workbench/aoc-local-runner.md",
-        "components/advent-of-code-workbench/aoc-workbench-ui.md"
+        "guides/storage-baseline.md",
+        "references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md"
       ]
     },
     "summaries_cut_off": {
@@ -293,18 +283,25 @@
       }
     },
     "summaries_drop_sentence_end": {
-      "value": 0,
+      "value": 18,
       "direction": "lower",
       "tolerance": 0,
       "group": "summaries",
       "description": "Summaries that are the opening of a longer body sentence, ending cleanly but leaving out its last clause or list item",
+      "examples": [
+        "components/advent-of-code-workbench/aoc-disk-workspace-and-store.md: leaves out \"(code, code), and the sqlite-backed code managing day state,\"",
+        "components/agent-eval-suite/coaching-rollout-and-judge.md: leaves out \", and invokes isolated code cli subprocesses for schema-vali\"",
+        "components/agent-eval-suite/eval-suite-store-and-hints.md: leaves out \", and model-picker performance hint cache for cue2code's eva\"",
+        "components/assessment-and-recording/test-cases-and-judge-workbench.md: leaves out \", and renders run/submission verdict histories with failing-\"",
+        "components/editor-and-languages/comment-spellchecker.md: leaves out \", surfacing info-level monaco markers and quick fix replacem\""
+      ],
       "detail": {
-        "list_item_dropped": 0,
-        "clause_dropped": 0
+        "list_item_dropped": 10,
+        "clause_dropped": 8
       }
     },
     "long_sentences": {
-      "value": 349,
+      "value": 222,
       "direction": "lower",
       "tolerance": 0,
       "group": "writing",
@@ -318,69 +315,83 @@
       ]
     },
     "prose_arrows": {
-      "value": 303,
+      "value": 161,
       "direction": "lower",
       "tolerance": 0,
       "group": "writing",
       "description": "Rule 33: arrows used as words in prose (->, =>, and their Unicode forms)",
       "examples": [
-        "references/imported/SKILL_RATINGS_DESIGN.md: 35",
-        "references/imported/PEDAGOGY_LITERATURE_LIBRARY.md: 26",
-        "references/imported/README.md: 17",
-        "references/imported/COACHING_SESSION_FINDINGS_2026-11-29.md: 15",
-        "decisions/chose-one-control-per-action-and-merged-row-cards.md: 13"
+        "decisions/chose-one-control-per-action-and-merged-row-cards.md: 13",
+        "components/diagnostics-feedback-and-reports/human-ai-feedback-system.md: 12",
+        "components/workspace-shell-and-routing/app-router-and-paths.md: 10",
+        "components/storage-and-profiles/profile-registry.md: 7",
+        "decisions/chose-two-view-ai-settings-and-inline-bridge-notices.md: 7"
       ],
       "detail": {
-        "notes_affected": 64
+        "notes_affected": 49
       }
     },
     "prose_dashes": {
-      "value": 615,
+      "value": 418,
       "direction": "lower",
       "tolerance": 0,
       "group": "writing",
       "description": "Rule 13: em dashes, en dashes and spaced hyphens used as dashes in prose",
       "examples": [
-        "references/imported/PEDAGOGY_LITERATURE_LIBRARY.md: 44",
         "features/storage-and-profiles.md: 28",
-        "references/imported/SKILL_RATINGS_DESIGN.md: 27",
-        "references/imported/AGENT_EVALS_DESIGN.md: 21",
-        "features/assessment-and-recording.md: 20"
+        "features/assessment-and-recording.md: 20",
+        "features/workspace-shell-and-routing.md: 18",
+        "features/agent-runtime-and-harness.md: 15",
+        "features/coaching-and-reflection.md: 15"
       ],
       "detail": {
-        "notes_affected": 83
+        "notes_affected": 69
       }
     },
     "prose_words": {
-      "value": 127145,
+      "value": 84069,
       "direction": "info",
       "tolerance": 0,
       "group": "writing",
       "description": "Words of prose and summaries the writing checks read. Use it to read the writing counts as a rate when a change adds or removes text"
     },
     "validator.errors": {
-      "value": 62,
+      "value": 2,
       "direction": "info",
       "tolerance": 0,
       "group": "validator",
       "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
     },
     "validator.warnings": {
-      "value": 9,
+      "value": 64,
       "direction": "info",
       "tolerance": 0,
       "group": "validator",
       "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
     },
     "validator.ambiguous_file_ref": {
-      "value": 9,
+      "value": 2,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "validator",
+      "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
+    },
+    "validator.mermaid_dead_link": {
+      "value": 55,
+      "direction": "info",
+      "tolerance": 0,
+      "group": "validator",
+      "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
+    },
+    "validator.missing_registry_note": {
+      "value": 7,
       "direction": "info",
       "tolerance": 0,
       "group": "validator",
       "description": "Issues reported by the version under test's own `doctrack validate --all` (info only)"
     },
     "validator.stale_file_ref": {
-      "value": 62,
+      "value": 2,
       "direction": "info",
       "tolerance": 0,
       "group": "validator",
