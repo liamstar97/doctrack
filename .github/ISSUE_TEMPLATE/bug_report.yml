@@ -1,0 +1,52 @@
+name: Bug report
+description: doctrack, doctrack-lsp, the skill or a hook did something wrong
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: doctrack version
+      description: Output of `doctrack --version`. Add `doctrack-lsp --version` for editor bugs.
+      placeholder: doctrack 4.1.2
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI (doctrack)
+        - Editor (doctrack-lsp)
+        - Agent skill
+        - Hooks or merge driver
+        - Installer or update
+        - Vault evaluator
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you ran
+      description: The command, editor action or agent prompt, and the note or file it ran on.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Paste output or errors. `--json` output helps for CLI bugs.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS and harness or editor
+      placeholder: macOS 15, Claude Code / Linux, VS Code
