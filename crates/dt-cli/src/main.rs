@@ -264,6 +264,10 @@ fn main() -> Result<()> {
                         opts.force = true;
                         idx += 1;
                     }
+                    "--no-claude-link" => {
+                        opts.no_claude_link = true;
+                        idx += 1;
+                    }
                     "--dir" => {
                         let Some(dir) = rest.get(idx + 1) else {
                             fail_usage("`install-skill --dir` requires a directory path");
@@ -408,8 +412,9 @@ COMMANDS:
     merge-driver <BASE> <OURS> <THEIRS> [PATH]
                                    Git 3-way semantic merge driver for .doctrack/*.md
     cache [status | clear]         Inspect or clear the .doctrack/.cache/ symbol cache
-    install-skill [-g|--global]    Install the embedded doctrack Agent Skill
-            [--dir <DIR>] [--force]
+    install-skill [-g|--global]    Install the embedded doctrack Agent Skill into
+            [--dir <DIR>] [--force]  .agents/skills/doctrack and link
+            [--no-claude-link]     .claude/skills/doctrack to it for Claude Code
     update [--check] [--no-lsp]    Check for or install doctrack updates from GitHub Releases
             [--from-source] [--version <TAG>] [--bin-dir <DIR>]
 

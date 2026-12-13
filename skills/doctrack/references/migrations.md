@@ -39,7 +39,7 @@ What `doctrack migrate` handles automatically:
    - **Both exist (`CLAUDE.md` already has `@AGENTS.md`):** Updates `AGENTS.md` and strips any duplicate clean `# Doctrack` block from `CLAUDE.md`.
    - **True collision (both real files, no `@AGENTS.md`):** Updates `AGENTS.md`, strips any cleanly bounded `# Doctrack` block from `CLAUDE.md`, preserves 100% of custom rules, prepends `@AGENTS.md` so Claude Code reads both, and prints a manual review notice. (If a file mentions `doctrack` without clean heading boundaries, nothing is deleted.)
 4. **`.doctrack/` vault:** Appends `.cache/` to `.doctrack/.gitignore`, rewrites `doctrack/audience/claude` → `doctrack/audience/agent` strictly inside YAML frontmatter, updates `doctrack_version: "4.0.0"`, and validates the vault.
-5. **Cleanup hints:** Detects optional legacy artifacts (`doctrack-mcp` on `PATH`, `.agents/skills/obsidian`, `.claude/skills/doctrack`) without deleting external/global state silently.
+5. **Cleanup hints:** Detects optional legacy artifacts (`doctrack-mcp` on `PATH`, `.agents/skills/obsidian`) without deleting external/global state silently. A `.claude/skills/doctrack` symlink to `.agents/skills/doctrack` is the v4 layout and is kept; migrate suggests `doctrack install-skill` when that link is missing and `doctrack install-skill --force` when `.claude/skills/doctrack` is a separate copy.
 
 ## Merging Outdated Branches & Vault Conflict Resolution
 
