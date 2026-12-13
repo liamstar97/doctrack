@@ -81,6 +81,12 @@ pub struct NoteUpgrade {
     pub relationship_keys: Vec<String>,
     pub alias_added: bool,
     pub summary_added: bool,
+    /// A summary the first 4.1.0 drafter wrote was replaced by a better draft.
+    pub summary_redrafted: bool,
+    /// Body `## Relationships` bullets dropped because the properties hold them.
+    pub relationship_bullets_removed: usize,
+    /// A full copy of a repo doc was replaced by a note that links to it.
+    pub copy_replaced_by_link: bool,
 }
 
 impl NoteUpgrade {
@@ -98,6 +104,9 @@ pub struct VaultUpgrade {
     pub relationship_notes: usize,
     pub aliases_added: usize,
     pub summaries_added: usize,
+    pub summaries_redrafted: usize,
+    pub relationship_sections_trimmed: usize,
+    pub copies_replaced: usize,
     pub views_written: bool,
 }
 
@@ -146,6 +155,10 @@ pub fn upgrade_vault(vault_root: &Path, dry_run: bool) -> Result<VaultUpgrade> {
         report.relationship_notes += usize::from(!change.relationship_keys.is_empty());
         report.aliases_added += usize::from(change.alias_added);
         report.summaries_added += usize::from(change.summary_added);
+        report.summaries_redrafted += usize::from(change.summary_redrafted);
+        report.relationship_sections_trimmed +=
+            usize::from(change.relationship_bullets_removed > 0);
+        report.copies_replaced += usize::from(change.copy_replaced_by_link);
         if !dry_run {
             std::fs::write(path, updated)?;
         }
@@ -182,6 +195,8 @@ pub struct NameIndex {
     paths: HashSet<String>,
     /// Lowercased file stems, titles and existing aliases, with how often each occurs.
     names: std::collections::HashMap<String, usize>,
+    /// Project root, used to find the repo docs that `references/` notes copy.
+    repo_root: Option<PathBuf>,
 }
 
 impl NameIndex {
@@ -206,7 +221,11 @@ impl NameIndex {
                 *names.entry(n).or_insert(0) += 1;
             }
         }
-        Self { paths, names }
+        Self {
+            paths,
+            names,
+            repo_root: vault_root.parent().map(Path::to_path_buf),
+        }
     }
 
     /// For tests: a name index over the given vault-relative paths and titles.
@@ -222,7 +241,14 @@ impl NameIndex {
         Self {
             paths: paths.iter().map(|s| s.to_string()).collect(),
             names,
+            repo_root: None,
         }
+    }
+
+    /// For tests: the same, with a project root for `references/` notes.
+    pub fn with_repo_root(mut self, root: &Path) -> Self {
+        self.repo_root = Some(root.to_path_buf());
+        self
     }
 
     fn has_feature(&self, slug: &str) -> bool {
@@ -257,6 +283,15 @@ fn yq(s: &str) -> String {
 /// Upgrade one note. Returns the new content and what changed. Only the
 /// frontmatter is rewritten; notes without frontmatter are left alone.
 pub fn upgrade_note(content: &str, rel_path: &Path, names: &NameIndex) -> (String, NoteUpgrade) {
+    if let Some(linked) = replace_copy_with_link(content, rel_path, names) {
+        let (out, mut change) = upgrade_note_inner(&linked, rel_path, names);
+        change.copy_replaced_by_link = true;
+        return (out, change);
+    }
+    upgrade_note_inner(content, rel_path, names)
+}
+
+fn upgrade_note_inner(content: &str, rel_path: &Path, names: &NameIndex) -> (String, NoteUpgrade) {
     let mut change = NoteUpgrade::default();
     let (Some((fm_start, fm_end)), body) = split(content) else {
         return (content.to_string(), change);
@@ -350,7 +385,7 @@ pub fn upgrade_note(content: &str, rel_path: &Path, names: &NameIndex) -> (Strin
 
     // 4. `aliases` with the note's title, when it differs from the file name and
     //    no other note already goes by that name.
-    if !has("aliases") {
+    if !has("aliases") && !has("original_path") {
         let stem = rel_path
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
@@ -374,15 +409,49 @@ pub fn upgrade_note(content: &str, rel_path: &Path, names: &NameIndex) -> (Strin
     // 5. A drafted one-line `summary` from the first prose paragraph.
     if !has("summary")
         && SUMMARY_TYPES.contains(&note_type.as_str())
-        && let Some(s) = draft_summary(body)
+        && let Some(s) = draft_summary(body, &note_type)
     {
         additions.push(format!("summary: {}", yq(&s)));
         change.summary_added = true;
     }
 
-    if change.is_empty() {
+    // 6. A summary written by the first 4.1.0 drafter (it cut sentences at 200
+    //    characters and used a decision's Context) gets the new draft. A
+    //    summary anyone edited no longer matches that output and is kept.
+    if let Some(current) = map
+        .get(serde_yaml::Value::String("summary".into()))
+        .and_then(|v| v.as_str())
+        && SUMMARY_TYPES.contains(&note_type.as_str())
+        && legacy_draft_summary(body).as_deref() == Some(current)
+        && let Some(better) = draft_summary(body, &note_type)
+        && better != current
+        && let Some(line) = lines.iter_mut().find(|l| l.starts_with("summary:"))
+    {
+        *line = format!("summary: {}", yq(&better));
+        change.summary_redrafted = true;
+    }
+
+    // 7. Body `## Relationships` bullets that only list links the properties
+    //    already hold are dropped, so each relationship lives in one place.
+    //    Bullets that also explain the link are kept.
+    let mut covered: HashSet<String> = HashSet::new();
+    for key in RELATIONSHIP_KEYS {
+        if let Some(v) = map.get(serde_yaml::Value::String((*key).into())) {
+            for item in yaml_strings(v) {
+                covered.extend(extract_wikilinks(&item));
+            }
+        }
+    }
+    for line in &additions {
+        covered.extend(extract_wikilinks(line));
+    }
+    let has_feature = has("feature");
+    let (new_body, removed) = trim_relationships(body, &covered, has_feature);
+
+    if change.is_empty() && removed == 0 {
         return (content.to_string(), change);
     }
+    change.relationship_bullets_removed = removed;
 
     // Drop trailing blank lines inside the fence before appending.
     while lines.last().is_some_and(|l| l.trim().is_empty()) && lines.len() > 1 {
@@ -395,9 +464,188 @@ pub fn upgrade_note(content: &str, rel_path: &Path, names: &NameIndex) -> (Strin
     if !out.ends_with('\n') {
         out.push('\n');
     }
-    // `content[fm_end..]` starts with "\n---"; skip its leading newline since we added one.
-    out.push_str(&content[fm_end + 1..]);
+    // `content[fm_end..]` starts with "\n---"; keep the closing fence and
+    // whatever follows it on that line, then the (possibly trimmed) body.
+    let body_start = content.len() - body.len();
+    out.push_str(&content[fm_end + 1..body_start]);
+    out.push_str(&new_body);
     (out, change)
+}
+
+fn yaml_strings(v: &serde_yaml::Value) -> Vec<String> {
+    match v {
+        serde_yaml::Value::String(s) => vec![s.clone()],
+        serde_yaml::Value::Sequence(items) => items
+            .iter()
+            .filter_map(|i| i.as_str().map(str::to_string))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Drop bullets under `## Relationships` whose text is nothing but links that
+/// `covered` already holds (or, for `Part of`, the `feature` property). The
+/// heading goes too when nothing is left under it. Returns the new body and
+/// how many bullets were dropped.
+fn trim_relationships(body: &str, covered: &HashSet<String>, has_feature: bool) -> (String, usize) {
+    let lines: Vec<&str> = body.split_inclusive('\n').collect();
+    let mut keep = vec![true; lines.len()];
+    let mut removed = 0usize;
+    let mut section: Option<(usize, usize)> = None; // (heading index, end)
+    let mut i = 0;
+    while i < lines.len() {
+        let t = lines[i].trim();
+        if t.starts_with('#')
+            && t.trim_start_matches('#')
+                .trim()
+                .eq_ignore_ascii_case("relationships")
+        {
+            let level = t.chars().take_while(|c| *c == '#').count();
+            let mut j = i + 1;
+            while j < lines.len() {
+                let u = lines[j].trim();
+                if u.starts_with('#') && u.chars().take_while(|c| *c == '#').count() <= level {
+                    break;
+                }
+                j += 1;
+            }
+            section = Some((i, j));
+            break;
+        }
+        i += 1;
+    }
+    let Some((start, end)) = section else {
+        return (body.to_string(), 0);
+    };
+    for k in start + 1..end {
+        let t = lines[k].trim();
+        let Some(rest) = t.strip_prefix("- ") else {
+            continue;
+        };
+        let (label, value) = match rest.strip_prefix("**").and_then(|r| r.split_once("**")) {
+            Some((l, v)) => (l.trim_end_matches(':').trim().to_lowercase(), v),
+            None => (String::new(), rest),
+        };
+        let links = raw_wikilinks(value);
+        if links.is_empty() {
+            continue;
+        }
+        let mut leftover = value.to_string();
+        while let Some(a) = leftover.find("[[") {
+            let Some(b) = leftover[a..].find("]]") else {
+                break;
+            };
+            leftover.replace_range(a..a + b + 2, "");
+        }
+        let only_links = leftover
+            .trim_start_matches(':')
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .all(|w| w.is_empty() || w == "and" || w == "&");
+        if !only_links {
+            continue;
+        }
+        let is_part_of = relationship_key(&label).is_none() && !label.is_empty();
+        let all_covered = links.iter().all(|l| {
+            let target = extract_wikilinks(&format!("[[{l}]]"));
+            (is_part_of && has_feature) || target.iter().all(|t| covered.contains(t))
+        });
+        if all_covered {
+            keep[k] = false;
+            removed += 1;
+        }
+    }
+    if removed == 0 {
+        return (body.to_string(), 0);
+    }
+    let anything_left = (start + 1..end).any(|k| keep[k] && !lines[k].trim().is_empty());
+    if !anything_left {
+        for flag in keep.iter_mut().take(end).skip(start) {
+            *flag = false;
+        }
+    }
+    let mut out: String = lines
+        .iter()
+        .zip(&keep)
+        .filter(|(_, k)| **k)
+        .map(|(l, _)| *l)
+        .collect();
+    // Avoid a run of blank lines where the section was.
+    while out.contains("\n\n\n") {
+        out = out.replace("\n\n\n", "\n\n");
+    }
+    if body.ends_with('\n') && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    (out, removed)
+}
+
+/// Text that marks a `references/` note as a link to a repo doc, not a copy.
+const LINK_NOTE_MARKER: &str = "This note links to it instead of copying it";
+
+/// A `references/` note with `original_path` that copies a doc still in the
+/// repo becomes a short note that links to it: title, drafted summary and the
+/// path. Copies drift from their originals; a link can't. `None` when the
+/// note is not such a copy or is already a link note.
+fn replace_copy_with_link(content: &str, rel_path: &Path, names: &NameIndex) -> Option<String> {
+    let rel = rel_path.to_string_lossy().replace('\\', "/");
+    if !rel.starts_with("references/") {
+        return None;
+    }
+    let repo_root = names.repo_root.as_ref()?;
+    let (Some((fm_start, fm_end)), body) = split(content) else {
+        return None;
+    };
+    if body.contains(LINK_NOTE_MARKER) {
+        return None;
+    }
+    let fm = &content[fm_start..fm_end];
+    let value: serde_yaml::Value = serde_yaml::from_str(fm).ok()?;
+    let original = value
+        .get("original_path")
+        .and_then(|v| v.as_str())?
+        .trim()
+        .trim_start_matches("./")
+        .to_string();
+    if original.is_empty() || original.contains("..") {
+        return None;
+    }
+    let source = std::fs::read_to_string(repo_root.join(&original)).ok()?;
+    let (_, source_body) = split(&source);
+
+    // Frontmatter: keep everything but `aliases` (the copy's first heading
+    // made a poor alias) and `summary` (redrafted from the original).
+    let mut kept: Vec<&str> = Vec::new();
+    let mut skipping = false;
+    for line in fm.split('\n') {
+        let top_level = !line.starts_with([' ', '\t', '-']) && !line.is_empty();
+        if top_level {
+            skipping = line.starts_with("aliases:") || line.starts_with("summary:");
+        }
+        if !skipping {
+            kept.push(line);
+        }
+    }
+    while kept.last().is_some_and(|l| l.trim().is_empty()) && kept.len() > 1 {
+        kept.pop();
+    }
+    let summary = draft_summary(source_body, "reference");
+    let mut out = String::from("---");
+    out.push_str(&kept.join("\n"));
+    out.push('\n');
+    if let Some(s) = &summary {
+        out.push_str(&format!("summary: {}\n", yq(s)));
+    }
+    out.push_str("---\n");
+    let depth = rel.matches('/').count() + 1; // + 1 for the vault folder
+    let up = "../".repeat(depth);
+    out.push_str(&format!("# {original}\n\n"));
+    if let Some(s) = &summary {
+        out.push_str(&format!("{s}\n\n"));
+    }
+    out.push_str(&format!(
+        "The full document is `{original}` in the repo ([open it]({up}{original})). {LINK_NOTE_MARKER}, so it never goes out of date.\n"
+    ));
+    Some(out)
 }
 
 /// `(property key, link texts)` from bullets like `- **Used by**: [[a|A]], [[b]]`
@@ -484,10 +732,212 @@ fn raw_wikilinks(s: &str) -> Vec<String> {
 /// Sections whose opening line is metadata rather than a description.
 const SKIPPED_SECTIONS: &[&str] = &["status", "date", "metadata", "tags"];
 
-/// First sentence of the first prose paragraph, with Markdown markup removed,
-/// capped at about 200 characters. `None` when the note opens with a table,
-/// list, callout or other non-prose block.
-pub fn draft_summary(body: &str) -> Option<String> {
+/// Section headings, by note type, whose first paragraph says what the note
+/// is about better than the note's opening does. A decision's summary should
+/// state what was decided, not the problem in its Context section.
+fn preferred_sections(note_type: &str) -> &'static [&'static str] {
+    match note_type {
+        "decision" => &[
+            "decision",
+            "decision outcome",
+            "outcome",
+            "chosen option",
+            "resolution",
+        ],
+        _ => &[],
+    }
+}
+
+/// Sections never used for a summary of the given type.
+fn skipped_sections(note_type: &str) -> &'static [&'static str] {
+    match note_type {
+        "decision" => &["status", "date", "metadata", "tags", "context", "problem"],
+        _ => SKIPPED_SECTIONS,
+    }
+}
+
+/// Longest summary kept whole. Longer sentences are shortened at a clause.
+const SUMMARY_MAX: usize = 220;
+
+/// Draft a one-line summary: the first sentence of the note's first prose
+/// paragraph (for a decision, of its Decision section), with Markdown markup
+/// removed. A long sentence loses its parentheticals first, then ends at a
+/// clause boundary, so the result reads as a whole sentence instead of being
+/// cut mid-word. `None` when no prose paragraph is found.
+pub fn draft_summary(body: &str, note_type: &str) -> Option<String> {
+    let para = preferred_sections(note_type)
+        .iter()
+        .find_map(|h| section_paragraph(body, Some(h), &[]))
+        .or_else(|| section_paragraph(body, None, skipped_sections(note_type)))?;
+    let text = strip_markup(&para);
+    let sentence = first_sentence(&text).trim();
+    let sentence = sentence.trim_end_matches(':').trim();
+    if sentence.chars().count() < 12 {
+        return None;
+    }
+    let shortened = shorten_sentence(sentence, SUMMARY_MAX);
+    let mut out = shortened.trim().to_string();
+    if !out.ends_with(['.', '!', '?']) && !out.ends_with("...") {
+        out.push('.');
+    }
+    Some(out)
+}
+
+/// First prose paragraph, joined into one line. With `heading`, only inside
+/// the section of that name (case-insensitive); otherwise anywhere outside
+/// the `skip` sections. A list item stops the paragraph. A section that opens
+/// with a list gives its first item instead, when `heading` names it.
+fn section_paragraph(body: &str, heading: Option<&str>, skip: &[&str]) -> Option<String> {
+    let mut para: Vec<String> = Vec::new();
+    let mut in_fence = false;
+    let mut in_target = heading.is_none();
+    let mut skip_section = false;
+    for line in body.lines() {
+        let t = line.trim();
+        if t.starts_with("```") {
+            if !para.is_empty() {
+                break;
+            }
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        if t.starts_with('#') {
+            if !para.is_empty() {
+                break;
+            }
+            let level = t.chars().take_while(|c| *c == '#').count();
+            let name = t.trim_start_matches('#').trim().to_lowercase();
+            match heading {
+                Some(h) => {
+                    if level >= 2 {
+                        in_target = name == h;
+                    }
+                }
+                None => skip_section = skip.contains(&name.as_str()),
+            }
+            continue;
+        }
+        if t.is_empty() {
+            if !para.is_empty() {
+                break;
+            }
+            continue;
+        }
+        if !in_target || skip_section {
+            continue;
+        }
+        let list_item = t.starts_with("- ")
+            || t.starts_with("* ")
+            || t.starts_with("+ ")
+            || is_numbered_item(t);
+        if list_item {
+            if !para.is_empty() {
+                break;
+            }
+            if heading.is_some() {
+                let item = t
+                    .trim_start_matches(['-', '*', '+'])
+                    .trim_start_matches(|c: char| c.is_ascii_digit())
+                    .trim_start_matches('.')
+                    .trim();
+                return (!item.is_empty()).then(|| item.to_string());
+            }
+            return None;
+        }
+        if para.is_empty() && t.starts_with(['|', '>', '!', '<']) {
+            if heading.is_some() {
+                continue;
+            }
+            return None;
+        }
+        if para.is_empty() && t.starts_with("**Status") {
+            continue;
+        }
+        para.push(t.to_string());
+    }
+    (!para.is_empty()).then(|| para.join(" "))
+}
+
+fn is_numbered_item(t: &str) -> bool {
+    let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
+    digits > 0 && t[digits..].starts_with(". ")
+}
+
+/// Shorten a long sentence without cutting a word in half: drop
+/// parenthetical asides, then end at the last clause boundary that fits.
+fn shorten_sentence(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let no_parens = drop_parentheticals(s);
+    if no_parens.chars().count() <= max {
+        return no_parens;
+    }
+    let s = no_parens.as_str();
+    let min = 60;
+    let limit = s.char_indices().nth(max).map(|(i, _)| i).unwrap_or(s.len());
+    for boundaries in [
+        &["; ", " — ", " – ", " - ", ": "][..],
+        &[
+            ", which ",
+            ", so ",
+            ", but ",
+            ", while ",
+            ", where ",
+            " because ",
+        ][..],
+        &[", and ", ", or "][..],
+        &[", "][..],
+        &[
+            " so ", " while ", " which ", " where ", " that ", " with ", " by ", " to ",
+        ][..],
+    ] {
+        let best = boundaries
+            .iter()
+            .filter_map(|b| s[..limit].rfind(b))
+            .filter(|&i| i >= min)
+            .max();
+        if let Some(i) = best {
+            return s[..i].trim_end_matches([',', ';', ':', ' ']).to_string() + ".";
+        }
+    }
+    cap_words(s, max)
+}
+
+/// Remove `( ... )` asides and tidy the spacing left behind.
+fn drop_parentheticals(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut depth = 0usize;
+    for c in s.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let words: Vec<&str> = out.split_whitespace().collect();
+    let mut tidy = String::with_capacity(out.len());
+    for w in words {
+        // Punctuation left alone after a removed aside joins the word before
+        // it; `.doctrack` and other words that merely start with a dot don't.
+        let lone_punct =
+            matches!(w, "," | "." | ";" | ":") || (w.len() > 1 && w.starts_with([',', ';']));
+        if !tidy.is_empty() && !lone_punct {
+            tidy.push(' ');
+        }
+        tidy.push_str(w);
+    }
+    tidy
+}
+
+/// The summary drafter shipped in the first 4.1.0 builds: first sentence of
+/// the first prose paragraph, cut at 200 characters. Kept only to recognise
+/// summaries it wrote, so migrate can redraft them.
+fn legacy_draft_summary(body: &str) -> Option<String> {
     let mut para: Vec<&str> = Vec::new();
     let mut in_fence = false;
     let mut skip_section = false;
@@ -532,7 +982,7 @@ pub fn draft_summary(body: &str) -> Option<String> {
         return None;
     }
     let text = strip_markup(&para.join(" "));
-    let sentence = first_sentence(&text);
+    let sentence = legacy_first_sentence(&text);
     let sentence = sentence.trim();
     if sentence.len() < 12 {
         return None;
@@ -589,7 +1039,45 @@ fn strip_md_links(s: &str) -> String {
     out
 }
 
+/// Abbreviations whose trailing period does not end a sentence.
+const ABBREVIATIONS: &[&str] = &[
+    "e.g", "i.e", "etc", "vs", "e", "i", "cf", "al", "approx", "incl", "no", "fig", "dr", "mr",
+    "ms", "mrs", "st", "jr", "sr", "v",
+];
+
+/// The first sentence. A period ends a sentence only when followed by a space
+/// and a word that does not start in lower case, and not after an
+/// abbreviation, a list number (`1.`) or inside an ellipsis.
 fn first_sentence(s: &str) -> &str {
+    let bytes = s.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if !matches!(b, b'.' | b'!' | b'?') {
+            continue;
+        }
+        let next = bytes.get(i + 1).copied();
+        if next.is_some() && next != Some(b' ') {
+            continue;
+        }
+        if b == b'.' && (i > 0 && bytes[i - 1] == b'.') {
+            continue;
+        }
+        let prev_word: String = s[..i].rsplit(' ').next().unwrap_or("").to_lowercase();
+        if b == b'.'
+            && (ABBREVIATIONS.contains(&prev_word.as_str())
+                || (!prev_word.is_empty() && prev_word.chars().all(|c| c.is_ascii_digit())))
+        {
+            continue;
+        }
+        let after = s[i + 1..].trim_start();
+        if after.chars().next().is_some_and(|c| c.is_lowercase()) {
+            continue;
+        }
+        return &s[..=i];
+    }
+    s
+}
+
+fn legacy_first_sentence(s: &str) -> &str {
     let bytes = s.as_bytes();
     for (i, &b) in bytes.iter().enumerate() {
         if matches!(b, b'.' | b'!' | b'?') {
@@ -664,10 +1152,14 @@ mod tests {
         assert!(out.contains("related:\n  - \"[[concepts/caching]]\""));
         assert!(out.contains("aliases:\n  - \"Token Store\""));
         assert!(out.contains("summary: \"Keeps signed tokens in memory.\""));
-        // Body untouched.
-        let body_before = COMPONENT.split_once("\n---\n").unwrap().1;
+        // Link-only relationship bullets leave the body; the one that also
+        // explains the link stays.
         let body_after = out.split_once("\n---\n").unwrap().1;
-        assert_eq!(body_before, body_after);
+        assert_eq!(
+            body_after,
+            "# Token Store\n\n## Purpose\n\nKeeps signed tokens in memory. It also rotates them.\n\n## Relationships\n- **Used by**: [[components/auth/session|Session]] (`session.ts`)\n"
+        );
+        assert_eq!(change.relationship_bullets_removed, 3);
         // The result is valid YAML and the parser sees the links.
         let fm = out.split("---").nth(1).unwrap();
         let links = dt_index::vault::extract_property_links(fm);
@@ -709,19 +1201,136 @@ mod tests {
     #[test]
     fn summary_skips_status_sections_and_md_links() {
         assert_eq!(
-            draft_summary("# D\n\n## Status\n\nAccepted (2026-12-12)\n\n## Context\n\nSee [the guide](../g.md) first. Then more.\n").as_deref(),
+            draft_summary("# D\n\n## Status\n\nAccepted (2026-12-12)\n\n## Context\n\nSee [the guide](../g.md) first. Then more.\n", "component").as_deref(),
             Some("See the guide first.")
         );
     }
 
     #[test]
     fn summary_skips_non_prose_openers() {
-        assert_eq!(draft_summary("# T\n\n| a | b |\n"), None);
-        assert_eq!(draft_summary("# T\n\n- item\n"), None);
+        assert_eq!(draft_summary("# T\n\n| a | b |\n", "component"), None);
+        assert_eq!(draft_summary("# T\n\n- item\n", "component"), None);
         assert_eq!(
-            draft_summary("# T\n\nUses [[components/x|the X store]] for e.g. caching. More.\n")
-                .as_deref(),
+            draft_summary(
+                "# T\n\nUses [[components/x|the X store]] for e.g. caching. More.\n",
+                "component"
+            )
+            .as_deref(),
             Some("Uses the X store for e.g. caching.")
         );
+    }
+
+    #[test]
+    fn relationships_heading_goes_when_every_bullet_is_a_property() {
+        let note = "---\ntype: component\nfeature: \"[[features/auth]]\"\nused_by:\n  - \"[[components/auth/session]]\"\n---\n# Token Store\n\nKeeps tokens.\n\n## Relationships\n- **Part of**: [[features/auth]]\n- **Used by**: [[components/auth/session|Session]]\n\n## Notes\n\nMore.\n";
+        let (out, change) =
+            upgrade_note(note, Path::new("components/auth/token-store.md"), &names());
+        assert_eq!(change.relationship_bullets_removed, 2);
+        assert!(!out.contains("## Relationships"));
+        assert!(out.contains("Keeps tokens.\n\n## Notes\n\nMore.\n"));
+    }
+
+    #[test]
+    fn decision_summary_states_the_decision() {
+        let body = "# Decision: Use SQLite\n\n## Status\n\nAccepted\n\n## Context\n\nWe stored everything in JSON files, which broke under load.\n\n## Decision\n\nStore all records in SQLite through one adapter:\n\n- one file per profile\n";
+        assert_eq!(
+            draft_summary(body, "decision").as_deref(),
+            Some("Store all records in SQLite through one adapter.")
+        );
+        // Without a Decision section, the Context is still skipped.
+        let body =
+            "# D\n\n## Context\n\nThe problem.\n\n## Choice\n\nWe picked the queue over polling.\n";
+        assert_eq!(
+            draft_summary(body, "decision").as_deref(),
+            Some("We picked the queue over polling.")
+        );
+    }
+
+    #[test]
+    fn long_sentences_end_at_a_clause_not_mid_word() {
+        let body = "# Hub\n\n## Responsibility\nProvides the `/agents/...` hub (`AgentsHub`), the trace inspector (`WorkflowTracesView`, legacy `AgentDiagnostics`), rolling token, cost and latency analytics (`UsageDiagnostics`), and interactive SVG workflow blueprints, DAGs and waterfall timelines (`AgentBlueprintGraphic`, `WorkflowTraceVisuals`). Second.\n";
+        let s = draft_summary(body, "component").unwrap();
+        assert!(
+            s.starts_with("Provides the /agents/... hub, the trace inspector,"),
+            "{s}"
+        );
+        assert!(!s.contains('('), "{s}");
+        assert_eq!(
+            drop_parentheticals("resolve (all) .doctrack/ files (x) , then"),
+            "resolve .doctrack/ files, then"
+        );
+        assert!(s.ends_with('.') && !s.ends_with("..."), "{s}");
+        assert!(s.chars().count() <= SUMMARY_MAX + 1, "{s}");
+
+        let long = format!(
+            "# T\n\n{}; and then more words follow here.\n",
+            "word ".repeat(30).trim()
+        );
+        let s = draft_summary(&long, "component").unwrap();
+        assert!(
+            s.chars().count() <= SUMMARY_MAX + 1 && !s.ends_with("..."),
+            "{s}"
+        );
+    }
+
+    #[test]
+    fn sentence_split_ignores_list_numbers_and_ellipses() {
+        assert_eq!(
+            first_sentence("Steps: 1. open it. Then close."),
+            "Steps: 1. open it."
+        );
+        assert_eq!(
+            first_sentence("Serves /a/... routes. Next."),
+            "Serves /a/... routes."
+        );
+        assert_eq!(
+            first_sentence("Uses approx. three calls. Next."),
+            "Uses approx. three calls."
+        );
+    }
+
+    #[test]
+    fn summaries_from_the_first_drafter_are_redrafted() {
+        let body = "# D\n\n## Context\n\nThe old store could not keep up with writes.\n\n## Decision\n\nMove writes to a queue.\n";
+        let legacy = legacy_draft_summary(body).unwrap();
+        let note = format!("---\ntype: decision\nsummary: \"{legacy}\"\n---\n{body}");
+        let (out, change) = upgrade_note(&note, Path::new("decisions/d.md"), &names());
+        assert!(change.summary_redrafted);
+        assert!(out.contains("summary: \"Move writes to a queue.\""));
+        // A summary someone wrote stays.
+        let note = "---\ntype: decision\nsummary: \"Queue writes.\"\n---\n".to_string() + body;
+        let (_, change) = upgrade_note(&note, Path::new("decisions/d.md"), &names());
+        assert!(!change.summary_redrafted);
+    }
+
+    #[test]
+    fn copied_repo_docs_become_link_notes() {
+        let root = std::env::temp_dir().join(format!("dt-link-notes-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(
+            root.join("docs/GUIDE.md"),
+            "# Guide\n\nHow to run the app locally. More.\n",
+        )
+        .unwrap();
+        let names = names().with_repo_root(&root);
+        let copy = "---\ntype: reference\noriginal_path: \"docs/GUIDE.md\"\nstatus: active\naliases:\n  - \"Guide\"\n---\n# Guide\n\nAn old copy.\n";
+        let rel = Path::new("references/imported/GUIDE.md");
+        let (out, change) = upgrade_note(copy, rel, &names);
+        assert!(change.copy_replaced_by_link);
+        assert!(!out.contains("An old copy"));
+        assert!(!out.contains("aliases"));
+        assert!(out.contains("summary: \"How to run the app locally.\""));
+        assert!(out.contains("`docs/GUIDE.md`"));
+        assert!(out.contains("(../../../docs/GUIDE.md)"));
+        // Running again changes nothing.
+        let (again, change) = upgrade_note(&out, rel, &names);
+        assert!(change.is_empty(), "{change:?}");
+        assert_eq!(again, out);
+        // A reference whose original is gone is left alone.
+        let gone = copy.replace("docs/GUIDE.md", "docs/GONE.md");
+        let (kept, change) = upgrade_note(&gone, rel, &names);
+        assert!(!change.copy_replaced_by_link);
+        assert!(kept.contains("An old copy"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

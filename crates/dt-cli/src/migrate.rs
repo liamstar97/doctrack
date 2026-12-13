@@ -733,6 +733,27 @@ fn migrate_vault(
             up.summaries_added
         ));
     }
+    if up.summaries_redrafted > 0 {
+        actions.push(format!(
+            "{} {} summary property(ies) that the first 4.1.0 drafter cut off or took from a decision's Context.",
+            w("redraft", "Redrafted"),
+            up.summaries_redrafted
+        ));
+    }
+    if up.relationship_sections_trimmed > 0 {
+        actions.push(format!(
+            "{} link-only `## Relationships` bullets from {} note(s); the link properties now hold them.",
+            w("remove", "Removed"),
+            up.relationship_sections_trimmed
+        ));
+    }
+    if up.copies_replaced > 0 {
+        actions.push(format!(
+            "{} {} copied repo doc(s) in `references/` with notes that link to the original.",
+            w("replace", "Replaced"),
+            up.copies_replaced
+        ));
+    }
     if up.views_written {
         actions.push(format!(
             "{} `.doctrack/{}` (Bases views).",

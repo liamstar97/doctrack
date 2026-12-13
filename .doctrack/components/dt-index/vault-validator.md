@@ -20,7 +20,7 @@ related:
   - "[[concepts/knowledge-graph-schema|Knowledge Graph Schema]]"
 aliases:
   - "Vault Validator"
-summary: "Provides shared, machine-readable vault note validation (validate_note and validate_vault) covering stale/ambiguous file references, line-bound checks, Obsidian-accurate wikilinks, doctrack/ tag..."
+summary: "Provides shared, machine-readable vault note validation covering stale/ambiguous file references, line-bound checks, Obsidian-accurate wikilinks, doctrack/ tag taxonomy, and Mermaid diagram hygiene."
 ---
 # Vault Validator
 
@@ -50,9 +50,3 @@ flowchart TD
 - Functions: `validate_note`, `validate_vault`, `check_tags`, `check_mermaid`, `contains_hex_color`, `check_mermaid_links`, `mermaid_blocks`, `mermaid_link_targets`, `mermaid_node_labels`, `is_id_char`, `check_aliases`.
 - Schema 4.1 kinds: `MermaidDeadLink` warns when a node with the `internal-link` class has a label (or, without a label, an ID) that resolves to no note. `AliasCollision` warns when an `aliases` entry matches another note's alias, title or file stem. Broken and ambiguous wikilinks that come from frontmatter name their property in the message.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-index|dt-index]]
-- **Used by**: [[components/dt-cli/commands|CLI Commands]], [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]], [[components/dt-index/index-store|Index Store]]
-- **Concepts**: [[concepts/knowledge-graph-schema|Knowledge Graph Schema]]
-- **Interfaces**: [[interfaces/dt-index-api|dt-index API]], [[interfaces/cli-surface|CLI Surface]]

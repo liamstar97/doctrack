@@ -14,7 +14,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Tree-sitter and DashMap"
-summary: "doctrack-mcp and doctrack-lsp need fast, local, multi-language symbol extraction across 8 languages (Rust, Python, JS, TS, Go, Java, C, C++) plus concurrent read/write access from MCP request..."
+summary: "Use in-process tree-sitter grammars with S-expression queries in Symbol Extractor, and store all index maps inside DashMap shards in Index Store."
 ---
 # Decision: Chose Tree-sitter and DashMap
 

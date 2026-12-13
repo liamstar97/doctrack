@@ -11,7 +11,7 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
-summary: "dt-watch provides debounced recursive filesystem watching over both .doctrack/ and the project root, keeping the shared Index current in long-lived server processes (dt-mcp and dt-lsp) and emitting..."
+summary: "dt-watch provides debounced recursive filesystem watching over both .doctrack/ and the project root, keeping the shared Index current in long-lived server processes and emitting typed WatchEvent notifications."
 ---
 # dt-watch
 

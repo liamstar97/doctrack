@@ -717,3 +717,40 @@ fn flush_symbol_cache_persists_incremental_reindex_and_removal_and_clear_works()
     assert!(!cleared_again.removed);
     assert_eq!(cleared_again.bytes_freed, 0);
 }
+
+#[test]
+fn gitignored_pattern_and_historical_refs_are_not_stale() {
+    use dt_index::validate::{IssueKind, validate_note};
+    let fx = Fixture::new("unchecked-refs");
+    fx.write(".gitignore", "node_modules/\n.local/\npublic/runtimes/\n");
+    fx.write("src/ok.rs", "pub fn ok() {}\n");
+    let current = fx.note(
+        "components/runner.md",
+        "---\ntype: component\ntags:\n  - doctrack/type/component\n  - doctrack/status/active\n---\n\n# Runner\n\nWrites `.local/evals/report.json`, loads `node_modules/pkg/index.js`, serves `/runtimes/java/worker.js`, reads `providers/{java,cpp}.ts` and `.local/evals/<run-id>/labels.json`. Missing: `src/gone.rs`.\n",
+    );
+    let old = fx.note(
+        "decisions/old-logo.md",
+        "---\ntype: decision\nstatus: superseded\ntags:\n  - doctrack/type/decision\n  - doctrack/status/superseded\n---\n\n# Old logo\n\nUsed `components/brand-mark.tsx`.\n",
+    );
+    let index = Index::new(fx.root.clone(), fx.root.join(".doctrack"));
+    index.build_vault_only().unwrap();
+
+    let v = validate_note(&index, &current).unwrap();
+    let stale: Vec<_> = v
+        .issues
+        .iter()
+        .filter(|i| i.kind == IssueKind::StaleFileRef)
+        .map(|i| i.message.clone())
+        .collect();
+    assert_eq!(stale.len(), 1, "{stale:?}");
+    assert!(stale[0].contains("src/gone.rs"));
+    assert_eq!(v.unchecked_file_refs, 5);
+
+    let v = validate_note(&index, &old).unwrap();
+    assert!(
+        !v.issues.iter().any(|i| i.kind == IssueKind::StaleFileRef),
+        "{:?}",
+        v.issues
+    );
+    assert_eq!(v.unchecked_file_refs, 1);
+}

@@ -31,7 +31,7 @@ Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsid
 | **Interfaces** | `interfaces/{name}.md` | Contracts and boundaries between modules | Agent + Human |
 | **Guides** | `guides/{name}.md` | Procedural workflows only (setup, build, test) | Human |
 | **Specs** | `specs/{name}.md` | Machine-readable specs (OpenAPI, schemas) | Machine |
-| **References** | `references/{name}.md` | Imported pre-existing docs | Agent |
+| **References** | `references/{name}.md` | Links to pre-existing repo docs (not copies) | Agent |
 
 **Rules for every note:**
 - **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Avoid orphan notes. Put structural relationships in quoted link properties (`feature: "[[features/auth]]"`, `depends_on`, `used_by`, `implements`) and give each note an `aliases` title and a one-line `summary`, as in [references/templates.md](references/templates.md) "Properties and Links". Obsidian's graph, backlinks and the Bases views in `_views.base` read those properties.
@@ -110,7 +110,7 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack impact <FILE>` | Full index (cached) | Notes affected by edits to `<FILE>` |
 | `doctrack docs <FILE>` | Full index (cached) | Notes documenting `<FILE>` (separates verified vs fuzzy hints) |
 | `doctrack resolve <SYMBOL>` | Full index (cached) | Source file + line span for `<SYMBOL>` and which notes document it |
-| `doctrack stale` | Fast vault-only | List all broken file/line refs and broken/ambiguous wikilinks |
+| `doctrack stale` | Fast vault-only | List all broken file/line refs and broken/ambiguous wikilinks. Refs that are globs or placeholders, gitignored paths, or in a superseded note are not counted as stale |
 | `doctrack refresh` | Full index (cached) | Prioritized refresh plan (mtime drift, missing symbols, undocumented files) |
 | `doctrack search <QUERY>` | Full index (cached) | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Fast vault-only | Move/rename a note and rewrite all incoming `[[wikilinks]]` |

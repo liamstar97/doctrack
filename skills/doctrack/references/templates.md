@@ -299,7 +299,7 @@ Key invariants on the boundary.
 ## Guide (`guides/{name}.md`) & Reference (`references/{name}.md`)
 
 - **Guides** (`doctrack/type/guide`, `doctrack/status/active`, `doctrack/audience/human`): procedural step-by-step instructions only (`setup.md`, `development.md`, `testing.md`, `deployment.md`).
-- **References** (`doctrack/type/reference`, `doctrack/status/active`, `doctrack/audience/agent`): imported pre-existing docs (`original_path:` and `files:` in frontmatter).
+- **References** (`doctrack/type/reference`, `doctrack/status/active`, `doctrack/audience/agent`): short notes that link to pre-existing repo docs (`original_path:` and `files:` in frontmatter, a `summary`, and the doc's path). Link, don't copy: a copy drifts from the original.
 
 ## Properties and Links (schema 4.1)
 

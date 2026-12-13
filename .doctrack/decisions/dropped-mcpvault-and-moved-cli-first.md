@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Dropped mcpvault and Moved CLI-First"
-summary: "doctrack v3 required two MCP servers (bitbonsai/mcpvault over npx and doctrack-mcp), a .mcp.json restart loop during doctrack init, and Claude Code-specific mcpobsidian* hook matchers."
+summary: "Drop bitbonsai/mcpvault and dt-mcp (rmcp/schemars) completely; replace them with the standalone doctrack CLI (crates/dt-cli)."
 ---
 # Decision: Dropped mcpvault and Moved CLI-First
 

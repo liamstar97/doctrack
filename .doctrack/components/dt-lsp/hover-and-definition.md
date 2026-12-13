@@ -20,7 +20,7 @@ related:
   - "[[concepts/tiered-confidence-matching|Tiered Confidence Matching]]"
 aliases:
   - "Hover and Definition"
-summary: "Implements bidirectional IDE navigation in dt-lsp: handle_hover displays vault note summaries over code symbols and linked symbols over vault notes, while handle_goto_definition jumps between code..."
+summary: "Implements bidirectional IDE navigation in dt-lsp: handle_hover displays vault note summaries over code symbols and linked symbols over vault notes."
 ---
 # Hover and Definition
 
@@ -44,10 +44,3 @@ flowchart LR
 - `handle_hover` (`crates/dt-lsp/src/hover.rs`).
 - `handle_goto_definition` (`crates/dt-lsp/src/definition.rs`).
 
-## Relationships
-
-- **Parent feature**: [[features/dt-lsp|dt-lsp]]
-- **Called by**: [[components/dt-lsp/lsp-server|LSP Server]]
-- **Uses**: [[components/dt-index/index-store|Index Store]]
-- **Interfaces**: [[interfaces/lsp-protocol-surface|LSP Protocol Surface]]
-- **Concepts**: [[concepts/tiered-confidence-matching|Tiered Confidence Matching]]

@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Delegated Vault I/O to mcpvault"
-summary: "In v1.x, doctrack wrote markdown directly to .claude_docs/ and docs/ without Obsidian graph integration, tag management, or vault search tools."
+summary: "Store the knowledge graph as a standard local Obsidian vault (.doctrack/) and delegate vault read/write/patch/tag/search I/O to the companion obsidian skill (bitbonsai/mcpvault) configured in .mcp.json."
 ---
 # Decision: Delegated Vault I/O to mcpvault
 

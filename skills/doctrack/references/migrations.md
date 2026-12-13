@@ -10,7 +10,7 @@ Current schema and skill version: **`4.1.0`**.
 | **2.0** | Local Obsidian vault (`.doctrack/`), knowledge graph node types, Mermaid diagrams, `mcpvault` delegation. |
 | **3.0** | Companion `doctrack-mcp` & `doctrack-lsp` Rust binaries with tree-sitter bidirectional index and Claude Code hooks. |
 | **4.0** | Harness- & LLM-agnostic CLI-first `doctrack` binary, `agentskills.io` progressive disclosure, `AGENTS.md` standard, `doctrack/audience/agent`, Obsidian-accurate wikilinks, `mv`/`backlinks`, shared `.doctrack/.cache/`, multi-harness hooks, and `doctrack migrate`. |
-| **4.1** | Obsidian-native notes: relationships as quoted link properties (`feature`, `depends_on`, `used_by`, `implements`, `related`), `aliases`, one-line `summary`, `_views.base` Bases views, callouts, `references/file-registry.md`, and validate warnings for dead Mermaid `internal-link` nodes and alias collisions. |
+| **4.1** | Obsidian-native notes: relationships as quoted link properties (`feature`, `depends_on`, `used_by`, `implements`, `related`), `aliases`, one-line `summary`, `_views.base` Bases views, callouts, `references/file-registry.md`, link notes in place of copied repo docs, one home for relationships, and validate warnings for dead Mermaid `internal-link` nodes and alias collisions. |
 
 ## Automated v2/v3 → v4 Migration (`doctrack migrate`)
 
@@ -42,7 +42,9 @@ What `doctrack migrate` handles automatically:
 4. **`.doctrack/` vault:** Appends `.cache/` to `.doctrack/.gitignore`, rewrites `doctrack/audience/claude` → `doctrack/audience/agent` strictly inside YAML frontmatter, updates `doctrack_version: "4.1.0"`, and validates the vault.
 5. **Schema 4.1 properties (frontmatter only, bodies untouched):**
    - `feature: slug` on non-feature notes and `related_features` entries become links (`"[[features/slug]]"`) when that feature note exists.
-   - Bullets under a component's `## Relationships` heading are copied into `used_by` (Used by, Called by), `depends_on` (Depends on, Uses, Calls), `implements` (Implements, Interfaces) and `related` (anything else). `Part of` is skipped because `feature` already holds it. Existing properties are never overwritten.
+   - Bullets under a component's `## Relationships` heading are copied into `used_by` (Used by, Called by), `depends_on` (Depends on, Uses, Calls), `implements` (Implements, Interfaces) and `related` (anything else). `Part of` is skipped because `feature` already holds it. Existing properties are never overwritten. Bullets that hold nothing but links the properties now carry are then removed from the body, so each relationship lives in one place; bullets that also explain the link stay, and the heading goes when nothing is left under it.
+   - A drafted `summary` is the first sentence of the note's first prose paragraph; for a decision, of its `## Decision` section, so it says what was decided. Long sentences lose their parentheticals and end at a clause instead of being cut. Summaries the first 4.1.0 drafter wrote are redrafted; summaries anyone edited are kept.
+   - A `references/` note whose `original_path` doc still exists in the repo is replaced by a short note with the doc's path, a link to it and a drafted summary. The copy is gone; the repo file is the source of truth, and validate flags the path if the doc moves.
    - The note's H1 title is added to `aliases` when it differs from the file name and no other note goes by that name.
    - A one-line `summary` is drafted from the first prose paragraph (skipping `## Status` sections, tables and lists). Review the drafts.
    - `.doctrack/_views.base` is written if missing.

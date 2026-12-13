@@ -29,7 +29,7 @@ Use a **depth-first, write-as-you-go, resumable** workflow so progress survives 
 Read build configs and directory structure only (do not read all source files yet):
 
 1. Identify modules/packages and sort by dependency order (foundations first).
-2. Import pre-existing docs (`README.md`, `docs/`, `adr/`, specs) verbatim or summarized with `original_path:` and `files:` frontmatter into `references/`. (Skip root agent instruction files `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`.)
+2. Link pre-existing docs (`README.md`, `docs/`, `adr/`, specs) from `references/`: one short note per doc with `original_path:` and `files:` frontmatter, a one-line `summary`, and the doc's path. Don't copy the doc's text into the vault, since copies drift from the original. (Skip root agent instruction files `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`.)
 3. Write initial `.doctrack/_project.md` with an `Init Progress` checkpoint table (`Current phase: **phase-1**`, modules table with `pending` status, Phase 3 checklist).
 
 ## Phase 2: Deep-Dive Modules (Depth-First, Write-As-You-Go)

@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Incremental Reindexing"
-summary: "Long-lived LSP servers and warm CLI invocations keep Index accurate across live edits, symbol renames, and deletions without paying a full tree-sitter parse cost on unchanged files."
+summary: "Long-lived LSP servers and warm CLI invocations keep Index accurate across live edits, symbol renames."
 ---
 # Incremental Reindexing
 

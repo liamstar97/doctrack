@@ -20,7 +20,7 @@ related:
   - "[[concepts/knowledge-graph-schema|Knowledge Graph Schema]]"
 aliases:
   - "Vault Parser"
-summary: "Parses .doctrack/ markdown notes into structured VaultNote records containing YAML Frontmatter, deduplicated FileRef entries, normalized wikilinks (normalize_wikilink_target), inline code..."
+summary: "Parses .doctrack/ markdown notes into structured VaultNote records containing YAML Frontmatter, deduplicated FileRef entries, normalized wikilinks, inline code identifiers."
 ---
 # Vault Parser
 
@@ -52,9 +52,3 @@ flowchart TD
 - Extraction helpers: `normalize_wikilink_target`, `backtick_spans`, `CODE_EXTENSIONS`, `looks_like_path`, `looks_like_identifier`, `parse_file_ref`, `strip_code_spans`.
 - Boundary-aware matching helpers: `ref_matches_path` (component-suffix comparison) and `mentions_identifier` (ASCII word-boundary scan used by `refresh`).
 
-## Relationships
-
-- **Parent feature**: [[features/dt-index|dt-index]]
-- **Used by**: [[components/dt-index/index-store|Index Store]], [[components/dt-index/doc-matcher|Doc Matcher]], [[components/dt-cli/commands|CLI Commands]]
-- **Concepts**: [[concepts/tiered-confidence-matching|Tiered Confidence Matching]], [[concepts/knowledge-graph-schema|Knowledge Graph Schema]]
-- **Interfaces**: [[interfaces/dt-index-api|dt-index API]]

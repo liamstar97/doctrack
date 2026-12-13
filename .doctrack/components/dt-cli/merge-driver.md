@@ -18,7 +18,7 @@ related:
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
 aliases:
   - "Semantic Vault Merge Driver"
-summary: "Implements doctrack merge-driver in crates/dt-cli/src/merge_driver.rs so Git merges across migrated (v4.0.0) and outdated (v2/v3) branches resolve .doctrack/ YAML frontmatter conflicts..."
+summary: "Implements doctrack merge-driver in crates/dt-cli/src/merge_driver.rs so Git merges across migrated and outdated branches resolve .doctrack/ YAML frontmatter conflicts automatically."
 ---
 # Semantic Vault Merge Driver
 
@@ -48,9 +48,3 @@ flowchart TD
 - Body merge: `merge_body_3way`, `git_merge_file_raw`.
 - Unit tests (`tests`): `semantic_frontmatter_and_non_overlapping_body_merge_cleanly`, `conflicting_body_keeps_clean_frontmatter_and_marks_only_body`, `conflicting_scalar_frontmatter_falls_back_safely`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-cli|dt-cli]]
-- **Called by**: [[components/dt-cli/cli-entrypoint|CLI Entrypoint]]
-- **Configured by**: [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]
-- **Interfaces**: [[interfaces/cli-surface|CLI Surface]]

@@ -279,7 +279,9 @@ pub fn coverage(root: &Path) -> Result<CoverageReport> {
     let mut stale_references = 0;
     for entry in index.vault_notes.iter() {
         for file_ref in &entry.value().file_refs {
-            if index.resolve_file_ref(file_ref).is_empty() {
+            if index.resolve_file_ref(file_ref).is_empty()
+                && index.unchecked_ref(entry.value(), file_ref).is_none()
+            {
                 stale_references += 1;
             }
         }
@@ -605,6 +607,9 @@ pub fn stale(root: &Path) -> Result<StaleReport> {
 
         for file_ref in &note.file_refs {
             let resolved = index.resolve_file_ref(file_ref);
+            if resolved.is_empty() && index.unchecked_ref(note, file_ref).is_some() {
+                continue;
+            }
             if resolved.is_empty() {
                 stale_files.push(StaleEntry {
                     note_title: note.title.clone(),
@@ -701,6 +706,9 @@ pub fn refresh(root: &Path) -> Result<RefreshReport> {
 
         for file_ref in &note.file_refs {
             let resolved = index.resolve_file_ref(file_ref);
+            if resolved.is_empty() && index.unchecked_ref(note, file_ref).is_some() {
+                continue;
+            }
             if resolved.is_empty() {
                 reasons.push(format!(
                     "Broken ref: `{}` not found",

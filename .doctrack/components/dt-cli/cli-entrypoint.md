@@ -22,7 +22,7 @@ related:
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
 aliases:
   - "CLI Entrypoint"
-summary: "Parses global options (--json, --root <DIR>, -V/--version, -h/--help) and subcommands (including legacy --coverage, --validate-note, --check-impact, --setup-hooks, and --update flags), then..."
+summary: "Parses global options and subcommands, then dispatches to dt_cli modules and formats human or JSON output."
 ---
 # CLI Entrypoint
 
@@ -51,8 +51,3 @@ flowchart TD
 - `crates/dt-cli/src/lib.rs` re-exports `commands`, `hooks`, `install_skill`, `merge_driver`, `migrate`, `mv`, `update_check`.
 - `crates/dt-cli/build.rs` sets compile-time `GIT_HASH`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-cli|dt-cli]]
-- **Dispatches to**: [[components/dt-cli/commands|CLI Commands]], [[components/dt-cli/install-skill|Skill Installer and Release Distribution]], [[components/dt-cli/update-check|Release Update Checker and Skill Drift Detection]], [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]], [[components/dt-cli/note-mover|Note Mover]], [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]
-- **Interfaces**: [[interfaces/cli-surface|CLI Surface]]

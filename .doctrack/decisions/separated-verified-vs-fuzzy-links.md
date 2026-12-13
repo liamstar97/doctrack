@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Separated Verified vs Fuzzy Links"
-summary: "Originally, DocLink did not carry MatchConfidence, so Tier 3 fuzzy title-similarity guesses were counted identically to explicit file references in coverage_report, check_impact, and refresh_docs."
+summary: "Add confidence: MatchConfidence to DocLink, introduce MatchConfidence::is_verified and Index::verified_docs_for_symbol, restrict Tier 3 Fuzzy matching in Doc Matcher to notes lacking any Exact link."
 ---
 # Decision: Separated Verified vs Fuzzy Links
 

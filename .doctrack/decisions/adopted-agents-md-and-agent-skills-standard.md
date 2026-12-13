@@ -12,7 +12,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Adopted AGENTS.md and Agent Skills Standard"
-summary: "Doctrack v3 coupled its distribution and runtime instructions to one LLM and harness: CLAUDE.md only, .claude/skills/, doctrack/audience/claude, a 1,032-char SKILL.md description (exceeding the..."
+summary: "Align skills/doctrack/ with the open Agent Skills specification distributed via npx skills add liamstar97/doctrack into .agents/skills/."
 ---
 # Decision: Adopted AGENTS.md and Agent Skills Standard
 

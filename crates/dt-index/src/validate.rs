@@ -45,6 +45,9 @@ pub struct NoteValidation {
     pub note: String,
     pub issues: Vec<ValidationIssue>,
     pub resolved_file_refs: usize,
+    /// File references that name no tracked file but are not stale: globs and
+    /// placeholders, gitignored paths, or refs in a superseded note.
+    pub unchecked_file_refs: usize,
     pub wikilinks: usize,
 }
 
@@ -73,10 +76,13 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
 
     let mut issues = Vec::new();
     let mut resolved_file_refs = 0usize;
+    let mut unchecked_file_refs = 0usize;
 
     for file_ref in &vault_note.file_refs {
         let paths = index.resolve_file_ref(file_ref);
-        if paths.is_empty() {
+        if paths.is_empty() && index.unchecked_ref(&vault_note, file_ref).is_some() {
+            unchecked_file_refs += 1;
+        } else if paths.is_empty() {
             issues.push(ValidationIssue {
                 severity: IssueSeverity::Error,
                 kind: IssueKind::StaleFileRef,
@@ -180,6 +186,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
         note: rel_note,
         issues,
         resolved_file_refs,
+        unchecked_file_refs,
         wikilinks: vault_note.wikilinks.len(),
     })
 }

@@ -25,7 +25,7 @@ related:
   - "[[decisions/guarded-hooks-and-opt-in-session-installer|Guarded Hooks and Opt-In Session Installer]]"
 aliases:
   - "Hooks and Migrate"
-summary: "Implements multi-harness lifecycle hook installation (setup_hooks for claude, gemini, cursor, codex, copilot, git, and auto) and deterministic v2/v3 → v4 repository migration (migrate with a 6-case..."
+summary: "Implements multi-harness lifecycle hook installation and deterministic v2/v3 → v4 repository migration, verified by crates/dt-cli/tests/cli_integration.rs."
 ---
 # Hooks and Migrate
 
@@ -54,10 +54,3 @@ flowchart TD
 - Properties (`properties.rs`): `upgrade_vault`, `upgrade_note`, `NoteUpgrade`, `VaultUpgrade`, `NameIndex`, `relationship_key`, `relationship_links`, `raw_wikilinks`, `draft_summary`, `strip_markup`, `strip_md_links`, `first_sentence`, `cap_words`, `collect_notes`, `yq`, `RELATIONSHIP_KEYS`, `SUMMARY_TYPES`, `SKIPPED_SECTIONS`, `VIEWS_FILE`, `VIEWS_BASE`.
 - Integration suite (`crates/dt-cli/tests/cli_integration.rs`): `Fixture`, `TempDir`, `cli_query_commands_and_json_parity`, `validate_exit_codes_and_schema_checks`, `mv_and_backlinks_rewrite_preserving_anchors_and_aliases`, `setup_hooks_supports_all_harnesses_and_git_idempotently`, `migrate_handles_all_instruction_collision_cases_and_vault_upgrades`, `migrate_check_and_two_phase_flags_and_coverage_notice`, `real_git_merge_with_doctrack_merge_driver`, `cache_status_and_clear_lifecycle`, `update_check_notice_in_coverage_and_skill_drift_and_update_check_cmd`, `generated_hooks_skip_cleanly_when_doctrack_is_missing`, `setup_hooks_install_script_writes_and_wires_session_installer`, `setup_hooks_claude_links_installed_skill`, `migrate_keeps_claude_skill_link_and_flags_gaps`, `migrate_suggests_style_pass_without_rewriting_prose`, `install_skill_no_claude_link_flag`, `install_skill_links_when_canonical_is_a_managed_symlink`, `property_links_count_for_backlinks_validate_and_mv`, `json_out`, `assert_claude_link`, `path_without_doctrack`, `path_with_doctrack`, `run_hook_cmd`, `hook_commands`, `missing_has`, `HARNESS_HOOK_FILES`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-cli|dt-cli]]
-- **Called by**: [[components/dt-cli/cli-entrypoint|CLI Entrypoint]]
-- **Uses**: [[components/dt-index/index-store|Index Store]], [[components/dt-index/vault-validator|Vault Validator]]
-- **Decisions**: [[decisions/dropped-mcpvault-and-moved-cli-first|Dropped mcpvault and Moved CLI-First]], [[decisions/adopted-agents-md-and-agent-skills-standard|Adopted AGENTS.md and Agent Skills Standard]], [[decisions/guarded-hooks-and-opt-in-session-installer|Guarded Hooks and Opt-In Session Installer]]
-- **Interfaces**: [[interfaces/cli-surface|CLI Surface]]

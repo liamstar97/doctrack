@@ -11,7 +11,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Guarded Hooks and Opt-In Session Installer"
-summary: "Hook configs written by doctrack setup-hooks are committed to the repository, but the doctrack binary is not."
+summary: "Gate every generated hook on command -v doctrack >/dev/null 2>&1 and exit 0 silently when it fails."
 ---
 # Decision: Guarded Hooks and Opt-In Session Installer
 

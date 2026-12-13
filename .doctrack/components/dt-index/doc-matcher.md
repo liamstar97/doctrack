@@ -47,9 +47,3 @@ flowchart TD
 - `link_all`, `link_note`, `best_fuzzy_file`.
 - Threshold constants: `FUZZY_SCORE_THRESHOLD`, `MAX_STRONG_FANOUT`, `MIN_IDENT_LEN`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-index|dt-index]]
-- **Reads from**: [[components/dt-index/vault-parser|Vault Parser]], [[components/dt-index/index-store|Index Store]]
-- **Concepts**: [[concepts/tiered-confidence-matching|Tiered Confidence Matching]], [[concepts/incremental-reindexing|Incremental Reindexing]]
-- **Decisions**: [[decisions/separated-verified-vs-fuzzy-links|Separated Verified vs Fuzzy Links]]

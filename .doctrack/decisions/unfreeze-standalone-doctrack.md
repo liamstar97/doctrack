@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Unfreeze Standalone Doctrack"
-summary: "In May 2026, standalone doctrack was marked frozen/EOL in favor of Switchyard, where dt-index was vendored as a bundled plugin."
+summary: "Unfreeze standalone doctrack, merge the July 2026 correctness and test-coverage pass onto main, remove EOL/frozen banners from README.md and CONTRIBUTING.md, add an unfreeze note to docs/ANALYSIS.md."
 ---
 # Decision: Unfreeze Standalone Doctrack
 

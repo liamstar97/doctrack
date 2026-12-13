@@ -23,7 +23,7 @@ related:
   - "[[decisions/separated-verified-vs-fuzzy-links|Separated Verified vs Fuzzy Links]]"
 aliases:
   - "Index Store"
-summary: "Owns the thread-safe concurrent Index state (DashMap tables), executes full or vault-only project builds, caches tree-sitter results via Symbol Cache, resolves file references and Obsidian..."
+summary: "Owns the thread-safe concurrent Index state, executes full or vault-only project builds, caches tree-sitter results via Symbol Cache, resolves file references and Obsidian wikilinks."
 ---
 # Index Store
 
@@ -53,10 +53,3 @@ flowchart TD
 - Incremental methods: `set_symbols`, `unlink_note`, `reindex_note`, `remove_note`, `reindex_code_file`, `remove_code_file`, `relink_notes_for_file`, `flush_symbol_cache`.
 - Limits: `DEFAULT_MAX_INDEXED_FILES`, `max_indexed_files`.
 
-## Relationships
-
-- **Parent feature**: [[features/dt-index|dt-index]]
-- **Delegates to**: [[components/dt-index/vault-parser|Vault Parser]], [[components/dt-index/symbol-extractor|Symbol Extractor]], [[components/dt-index/doc-matcher|Doc Matcher]], [[components/dt-index/symbol-cache|Symbol Cache]]
-- **Concepts**: [[concepts/incremental-reindexing|Incremental Reindexing]], [[concepts/tiered-confidence-matching|Tiered Confidence Matching]]
-- **Decisions**: [[decisions/chose-tree-sitter-and-dashmap|Chose Tree-sitter and DashMap]], [[decisions/separated-verified-vs-fuzzy-links|Separated Verified vs Fuzzy Links]]
-- **Interfaces**: [[interfaces/dt-index-api|dt-index API]]

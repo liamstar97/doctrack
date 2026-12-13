@@ -23,7 +23,7 @@ related:
   - "[[features/doctrack-skill|doctrack-skill]]"
 aliases:
   - "Skill Installer and Release Distribution"
-summary: "Embeds the skills/doctrack/ Agent Skill directly inside the doctrack binary (install-skill) and pairs it with zero-publish single-command installers (npx github:liamstar97/doctrack, install.sh,..."
+summary: "Embeds the skills/doctrack/ Agent Skill directly inside the doctrack binary and pairs it with zero-publish single-command installers backed by tag-triggered multi-platform GitHub Releases."
 ---
 # Skill Installer and Release Distribution
 
@@ -60,9 +60,3 @@ flowchart TD
 - `resolve_home_dir` in `crates/dt-cli/src/install_skill.rs`.
 - Tested in `crates/dt-cli/tests/cli_integration.rs` (`install_skill_writes_embedded_files_and_protects_symlinks`, `install_skill_links_claude_skills_to_canonical_copy`, `install_skill_keeps_legacy_copy_unless_forced`, `install_skill_never_deletes_canonical_through_linked_claude_skills_dir`, `install_skill_global_links_home_claude_skills`).
 
-## Relationships
-
-- **Parent feature**: [[features/dt-cli|dt-cli]]
-- **Called by**: [[components/dt-cli/cli-entrypoint|CLI Entrypoint]]
-- **Works with**: [[components/dt-cli/commands|CLI Commands]], [[features/doctrack-skill|doctrack-skill]]
-- **Interfaces**: [[interfaces/cli-surface|CLI Surface]]
