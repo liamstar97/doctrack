@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:bf9a75c6a6ccdb119a8390a401299e72f495a77602d84f46ea751e50ac2ba184"
+generated_hash: "sha256:c41a3481bad3f9608951fad4b2d21ff47b883d2ae060f04f937915b5d18b8abc"
 ---
 
 # dt-cli components
 
 > [!abstract] At a glance
 > 13 component notes for [[features/dt-cli|dt-cli]]. dt-cli builds the standalone doctrack binary, which replaces the dt-mcp server with a daemon-free command line for code and doc queries, safe note moves, hook setup for many harnesses and migration to v4.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/dt-cli/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

@@ -5,9 +5,11 @@
 //! module writes the files that give that person a way in, all built from the
 //! notes and their link properties:
 //!
-//! - `_map.canvas`: an Obsidian Canvas with one card per note, grouped by
-//!   feature, colored by note type, and arrows between features that depend
-//!   on each other.
+//! - `_map.canvas`: an architecture-first Obsidian Canvas showing features in
+//!   dependency layers, clean boundary-anchored arrows, and compact directory
+//!   cards for cross-cutting notes.
+//! - `<folder>/_map.canvas`: a per-feature component canvas for features with
+//!   two or more components, linking back to the project map and overview.
 //! - `<folder>/_overview.md`: a landing note in each folder that holds two or
 //!   more notes, with a table of what is inside and what each note does.
 //! - `.obsidian/snippets/doctrack.css`: folder colors in the file explorer
@@ -22,7 +24,7 @@
 //! Every file is regenerated from scratch on each run, so the output is the
 //! same for the same notes, and `--check` can tell when it is out of date.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -102,15 +104,16 @@ pub struct ObsidianOptions {
 pub struct ObsidianReport {
     /// Vault-relative paths written (or that would be written).
     pub written: Vec<String>,
-    /// Generated overviews removed because their folder no longer qualifies.
+    /// Generated overviews and feature canvases removed because their folder no longer qualifies.
     pub removed: Vec<String>,
     /// Paths already up to date.
     pub unchanged: usize,
-    /// `_overview.md` files left alone because doctrack did not write them.
+    /// Generated paths left alone because doctrack did not write them.
     pub skipped: Vec<String>,
     pub canvas_cards: usize,
     pub canvas_groups: usize,
     pub canvas_edges: usize,
+    pub feature_maps: usize,
     pub overviews: usize,
     /// True when a committed file (canvas, overviews, bookmarks, snippet) differs
     /// from what doctrack would write. Personal files never count.
@@ -177,14 +180,32 @@ pub fn obsidian(root: &Path, opts: ObsidianOptions) -> Result<ObsidianReport> {
         report: &mut report,
     };
 
-    let canvas = build_canvas(&notes, &project);
+    let feature_maps = build_feature_canvases(&notes);
+    let feature_map_keys: BTreeSet<String> = feature_maps.keys().cloned().collect();
+    out.report.feature_maps = feature_maps.len();
+
+    let overviews = build_overviews(&notes, &feature_map_keys);
+    let overview_keys: BTreeSet<String> = overviews.keys().cloned().collect();
+    out.report.overviews = overviews.len();
+
+    let canvas = build_project_canvas(&notes, &project, &feature_map_keys, &overview_keys);
     out.report.canvas_cards = canvas.cards;
     out.report.canvas_groups = canvas.groups;
     out.report.canvas_edges = canvas.edges;
     out.put(MAP_FILE, &canvas.json, true)?;
 
-    let overviews = build_overviews(&notes);
-    out.report.overviews = overviews.len();
+    for (rel, sub) in &feature_maps {
+        let path = vault.join(rel);
+        if let Ok(existing) = std::fs::read_to_string(&path)
+            && !existing.contains(GENERATED_MARKER)
+        {
+            out.report.skipped.push(rel.clone());
+            continue;
+        }
+        out.put(rel, &sub.json, true)?;
+    }
+    out.remove_stale_generated(MAP_FILE, &feature_map_keys, true)?;
+
     for (rel, body) in &overviews {
         let path = vault.join(rel);
         if let Ok(existing) = std::fs::read_to_string(&path)
@@ -195,7 +216,7 @@ pub fn obsidian(root: &Path, opts: ObsidianOptions) -> Result<ObsidianReport> {
         }
         out.put(rel, body, true)?;
     }
-    out.remove_stale_overviews(&overviews)?;
+    out.remove_stale_generated(OVERVIEW_FILE, &overview_keys, false)?;
 
     out.put(SNIPPET_FILE, &snippet_css(), true)?;
 
@@ -250,8 +271,13 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Delete generated overviews in folders that no longer get one.
-    fn remove_stale_overviews(&mut self, keep: &BTreeMap<String, String>) -> Result<()> {
+    /// Delete generated files matching `file_name` whose folders no longer get one.
+    fn remove_stale_generated(
+        &mut self,
+        file_name: &str,
+        keep: &BTreeSet<String>,
+        skip_root: bool,
+    ) -> Result<()> {
         for entry in walkdir::WalkDir::new(self.vault)
             .into_iter()
             .filter_entry(|e| {
@@ -260,11 +286,11 @@ impl Writer<'_> {
             })
             .filter_map(|e| e.ok())
         {
-            if entry.file_name() != OVERVIEW_FILE {
+            if entry.file_name() != file_name {
                 continue;
             }
             let rel = rel_slash(self.vault, entry.path());
-            if keep.contains_key(&rel) {
+            if (skip_root && rel == file_name) || keep.contains(&rel) {
                 continue;
             }
             let generated =
@@ -412,16 +438,19 @@ fn project_name(root: &Path, notes: &[Note]) -> String {
 // ---------------------------------------------------------------------------
 // Canvas
 
-const CARD_W: i64 = 360;
-const GAP: i64 = 30;
-const PAD: i64 = 30;
-const GROUP_COLS: i64 = 3;
-const FEATURE_COLUMNS: usize = 3;
-const SIDE_COLS: i64 = 2;
-/// Arrows drawn from one feature, strongest first. The feature card lists all.
-const ARROWS_PER_FEATURE: usize = 3;
-/// Fewest links between two features for an arrow, once the map is busy.
-const ARROW_MIN_LINKS: usize = 2;
+const FEATURE_W: i64 = 380;
+const COMP_W: i64 = 360;
+const DIR_W: i64 = 360;
+const COL_GAP: i64 = 110;
+const DIR_COL_GAP: i64 = 60;
+const LAYER_GAP: i64 = 160;
+const ROW_GAP: i64 = 60;
+const DIR_ROW_GAP: i64 = 50;
+const GROUP_PAD: i64 = 60;
+const SECTION_GAP: i64 = 200;
+const MAX_ROW_CARDS: usize = 4;
+const MAX_LAYERS: usize = 4;
+const DIRECTORY_MAX_ITEMS: usize = 8;
 
 struct Canvas {
     json: String,
@@ -430,49 +459,12 @@ struct Canvas {
     edges: usize,
 }
 
-/// A card or group before it is placed.
 #[derive(Clone)]
 struct Card {
     id: String,
     text: String,
     color: String,
     height: i64,
-    note: Option<String>,
-}
-
-#[derive(Clone)]
-struct Group {
-    id: String,
-    label: String,
-    color: String,
-    /// Card that spans the group's full width, above the grid.
-    header: Option<Card>,
-    cards: Vec<Card>,
-    cols: i64,
-}
-
-impl Group {
-    fn width(&self) -> i64 {
-        PAD * 2 + self.cols * CARD_W + (self.cols - 1) * GAP
-    }
-    fn rows(&self) -> Vec<&[Card]> {
-        self.cards.chunks(self.cols as usize).collect()
-    }
-    fn height(&self) -> i64 {
-        let mut h = PAD * 2;
-        if let Some(head) = &self.header {
-            h += head.height + GAP;
-        }
-        let rows = self.rows();
-        for row in &rows {
-            h += row.iter().map(|c| c.height).max().unwrap_or(0);
-        }
-        h += GAP * (rows.len() as i64 - 1).max(0);
-        if rows.is_empty() && self.header.is_some() {
-            h -= GAP;
-        }
-        h
-    }
 }
 
 /// FNV-1a, so node ids stay the same from run to run.
@@ -485,34 +477,103 @@ fn stable_id(kind: &str, key: &str) -> String {
     format!("{h:016x}")
 }
 
-/// Rough card height for text wrapped at the card width.
-fn card_height(text: &str) -> i64 {
-    const CHARS_PER_LINE: usize = 44;
-    let mut lines = 0usize;
-    for para in text.split('\n') {
-        let visible = para.replace("**", "").replace("[[", "").replace("]]", "");
-        lines += visible.chars().count().div_ceil(CHARS_PER_LINE).max(1);
+/// Visible character count for one line after collapsing `[[target|alias]]`
+/// wikilinks to their displayed label and dropping Markdown delimiters.
+fn visible_markdown_len(line: &str) -> usize {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line.strip_prefix("# ").unwrap_or(line);
+    while let Some(start) = rest.find("[[") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        if let Some(end) = after.find("]]") {
+            let inner = &after[..end];
+            let shown = inner.split_once('|').map_or(inner, |(_, alias)| alias);
+            out.push_str(shown);
+            rest = &after[end + 2..];
+        } else {
+            out.push_str("[[");
+            rest = after;
+        }
     }
-    (40 + lines as i64 * 24).max(80)
+    out.push_str(rest);
+    out.replace("**", "").replace('*', "").chars().count()
 }
 
-fn note_card(n: &Note, extra: Option<String>) -> Card {
+/// Width-aware card height in canvas pixels.
+fn card_height_for_width(text: &str, width: i64) -> i64 {
+    let chars_per_line = ((width - 48).max(160) / 8) as usize;
+    let paras: Vec<&str> = text.split('\n').collect();
+    let mut lines = 0usize;
+    let mut headings = 0i64;
+    for para in &paras {
+        if para.starts_with("# ") {
+            headings += 1;
+        }
+        lines += visible_markdown_len(para).div_ceil(chars_per_line).max(1);
+    }
+    let para_gaps = (paras.len() as i64 - 1).max(0) * 6;
+    (44 + lines as i64 * 22 + headings * 10 + para_gaps).max(88)
+}
+
+fn note_card_with_width(n: &Note, width: i64, lines: Vec<String>, use_brief: bool) -> Card {
     let mut text = format!("**[[{}|{}]]**", n.id, n.title.replace(['[', ']', '|'], ""));
-    if !n.summary.is_empty() {
-        let _ = write!(text, "\n{}", n.summary);
+    let summary_text = if use_brief {
+        brief(&n.summary)
+    } else {
+        n.summary.clone()
+    };
+    if !summary_text.is_empty() {
+        let _ = write!(text, "\n{summary_text}");
     }
     if n.retired() || n.status == "draft" {
         let _ = write!(text, "\n*{}*", n.status);
     }
-    if let Some(e) = extra {
-        let _ = write!(text, "\n{e}");
+    for line in lines {
+        let _ = write!(text, "\n{line}");
     }
     Card {
         id: stable_id("note", &n.id),
-        height: card_height(&text),
+        height: card_height_for_width(&text, width),
         text,
         color: n.color().to_string(),
-        note: Some(n.id.clone()),
+    }
+}
+
+fn directory_card(
+    key: &str,
+    label: &str,
+    overview_rel_no_ext: Option<&str>,
+    color: &str,
+    items: &[&Note],
+    width: i64,
+) -> Card {
+    let heading = match overview_rel_no_ext {
+        Some(target) => format!("**[[{target}|{label}]]** ({})", items.len()),
+        None => format!("**{label}** ({})", items.len()),
+    };
+    let mut lines = vec![heading];
+    for n in items.iter().take(DIRECTORY_MAX_ITEMS) {
+        let clean = n.title.replace(['[', ']', '|'], "");
+        if n.retired() || n.status == "draft" {
+            lines.push(format!("- [[{}|{clean}]] *({})*", n.id, n.status));
+        } else {
+            lines.push(format!("- [[{}|{clean}]]", n.id));
+        }
+    }
+    if items.len() > DIRECTORY_MAX_ITEMS {
+        let rem = items.len() - DIRECTORY_MAX_ITEMS;
+        let tail = match overview_rel_no_ext {
+            Some(target) => format!("*+{rem} more in [[{target}|all {}]]*", items.len()),
+            None => format!("*+{rem} more*"),
+        };
+        lines.push(tail);
+    }
+    let text = lines.join("\n");
+    Card {
+        id: stable_id("dir", key),
+        height: card_height_for_width(&text, width),
+        text,
+        color: color.to_string(),
     }
 }
 
@@ -520,224 +581,380 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-fn build_canvas(notes: &[Note], project: &str) -> Canvas {
-    let by_id: HashMap<&str, &Note> = notes.iter().map(|n| (n.id.as_str(), n)).collect();
-    let features: Vec<&Note> = notes.iter().filter(|n| n.note_type == "feature").collect();
-    let feature_ids: BTreeSet<&str> = features.iter().map(|n| n.id.as_str()).collect();
+fn balanced_chunks<T: Clone>(items: &[T], max_per_row: usize) -> Vec<Vec<T>> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let rows = items.len().div_ceil(max_per_row.max(1));
+    let chunk_size = items.len().div_ceil(rows);
+    items.chunks(chunk_size).map(|c| c.to_vec()).collect()
+}
 
-    // Components and other notes that belong to a feature, by feature id.
-    let mut members: BTreeMap<String, Vec<&Note>> = BTreeMap::new();
-    let mut loose_components: BTreeMap<String, Vec<&Note>> = BTreeMap::new();
-    for n in notes.iter().filter(|n| n.note_type == "component") {
-        match n.feature.as_deref() {
-            Some(f) if feature_ids.contains(f) => members.entry(f.to_string()).or_default().push(n),
-            _ => loose_components
-                .entry(n.folder().to_string())
-                .or_default()
-                .push(n),
-        }
+fn row_span(count: usize, card_w: i64, gap: i64) -> i64 {
+    if count == 0 {
+        0
+    } else {
+        count as i64 * card_w + (count as i64 - 1) * gap
+    }
+}
+
+/// Lay out connected nodes into up to `MAX_LAYERS` dependency rows (with at
+/// most `MAX_ROW_CARDS` per row) plus trailing sorted standalone nodes.
+fn layout_layered_rows(
+    ids: &[String],
+    dag_edges: &[(FeaturePair, usize)],
+) -> (Vec<Vec<String>>, Vec<String>) {
+    let mut connected_set: BTreeSet<String> = BTreeSet::new();
+    let mut parents: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for ((a, b), _) in dag_edges {
+        connected_set.insert(a.clone());
+        connected_set.insert(b.clone());
+        parents.entry(b.clone()).or_default().push(a.clone());
+        children.entry(a.clone()).or_default().push(b.clone());
     }
 
-    let feature_edges = feature_dependencies(notes, &by_id, &feature_ids);
-    let mut feature_groups: Vec<Group> = Vec::new();
-    for f in &features {
-        let comps = members.get(&f.id).cloned().unwrap_or_default();
-        let mut uses: Vec<(&String, usize)> = feature_edges
-            .iter()
-            .filter(|((a, _), _)| *a == f.id)
-            .map(|((_, b), n)| (b, *n))
-            .collect();
-        uses.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-        let mut lines = Vec::new();
-        if !comps.is_empty() {
-            lines.push(plural(comps.len(), "component", "components"));
-        }
-        if !uses.is_empty() {
-            let names: Vec<String> = uses
-                .iter()
-                .filter_map(|(id, _)| by_id.get(id.as_str()))
-                .map(|n| n.title.clone())
-                .collect();
-            lines.push(format!("Uses: {}", names.join(", ")));
-        }
-        let extra = (!lines.is_empty()).then(|| lines.join("\n"));
-        let header = note_card(f, extra);
-        feature_groups.push(Group {
-            id: stable_id("group", &f.id),
-            label: f.title.clone(),
-            color: type_color("feature").to_string(),
-            header: Some(header),
-            cards: comps.iter().map(|c| note_card(c, None)).collect(),
-            cols: GROUP_COLS,
-        });
-    }
-    for (folder, comps) in &loose_components {
-        feature_groups.push(Group {
-            id: stable_id("group", folder),
-            label: format!("{folder} (no feature note)"),
-            color: type_color("component").to_string(),
-            header: None,
-            cards: comps.iter().map(|c| note_card(c, None)).collect(),
-            cols: GROUP_COLS,
-        });
-    }
-
-    // Cross-cutting notes: one group per type, with the features each touches.
-    let mut side_groups: Vec<Group> = Vec::new();
-    for (folder, t) in TYPE_FOLDERS {
-        if matches!(*t, "feature" | "component") {
-            continue;
-        }
-        let of_type: Vec<&Note> = notes
-            .iter()
-            .filter(|n| n.note_type == *t && !n.id.starts_with("references/imported/"))
-            .collect();
-        if of_type.is_empty() {
-            continue;
-        }
-        let mut cards: Vec<Card> = Vec::new();
-        let mut sorted = of_type.clone();
-        if *t == "decision" {
-            sorted.sort_by(|a, b| b.date.cmp(&a.date).then(a.id.cmp(&b.id)));
-        }
-        for n in sorted {
-            let touched: BTreeSet<String> = n
-                .links
-                .iter()
-                .filter_map(|(_, target)| by_id.get(target.as_str()))
-                .filter_map(|t| t.feature.clone())
-                .filter(|f| feature_ids.contains(f.as_str()))
-                .collect();
-            let extra = (!touched.is_empty()).then(|| {
-                let names: Vec<String> = touched
-                    .iter()
-                    .filter_map(|f| by_id.get(f.as_str()))
-                    .map(|f| f.title.clone())
-                    .collect();
-                format!("Features: {}", names.join(", "))
-            });
-            cards.push(note_card(n, extra));
-        }
-        side_groups.push(Group {
-            id: stable_id("group", folder),
-            label: title_case(folder),
-            color: type_color(t).to_string(),
-            header: None,
-            cards,
-            cols: SIDE_COLS,
-        });
-    }
-
-    // Header card with the legend.
-    let legend: Vec<String> = TYPE_FOLDERS
+    let mut standalone: Vec<String> = ids
         .iter()
-        .filter(|(_, t)| notes.iter().any(|n| n.note_type == *t))
-        .map(|(f, _)| title_case(f))
+        .filter(|id| !connected_set.contains(*id))
+        .cloned()
         .collect();
-    let header_text = format!(
-        "# {project} map\nEach box is a feature and the components that belong to it. Arrows point from a feature to the features it uses most; each feature card lists them all. Card colors match the note type: {}. Gray cards no longer apply.\n{GENERATED_MARKER} from the notes' link properties. Moving cards is fine, but the next run puts them back.",
-        legend.join(", ")
-    );
+    standalone.sort();
+    if connected_set.is_empty() {
+        return (Vec::new(), standalone);
+    }
+
+    fn compute_depth(
+        u: &str,
+        parents: &BTreeMap<String, Vec<String>>,
+        memo: &mut HashMap<String, usize>,
+    ) -> usize {
+        if let Some(&d) = memo.get(u) {
+            return d;
+        }
+        let d = match parents.get(u) {
+            Some(ps) if !ps.is_empty() => {
+                1 + ps
+                    .iter()
+                    .map(|p| compute_depth(p, parents, memo))
+                    .max()
+                    .unwrap_or(0)
+            }
+            _ => 0,
+        };
+        memo.insert(u.to_string(), d);
+        d
+    }
+
+    let mut memo = HashMap::new();
+    for u in &connected_set {
+        compute_depth(u, &parents, &mut memo);
+    }
+    let max_d = memo.values().copied().max().unwrap_or(0);
+    let mut by_layer: Vec<Vec<String>> = vec![Vec::new(); max_d + 1];
+    for u in &connected_set {
+        let is_sink = children.get(u).is_none_or(Vec::is_empty)
+            && parents.get(u).is_some_and(|p| !p.is_empty());
+        let l = if is_sink { max_d } else { memo[u] };
+        by_layer[l].push(u.clone());
+    }
+    let mut layers: Vec<Vec<String>> = by_layer.into_iter().filter(|l| !l.is_empty()).collect();
+    for layer in &mut layers {
+        layer.sort();
+    }
+
+    // Compact excess layers down to `MAX_LAYERS`, preferring interior pairs
+    // so source and sink bands remain clean when possible.
+    while layers.len() > MAX_LAYERS {
+        let candidate = (0..layers.len() - 1)
+            .filter(|&i| layers[i].len() + layers[i + 1].len() <= MAX_ROW_CARDS)
+            .min_by_key(|&i| {
+                let touches_boundary = i == 0 || i + 2 == layers.len();
+                let combined = layers[i].len() + layers[i + 1].len();
+                (touches_boundary, combined, i)
+            });
+        let Some(idx) = candidate else {
+            break;
+        };
+        let mut next = layers.remove(idx + 1);
+        layers[idx].append(&mut next);
+        layers[idx].sort();
+    }
+
+    // Order each row respecting intra-row edges (left-to-right) and adjacent-row barycenters.
+    let mut row_of: HashMap<String, usize> = HashMap::new();
+    let mut col_of: HashMap<String, usize> = HashMap::new();
+    for (r, row) in layers.iter().enumerate() {
+        for (c, u) in row.iter().enumerate() {
+            row_of.insert(u.clone(), r);
+            col_of.insert(u.clone(), c);
+        }
+    }
+
+    for sweep in 0..2 {
+        let indices: Vec<usize> = if sweep % 2 == 0 {
+            (0..layers.len()).collect()
+        } else {
+            (0..layers.len()).rev().collect()
+        };
+        for r in indices {
+            let row_nodes = &layers[r];
+            let in_row: BTreeSet<&str> = row_nodes.iter().map(String::as_str).collect();
+            let mut intra_adj: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+            let mut indeg: BTreeMap<&str, usize> =
+                row_nodes.iter().map(|u| (u.as_str(), 0)).collect();
+            for ((a, b), _) in dag_edges {
+                if in_row.contains(a.as_str()) && in_row.contains(b.as_str()) {
+                    intra_adj.entry(a.as_str()).or_default().push(b.as_str());
+                    *indeg.entry(b.as_str()).or_default() += 1;
+                }
+            }
+            let barycenter = |u: &str| -> i64 {
+                let mut sum = 0i64;
+                let mut cnt = 0i64;
+                let neighbors = if sweep % 2 == 0 {
+                    parents.get(u)
+                } else {
+                    children.get(u)
+                };
+                if let Some(ns) = neighbors {
+                    for nb in ns {
+                        if let Some(&nr) = row_of.get(nb)
+                            && nr != r
+                            && let Some(&nc) = col_of.get(nb)
+                        {
+                            sum += (nc as i64) * 100;
+                            cnt += 1;
+                        }
+                    }
+                }
+                if cnt > 0 {
+                    sum / cnt
+                } else {
+                    (col_of.get(u).copied().unwrap_or(0) as i64) * 100
+                }
+            };
+            let mut ordered = Vec::with_capacity(row_nodes.len());
+            let mut ready: Vec<&str> = indeg
+                .iter()
+                .filter_map(|(&u, &d)| (d == 0).then_some(u))
+                .collect();
+            while !ready.is_empty() {
+                ready.sort_by(|a, b| barycenter(a).cmp(&barycenter(b)).then_with(|| a.cmp(b)));
+                let u = ready.remove(0);
+                ordered.push(u.to_string());
+                if let Some(nexts) = intra_adj.get(u) {
+                    for &v in nexts {
+                        if let Some(d) = indeg.get_mut(v) {
+                            *d -= 1;
+                            if *d == 0 {
+                                ready.push(v);
+                            }
+                        }
+                    }
+                }
+            }
+            if ordered.len() == row_nodes.len() {
+                layers[r] = ordered;
+                for (c, u) in layers[r].iter().enumerate() {
+                    col_of.insert(u.clone(), c);
+                }
+            }
+        }
+    }
+
+    let mut rows = Vec::new();
+    for layer in layers {
+        rows.extend(balanced_chunks(&layer, MAX_ROW_CARDS));
+    }
+    (rows, standalone)
+}
+
+fn edge_sides(from_pos: (usize, usize), to_pos: (usize, usize)) -> (&'static str, &'static str) {
+    let (fr, fc) = from_pos;
+    let (tr, tc) = to_pos;
+    if tr > fr {
+        ("bottom", "top")
+    } else if tr == fr && tc == fc + 1 {
+        ("right", "left")
+    } else if tr == fr && fc == tc + 1 {
+        ("left", "right")
+    } else if tr == fr {
+        ("bottom", "bottom")
+    } else {
+        ("right", "right")
+    }
+}
+
+struct LayeredCanvasSpec<'a> {
+    header_key: &'a str,
+    header_text: String,
+    primary_label: &'a str,
+    primary_color: &'a str,
+    primary_cards: HashMap<String, Card>,
+    primary_rows: &'a [Vec<String>],
+    primary_standalone: &'a [String],
+    primary_edges: &'a [(FeaturePair, usize)],
+    primary_w: i64,
+    primary_col_gap: i64,
+    primary_layer_gap: i64,
+    primary_row_gap: i64,
+    edge_color: &'a str,
+    secondary: Option<(&'a str, &'a str, Vec<Card>)>,
+}
+
+fn place_layered_canvas(spec: LayeredCanvasSpec<'_>) -> Canvas {
+    let standalone_rows = balanced_chunks(spec.primary_standalone, MAX_ROW_CARDS);
+    let max_primary_cols = spec
+        .primary_rows
+        .iter()
+        .chain(standalone_rows.iter())
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0);
+    let primary_inner_w = row_span(max_primary_cols, spec.primary_w, spec.primary_col_gap);
+
+    let secondary_rows = spec
+        .secondary
+        .as_ref()
+        .map(|(_, _, cards)| balanced_chunks(cards, MAX_ROW_CARDS))
+        .unwrap_or_default();
+    let max_sec_cols = secondary_rows.iter().map(Vec::len).max().unwrap_or(0);
+    let sec_inner_w = row_span(max_sec_cols, DIR_W, DIR_COL_GAP);
+
+    let content_w = primary_inner_w.max(sec_inner_w).max(760);
+    let group_w = content_w + GROUP_PAD * 2;
+    let header_h = card_height_for_width(&spec.header_text, group_w);
 
     let mut nodes: Vec<Value> = Vec::new();
-    let mut centers: HashMap<String, (i64, i64)> = HashMap::new();
-    let header_w = (CARD_W + GAP) * 4;
-    let header_h = card_height(&header_text) + 20;
     nodes.push(json!({
-        "id": stable_id("header", project),
+        "id": stable_id("header", spec.header_key),
         "type": "text",
-        "text": header_text,
-        "x": 0, "y": 0, "width": header_w, "height": header_h,
+        "text": spec.header_text,
+        "x": 0, "y": 0, "width": group_w, "height": header_h,
     }));
-    let top = header_h + GAP * 2;
 
-    let place = |groups: &[Group],
-                 columns: usize,
-                 x0: i64,
-                 nodes: &mut Vec<Value>,
-                 centers: &mut HashMap<String, (i64, i64)>|
-     -> i64 {
-        if groups.is_empty() {
-            return x0;
+    let mut cursor_y = header_h + SECTION_GAP;
+    let mut note_grid_pos: HashMap<String, (usize, usize)> = HashMap::new();
+
+    if !spec.primary_rows.is_empty() || !standalone_rows.is_empty() {
+        let mut all_rows: Vec<(Vec<String>, bool)> = spec
+            .primary_rows
+            .iter()
+            .map(|r| (r.clone(), false))
+            .collect();
+        for sr in &standalone_rows {
+            all_rows.push((sr.clone(), true));
         }
-        let width = groups[0].width();
-        let mut col_y = vec![top; columns.max(1)];
-        for g in groups {
-            let (col, _) = col_y
+        let mut row_heights = Vec::with_capacity(all_rows.len());
+        for (row, _) in &all_rows {
+            let h = row
                 .iter()
-                .enumerate()
-                .min_by_key(|(i, y)| (**y, *i))
-                .unwrap_or((0, &top));
-            let gx = x0 + col as i64 * (width + GAP * 2);
-            let gy = col_y[col];
-            let gh = g.height();
-            nodes.push(json!({
-                "id": g.id, "type": "group", "label": g.label, "color": g.color,
-                "x": gx, "y": gy, "width": g.width(), "height": gh,
-            }));
-            let mut y = gy + PAD;
-            if let Some(h) = &g.header {
-                let w = g.width() - PAD * 2;
-                push_card(nodes, centers, h, gx + PAD, y, w);
-                y += h.height + GAP;
-            }
-            for row in g.rows() {
-                let row_h = row.iter().map(|c| c.height).max().unwrap_or(0);
-                for (i, c) in row.iter().enumerate() {
-                    let cx = gx + PAD + i as i64 * (CARD_W + GAP);
-                    push_card(
-                        nodes,
-                        centers,
-                        &Card {
-                            height: row_h,
-                            ..c.clone()
-                        },
-                        cx,
-                        y,
-                        CARD_W,
-                    );
-                }
-                y += row_h + GAP;
-            }
-            col_y[col] = gy + gh + GAP * 2;
+                .filter_map(|id| spec.primary_cards.get(id))
+                .map(|c| c.height)
+                .max()
+                .unwrap_or(88);
+            row_heights.push(h);
         }
-        let used = col_y.iter().filter(|y| **y > top).count().max(1) as i64;
-        x0 + used * (width + GAP * 2)
-    };
+        let mut inner_h: i64 = row_heights.iter().sum();
+        for i in 0..all_rows.len().saturating_sub(1) {
+            let gap = if !all_rows[i].1 && !all_rows[i + 1].1 {
+                spec.primary_layer_gap
+            } else {
+                spec.primary_row_gap
+            };
+            inner_h += gap;
+        }
+        let group_h = GROUP_PAD * 2 + inner_h;
+        nodes.push(json!({
+            "id": stable_id("group", spec.primary_label),
+            "type": "group",
+            "label": spec.primary_label,
+            "color": spec.primary_color,
+            "x": 0, "y": cursor_y, "width": group_w, "height": group_h,
+        }));
 
-    let columns = FEATURE_COLUMNS.min(feature_groups.len().max(1));
-    let side_x = place(&feature_groups, columns, 0, &mut nodes, &mut centers);
-    let side_columns = if side_groups.len() > 3 { 2 } else { 1 };
-    place(
-        &side_groups,
-        side_columns,
-        side_x + GAP * 2,
-        &mut nodes,
-        &mut centers,
-    );
+        let mut y = cursor_y + GROUP_PAD;
+        for (r_idx, ((row, is_standalone), &row_h)) in
+            all_rows.iter().zip(row_heights.iter()).enumerate()
+        {
+            let span = row_span(row.len(), spec.primary_w, spec.primary_col_gap);
+            let row_x0 = GROUP_PAD + (content_w - span) / 2;
+            for (c_idx, id) in row.iter().enumerate() {
+                if let Some(card) = spec.primary_cards.get(id) {
+                    let cx = row_x0 + c_idx as i64 * (spec.primary_w + spec.primary_col_gap);
+                    nodes.push(json!({
+                        "id": card.id,
+                        "type": "text",
+                        "text": card.text,
+                        "color": card.color,
+                        "x": cx, "y": y, "width": spec.primary_w, "height": row_h,
+                    }));
+                    note_grid_pos.insert(id.clone(), (r_idx, c_idx));
+                }
+            }
+            if r_idx + 1 < all_rows.len() {
+                let gap = if !is_standalone && !all_rows[r_idx + 1].1 {
+                    spec.primary_layer_gap
+                } else {
+                    spec.primary_row_gap
+                };
+                y += row_h + gap;
+            }
+        }
+        cursor_y += group_h + SECTION_GAP;
+    }
+
+    if let Some((sec_label, sec_color, _)) = &spec.secondary
+        && !secondary_rows.is_empty()
+    {
+        let row_heights: Vec<i64> = secondary_rows
+            .iter()
+            .map(|row| row.iter().map(|c| c.height).max().unwrap_or(88))
+            .collect();
+        let inner_h: i64 = row_heights.iter().sum::<i64>()
+            + DIR_ROW_GAP * (secondary_rows.len() as i64 - 1).max(0);
+        let group_h = GROUP_PAD * 2 + inner_h;
+        nodes.push(json!({
+            "id": stable_id("group", sec_label),
+            "type": "group",
+            "label": sec_label,
+            "color": sec_color,
+            "x": 0, "y": cursor_y, "width": group_w, "height": group_h,
+        }));
+        let mut y = cursor_y + GROUP_PAD;
+        for (row, &row_h) in secondary_rows.iter().zip(row_heights.iter()) {
+            let span = row_span(row.len(), DIR_W, DIR_COL_GAP);
+            let row_x0 = GROUP_PAD + (content_w - span) / 2;
+            for (c_idx, card) in row.iter().enumerate() {
+                let cx = row_x0 + c_idx as i64 * (DIR_W + DIR_COL_GAP);
+                nodes.push(json!({
+                    "id": card.id,
+                    "type": "text",
+                    "text": card.text,
+                    "color": card.color,
+                    "x": cx, "y": y, "width": DIR_W, "height": row_h,
+                }));
+            }
+            y += row_h + DIR_ROW_GAP;
+        }
+    }
 
     let mut edges: Vec<Value> = Vec::new();
-    for ((a, b), count) in &strongest_edges(&feature_edges) {
-        let (Some(&(ax, ay)), Some(&(bx, by))) = (
-            centers.get(&stable_id("note", a)),
-            centers.get(&stable_id("note", b)),
-        ) else {
+    for ((a, b), _) in spec.primary_edges {
+        let (Some(&pos_a), Some(&pos_b)) = (note_grid_pos.get(a), note_grid_pos.get(b)) else {
             continue;
         };
-        let (from_side, to_side) = sides(ax, ay, bx, by);
-        let mut e = json!({
+        let (from_side, to_side) = edge_sides(pos_a, pos_b);
+        edges.push(json!({
             "id": stable_id("edge", &format!("{a}>{b}")),
             "fromNode": stable_id("note", a),
             "fromSide": from_side,
             "toNode": stable_id("note", b),
             "toSide": to_side,
             "toEnd": "arrow",
-            "color": type_color("feature"),
-        });
-        if *count > 1 {
-            e["label"] = json!(format!("{count} links"));
-        }
-        edges.push(e);
+            "color": spec.edge_color,
+        }));
     }
 
     let cards = nodes.iter().filter(|n| n["type"] == "text").count() - 1;
@@ -752,33 +969,373 @@ fn build_canvas(notes: &[Note], project: &str) -> Canvas {
     }
 }
 
-/// A link between two features, from the first to the second.
-type FeaturePair = (String, String);
-
-/// How many links run from each feature's notes to another feature's notes,
-/// from `depends_on` and (reversed) `used_by` properties.
-fn feature_dependencies(
+fn build_directory_cards(
     notes: &[Note],
-    by_id: &HashMap<&str, &Note>,
-    feature_ids: &BTreeSet<&str>,
-) -> BTreeMap<(String, String), usize> {
-    let owner = |id: &str| -> Option<String> {
+    overview_keys: Option<&BTreeSet<String>>,
+    filter_ids: Option<&BTreeSet<String>>,
+) -> Vec<Card> {
+    let mut cards = Vec::new();
+    for (folder, t) in TYPE_FOLDERS {
+        if matches!(*t, "feature" | "component") {
+            continue;
+        }
+        let mut sorted: Vec<&Note> = notes
+            .iter()
+            .filter(|n| n.note_type == *t && !n.id.starts_with("references/imported/"))
+            .filter(|n| filter_ids.is_none_or(|allowed| allowed.contains(&n.id)))
+            .collect();
+        if sorted.is_empty() {
+            continue;
+        }
+        if *t == "decision" {
+            sorted.sort_by(|a, b| b.date.cmp(&a.date).then(a.id.cmp(&b.id)));
+        }
+        let ov_path = format!("{folder}/{OVERVIEW_FILE}");
+        let ov_link = overview_keys
+            .filter(|keys| keys.contains(&ov_path))
+            .map(|_| format!("{folder}/_overview"));
+        cards.push(directory_card(
+            folder,
+            &title_case(folder),
+            ov_link.as_deref(),
+            type_color(t),
+            &sorted,
+            DIR_W,
+        ));
+    }
+    cards
+}
+
+fn feature_subcanvas_path(feature_id: &str) -> String {
+    let slug = feature_id.strip_prefix("features/").unwrap_or(feature_id);
+    format!("components/{slug}/{MAP_FILE}")
+}
+
+type NoteGroups<'a> = (
+    BTreeMap<String, Vec<&'a Note>>,
+    BTreeMap<String, Vec<&'a Note>>,
+);
+
+fn group_feature_components<'a>(notes: &'a [Note], feature_ids: &BTreeSet<&str>) -> NoteGroups<'a> {
+    let mut members: BTreeMap<String, Vec<&Note>> = BTreeMap::new();
+    let mut loose: BTreeMap<String, Vec<&Note>> = BTreeMap::new();
+    for n in notes.iter().filter(|n| n.note_type == "component") {
+        match n.feature.as_deref() {
+            Some(f) if feature_ids.contains(f) => members.entry(f.to_string()).or_default().push(n),
+            _ => loose.entry(n.folder().to_string()).or_default().push(n),
+        }
+    }
+    (members, loose)
+}
+
+fn build_project_canvas(
+    notes: &[Note],
+    project: &str,
+    feature_map_keys: &BTreeSet<String>,
+    overview_keys: &BTreeSet<String>,
+) -> Canvas {
+    let by_id: HashMap<&str, &Note> = notes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let features: Vec<&Note> = notes.iter().filter(|n| n.note_type == "feature").collect();
+    let feature_ids: BTreeSet<&str> = features.iter().map(|n| n.id.as_str()).collect();
+    let (members, loose_components) = group_feature_components(notes, &feature_ids);
+
+    let feature_edges = pair_dependencies(notes.iter(), |id| {
         by_id
             .get(id)
-            .and_then(|t| t.feature.clone())
-            .filter(|f| feature_ids.contains(f.as_str()))
+            .and_then(|t| t.feature.as_deref())
+            .filter(|f| feature_ids.contains(f))
+            .map(str::to_string)
+    });
+    let dag_edges = strongest_edges(&feature_edges, features.len());
+
+    let mut primary_cards: HashMap<String, Card> = HashMap::new();
+    let mut primary_ids: Vec<String> = Vec::new();
+    for f in &features {
+        let comps = members.get(&f.id).cloned().unwrap_or_default();
+        let mut uses: Vec<(&String, usize)> = feature_edges
+            .iter()
+            .filter(|((a, _), _)| *a == f.id)
+            .map(|((_, b), n)| (b, *n))
+            .collect();
+        uses.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+
+        let mut extra = Vec::new();
+        if comps.len() == 1 {
+            let c = comps[0];
+            let clean = c.title.replace(['[', ']', '|'], "");
+            extra.push(format!("1 component: [[{}|{clean}]]", c.id));
+        } else if !comps.is_empty() {
+            let mut parts = vec![plural(comps.len(), "component", "components")];
+            let sub = feature_subcanvas_path(&f.id);
+            if feature_map_keys.contains(&sub) {
+                parts.push(format!("[[{sub}|Component map]]"));
+            }
+            let slug = f.id.strip_prefix("features/").unwrap_or(&f.id);
+            let ov = format!("components/{slug}/{OVERVIEW_FILE}");
+            if overview_keys.contains(&ov) {
+                parts.push(format!("[[components/{slug}/_overview|Overview]]"));
+            }
+            extra.push(parts.join(" · "));
+        }
+        if !uses.is_empty() {
+            let names: Vec<String> = uses
+                .iter()
+                .filter_map(|(id, _)| by_id.get(id.as_str()))
+                .map(|n| n.title.clone())
+                .collect();
+            extra.push(format!("Uses: {}", names.join(", ")));
+        }
+        primary_cards.insert(
+            f.id.clone(),
+            note_card_with_width(f, FEATURE_W, extra, true),
+        );
+        primary_ids.push(f.id.clone());
+    }
+
+    for (folder, comps) in &loose_components {
+        let label = if folder.is_empty() {
+            "Unassigned components".to_string()
+        } else {
+            format!("{} (no feature note)", title_case(folder))
+        };
+        let key = format!("loose:{folder}");
+        let mut lines = vec![format!("**{label}**")];
+        let mut parts = vec![plural(comps.len(), "component", "components")];
+        if !folder.is_empty() {
+            let sub = format!("{folder}/{MAP_FILE}");
+            if feature_map_keys.contains(&sub) {
+                parts.push(format!("[[{sub}|Component map]]"));
+            }
+            let ov = format!("{folder}/{OVERVIEW_FILE}");
+            if overview_keys.contains(&ov) {
+                parts.push(format!("[[{folder}/_overview|Overview]]"));
+            }
+        }
+        lines.push(parts.join(" · "));
+        let text = lines.join("\n");
+        primary_cards.insert(
+            key.clone(),
+            Card {
+                id: stable_id("loose", folder),
+                height: card_height_for_width(&text, FEATURE_W),
+                text,
+                color: type_color("component").to_string(),
+            },
+        );
+        primary_ids.push(key);
+    }
+
+    let (rows, standalone) = layout_layered_rows(&primary_ids, &dag_edges);
+    let dir_cards = build_directory_cards(notes, Some(overview_keys), None);
+
+    let legend: Vec<String> = TYPE_FOLDERS
+        .iter()
+        .filter(|(_, t)| *t != "component" && notes.iter().any(|n| n.note_type == *t))
+        .map(|(f, _)| title_case(f))
+        .collect();
+    let header_text = format!(
+        "# {project} map\nTop rows flow from higher-level features down toward core foundations; arrows point from a feature to its primary dependencies. Features with two or more components link to their own component map. Colors: {} (gray cards are retired).\n*{GENERATED_MARKER} from note links.*",
+        legend.join(", ")
+    );
+
+    let secondary =
+        (!dir_cards.is_empty()).then_some(("Cross-cutting & reference", "#64748b", dir_cards));
+
+    place_layered_canvas(LayeredCanvasSpec {
+        header_key: project,
+        header_text,
+        primary_label: "Features",
+        primary_color: type_color("feature"),
+        primary_cards,
+        primary_rows: &rows,
+        primary_standalone: &standalone,
+        primary_edges: &dag_edges,
+        primary_w: FEATURE_W,
+        primary_col_gap: COL_GAP,
+        primary_layer_gap: LAYER_GAP,
+        primary_row_gap: ROW_GAP,
+        edge_color: type_color("feature"),
+        secondary,
+    })
+}
+
+fn build_feature_canvases(notes: &[Note]) -> BTreeMap<String, Canvas> {
+    let by_id: HashMap<&str, &Note> = notes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let features: Vec<&Note> = notes.iter().filter(|n| n.note_type == "feature").collect();
+    let feature_ids: BTreeSet<&str> = features.iter().map(|n| n.id.as_str()).collect();
+    let (members, loose_components) = group_feature_components(notes, &feature_ids);
+
+    let build_one = |canvas_rel: &str,
+                     title: &str,
+                     summary: &str,
+                     feature_note_id: Option<&str>,
+                     overview_no_ext: Option<&str>,
+                     comps: &[&Note]|
+     -> Canvas {
+        let comp_ids: BTreeSet<&str> = comps.iter().map(|c| c.id.as_str()).collect();
+        let comp_edges = pair_dependencies(comps.iter().copied(), |id| {
+            comp_ids.contains(id).then(|| id.to_string())
+        });
+        let dag_edges = strongest_edges(&comp_edges, comps.len());
+
+        let mut cards: HashMap<String, Card> = HashMap::new();
+        let mut ids: Vec<String> = Vec::with_capacity(comps.len());
+        for c in comps {
+            let mut ext_targets: BTreeSet<String> = BTreeSet::new();
+            for (key, target) in &c.links {
+                if !matches!(key.as_str(), "depends_on" | "implements")
+                    || comp_ids.contains(target.as_str())
+                {
+                    continue;
+                }
+                if let Some(t) = by_id.get(target.as_str()) {
+                    if let Some(f) = &t.feature
+                        && feature_note_id != Some(f.as_str())
+                        && let Some(fn_note) = by_id.get(f.as_str())
+                    {
+                        ext_targets.insert(fn_note.title.clone());
+                        continue;
+                    }
+                    ext_targets.insert(t.title.clone());
+                }
+            }
+            let mut lines = Vec::new();
+            if !ext_targets.is_empty() {
+                let names: Vec<String> = ext_targets.into_iter().take(4).collect();
+                lines.push(format!("External: {}", names.join(", ")));
+            }
+            cards.insert(c.id.clone(), note_card_with_width(c, COMP_W, lines, true));
+            ids.push(c.id.clone());
+        }
+
+        let (rows, standalone) = layout_layered_rows(&ids, &dag_edges);
+
+        // Non-feature/component notes linked directly to or from this feature or its components.
+        let mut scope_ids: BTreeSet<&str> = comp_ids.clone();
+        if let Some(fid) = feature_note_id {
+            scope_ids.insert(fid);
+        }
+        let mut related_ids: BTreeSet<String> = BTreeSet::new();
+        for n in notes {
+            if matches!(n.note_type.as_str(), "feature" | "component") {
+                continue;
+            }
+            let touches = n
+                .links
+                .iter()
+                .any(|(_, tgt)| scope_ids.contains(tgt.as_str()));
+            if touches {
+                related_ids.insert(n.id.clone());
+            }
+        }
+        for sid in &scope_ids {
+            if let Some(src) = by_id.get(sid) {
+                for (_, tgt) in &src.links {
+                    if let Some(t) = by_id.get(tgt.as_str())
+                        && !matches!(t.note_type.as_str(), "feature" | "component")
+                    {
+                        related_ids.insert(t.id.clone());
+                    }
+                }
+            }
+        }
+        let related_cards = if related_ids.is_empty() {
+            Vec::new()
+        } else {
+            build_directory_cards(notes, None, Some(&related_ids))
+        };
+
+        let mut nav = vec![format!("[[{MAP_FILE}|← Project map]]")];
+        if let Some(fid) = feature_note_id {
+            nav.push(format!("[[{fid}|Feature note]]"));
+        }
+        if let Some(ov) = overview_no_ext {
+            nav.push(format!("[[{ov}|Table overview]]"));
+        }
+        let mut header_lines = vec![format!("# {title}")];
+        if !summary.is_empty() {
+            header_lines.push(summary.to_string());
+        }
+        header_lines.push(nav.join(" · "));
+        header_lines.push(format!("*{GENERATED_MARKER}.*"));
+
+        place_layered_canvas(LayeredCanvasSpec {
+            header_key: canvas_rel,
+            header_text: header_lines.join("\n"),
+            primary_label: "Components",
+            primary_color: type_color("component"),
+            primary_cards: cards,
+            primary_rows: &rows,
+            primary_standalone: &standalone,
+            primary_edges: &dag_edges,
+            primary_w: COMP_W,
+            primary_col_gap: 100,
+            primary_layer_gap: 140,
+            primary_row_gap: 50,
+            edge_color: type_color("component"),
+            secondary: (!related_cards.is_empty()).then_some((
+                "Related notes",
+                "#64748b",
+                related_cards,
+            )),
+        })
     };
-    let mut out: BTreeMap<(String, String), usize> = BTreeMap::new();
+
+    let mut out = BTreeMap::new();
+    for f in &features {
+        let Some(comps) = members.get(&f.id) else {
+            continue;
+        };
+        if comps.len() < OVERVIEW_MIN_NOTES {
+            continue;
+        }
+        let canvas_rel = feature_subcanvas_path(&f.id);
+        let slug = f.id.strip_prefix("features/").unwrap_or(&f.id);
+        let ov_no_ext = format!("components/{slug}/_overview");
+        out.insert(
+            canvas_rel.clone(),
+            build_one(
+                &canvas_rel,
+                &f.title,
+                &f.summary,
+                Some(&f.id),
+                Some(&ov_no_ext),
+                comps,
+            ),
+        );
+    }
+    for (folder, comps) in &loose_components {
+        if folder.is_empty() || comps.len() < OVERVIEW_MIN_NOTES {
+            continue;
+        }
+        let canvas_rel = format!("{folder}/{MAP_FILE}");
+        let ov_no_ext = format!("{folder}/_overview");
+        let title = format!("{} components", title_case(folder));
+        out.insert(
+            canvas_rel.clone(),
+            build_one(&canvas_rel, &title, "", None, Some(&ov_no_ext), comps),
+        );
+    }
+    out
+}
+
+/// A link between two nodes, from the first to the second.
+type FeaturePair = (String, String);
+
+/// How many links run between owners from `depends_on` and reversed `used_by`.
+fn pair_dependencies<'a>(
+    notes: impl IntoIterator<Item = &'a Note>,
+    owner_of: impl Fn(&str) -> Option<String>,
+) -> BTreeMap<FeaturePair, usize> {
+    let mut out: BTreeMap<FeaturePair, usize> = BTreeMap::new();
     for n in notes {
-        let Some(from) = n
-            .feature
-            .clone()
-            .filter(|f| feature_ids.contains(f.as_str()))
-        else {
+        let Some(from) = owner_of(&n.id) else {
             continue;
         };
         for (key, target) in &n.links {
-            let Some(other) = owner(target) else { continue };
+            let Some(other) = owner_of(target) else {
+                continue;
+            };
             let (a, b) = match key.as_str() {
                 "depends_on" => (from.clone(), other),
                 "used_by" => (other, from.clone()),
@@ -792,55 +1349,67 @@ fn feature_dependencies(
     out
 }
 
-/// The arrows worth drawing: each feature's strongest few dependencies.
-fn strongest_edges(all: &BTreeMap<(String, String), usize>) -> Vec<((String, String), usize)> {
-    let mut by_source: BTreeMap<&str, Vec<(&FeaturePair, usize)>> = BTreeMap::new();
-    for (k, v) in all {
-        by_source.entry(k.0.as_str()).or_default().push((k, *v));
-    }
-    let mut out = Vec::new();
-    for (_, mut list) in by_source {
-        list.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-        for (k, v) in list.into_iter().take(ARROWS_PER_FEATURE) {
-            if v >= ARROW_MIN_LINKS || all.len() <= ARROWS_PER_FEATURE * 2 {
-                out.push((k.clone(), v));
+fn is_reachable(adj: &HashMap<&str, Vec<&str>>, start: &str, goal: &str) -> bool {
+    let mut seen: HashSet<&str> = HashSet::from([start]);
+    let mut stack = vec![start];
+    while let Some(u) = stack.pop() {
+        if u == goal {
+            return true;
+        }
+        if let Some(nexts) = adj.get(u) {
+            for &v in nexts {
+                if seen.insert(v) {
+                    stack.push(v);
+                }
             }
         }
     }
-    out.sort();
-    out
+    false
 }
 
-fn push_card(
-    nodes: &mut Vec<Value>,
-    centers: &mut HashMap<String, (i64, i64)>,
-    c: &Card,
-    x: i64,
-    y: i64,
-    w: i64,
-) {
-    nodes.push(json!({
-        "id": c.id, "type": "text", "text": c.text, "color": c.color,
-        "x": x, "y": y, "width": w, "height": c.height,
-    }));
-    if c.note.is_some() {
-        centers.insert(c.id.clone(), (x + w / 2, y + c.height / 2));
-    }
-}
-
-fn sides(ax: i64, ay: i64, bx: i64, by: i64) -> (&'static str, &'static str) {
-    let (dx, dy) = (bx - ax, by - ay);
-    if dx.abs() >= dy.abs() {
-        if dx >= 0 {
-            ("right", "left")
-        } else {
-            ("left", "right")
+/// The arrows worth drawing: resolved mutual pairs, capped per source, filtered
+/// to a cycle-free weighted DAG.
+fn strongest_edges(
+    all: &BTreeMap<FeaturePair, usize>,
+    node_count: usize,
+) -> Vec<(FeaturePair, usize)> {
+    let mut directed: BTreeMap<&FeaturePair, usize> = BTreeMap::new();
+    for (k, &v) in all {
+        if let Some(&rev) = all.get(&(k.1.clone(), k.0.clone()))
+            && (rev > v || (rev == v && k.1 < k.0))
+        {
+            continue;
         }
-    } else if dy >= 0 {
-        ("bottom", "top")
-    } else {
-        ("top", "bottom")
+        directed.insert(k, v);
     }
+
+    let max_per_source = if node_count > 8 { 2 } else { 3 };
+    let mut by_source: BTreeMap<&str, Vec<(&FeaturePair, usize)>> = BTreeMap::new();
+    for (k, v) in &directed {
+        by_source.entry(k.0.as_str()).or_default().push((k, *v));
+    }
+
+    let mut candidates = Vec::new();
+    for (_, mut list) in by_source {
+        list.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        for (k, v) in list.into_iter().take(max_per_source) {
+            if v >= 2 || directed.len() <= 6 {
+                candidates.push((k.clone(), v));
+            }
+        }
+    }
+
+    candidates.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let mut adj: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut dag = Vec::new();
+    for (k, v) in &candidates {
+        if !is_reachable(&adj, &k.1, &k.0) {
+            adj.entry(k.0.as_str()).or_default().push(k.1.as_str());
+            dag.push((k.clone(), *v));
+        }
+    }
+    dag.sort();
+    dag
 }
 
 fn title_case(s: &str) -> String {
@@ -922,7 +1491,10 @@ fn stamp_generated(text: &str) -> String {
     format!("---\n{front}\ngenerated: true\ngenerated_hash: \"{hash}\"\n---\n{body}")
 }
 
-fn build_overviews(notes: &[Note]) -> BTreeMap<String, String> {
+fn build_overviews(
+    notes: &[Note],
+    feature_map_keys: &BTreeSet<String>,
+) -> BTreeMap<String, String> {
     let by_id: HashMap<&str, &Note> = notes.iter().map(|n| (n.id.as_str(), n)).collect();
     let listed: Vec<&Note> = notes.iter().filter(|n| n.id != "_project").collect();
 
@@ -1026,10 +1598,18 @@ fn build_overviews(notes: &[Note]) -> BTreeMap<String, String> {
             }
         }
         let _ = writeln!(body, "> {glance}");
-        let _ = writeln!(
-            body,
-            "> The [[{MAP_FILE}|project map]] shows how the features connect."
-        );
+        let sub_map = format!("{dir}/{MAP_FILE}");
+        if feature_map_keys.contains(&sub_map) {
+            let _ = writeln!(
+                body,
+                "> Open the [[{sub_map}|component map]] for this feature, or the [[{MAP_FILE}|project map]] for the whole repo."
+            );
+        } else {
+            let _ = writeln!(
+                body,
+                "> The [[{MAP_FILE}|project map]] shows how the features connect."
+            );
+        }
         let _ = writeln!(body);
 
         if !subdirs.is_empty() {
@@ -1158,6 +1738,7 @@ fn snippet_css() -> String {
         "/* Landing notes first and in bold. */\n\
          .nav-file-title[data-path=\"_project.md\"],\n\
          .nav-file-title[data-path=\"_map.canvas\"],\n\
+         .nav-file-title[data-path$=\"/_map.canvas\"],\n\
          .nav-file-title[data-path$=\"/_overview.md\"] {\n  font-weight: 600;\n}\n",
     );
     css
@@ -1259,8 +1840,8 @@ pub fn format_obsidian(r: &ObsidianReport) -> String {
     let verb = if r.dry_run { "Would write" } else { "Wrote" };
     let _ = writeln!(
         s,
-        "Obsidian: map with {} cards in {} groups and {} feature arrows; {} folder overviews.",
-        r.canvas_cards, r.canvas_groups, r.canvas_edges, r.overviews
+        "Obsidian: map with {} cards in {} groups and {} feature arrows; {} feature maps; {} folder overviews.",
+        r.canvas_cards, r.canvas_groups, r.canvas_edges, r.feature_maps, r.overviews
     );
     if r.written.is_empty() && r.removed.is_empty() {
         let _ = writeln!(s, "Everything is up to date ({} files).", r.unchanged);
@@ -1356,6 +1937,7 @@ mod tests {
         let v = root.join(".doctrack");
         for p in [
             MAP_FILE,
+            "components/auth/_map.canvas",
             "features/_overview.md",
             "components/_overview.md",
             "components/auth/_overview.md",
@@ -1367,8 +1949,9 @@ mod tests {
         ] {
             assert!(v.join(p).exists(), "missing {p}");
         }
-        // One note in components/billing: too small for its own overview.
+        // One note in components/billing: too small for its own overview or sub-canvas.
         assert!(!v.join("components/billing/_overview.md").exists());
+        assert!(!v.join("components/billing/_map.canvas").exists());
 
         let again = obsidian(
             &root,
@@ -1382,49 +1965,210 @@ mod tests {
         assert!(again.written.is_empty());
     }
 
+    fn assert_canvas_geometry_clean(canvas: &Value) {
+        let nodes = canvas["nodes"].as_array().unwrap();
+        let cards: Vec<&Value> = nodes.iter().filter(|n| n["type"] == "text").collect();
+        let groups: Vec<&Value> = nodes.iter().filter(|n| n["type"] == "group").collect();
+        for (i, a) in cards.iter().enumerate() {
+            let (ax, ay, aw, ah) = (
+                a["x"].as_i64().unwrap(),
+                a["y"].as_i64().unwrap(),
+                a["width"].as_i64().unwrap(),
+                a["height"].as_i64().unwrap(),
+            );
+            assert!(aw > 0 && ah > 0);
+            for b in &cards[i + 1..] {
+                let (bx, by, bw, bh) = (
+                    b["x"].as_i64().unwrap(),
+                    b["y"].as_i64().unwrap(),
+                    b["width"].as_i64().unwrap(),
+                    b["height"].as_i64().unwrap(),
+                );
+                let overlap_x = ax < bx + bw && bx < ax + aw;
+                let overlap_y = ay < by + bh && by < ay + ah;
+                assert!(
+                    !(overlap_x && overlap_y),
+                    "cards overlap: {ax},{ay},{aw},{ah} vs {bx},{by},{bw},{bh}"
+                );
+            }
+        }
+        let banner = cards[0];
+        let banner_bottom = banner["y"].as_i64().unwrap() + banner["height"].as_i64().unwrap();
+        for (gi, g) in groups.iter().enumerate() {
+            let (gx, gy, gw, gh) = (
+                g["x"].as_i64().unwrap(),
+                g["y"].as_i64().unwrap(),
+                g["width"].as_i64().unwrap(),
+                g["height"].as_i64().unwrap(),
+            );
+            assert!(gw > 0 && gh > 0);
+            if gi == 0 {
+                assert!(
+                    gy - banner_bottom >= 180,
+                    "group label too close to banner: {}px",
+                    gy - banner_bottom
+                );
+            }
+            for c in &cards[1..] {
+                let (cx, cy, cw, ch) = (
+                    c["x"].as_i64().unwrap(),
+                    c["y"].as_i64().unwrap(),
+                    c["width"].as_i64().unwrap(),
+                    c["height"].as_i64().unwrap(),
+                );
+                let center_inside =
+                    cx >= gx && cx + cw <= gx + gw && cy >= gy && cy + ch <= gy + gh;
+                let outside_above = cy + ch <= gy;
+                let outside_below = cy >= gy + gh;
+                assert!(
+                    center_inside || outside_above || outside_below,
+                    "card partially crosses group boundary"
+                );
+                if outside_above && cy + ch > banner_bottom {
+                    assert!(gy - (cy + ch) >= 180);
+                }
+            }
+        }
+    }
+
     #[test]
-    fn canvas_groups_components_under_features_and_draws_feature_arrows() {
+    fn canvas_layers_features_and_builds_feature_subcanvases() {
         let (_g, root) = vault("canvas");
         obsidian(&root, ObsidianOptions::default()).unwrap();
         let canvas: Value = serde_json::from_str(
             &std::fs::read_to_string(root.join(".doctrack").join(MAP_FILE)).unwrap(),
         )
         .unwrap();
+        assert_canvas_geometry_clean(&canvas);
         let nodes = canvas["nodes"].as_array().unwrap();
         let groups: Vec<&str> = nodes
             .iter()
             .filter(|n| n["type"] == "group")
             .map(|n| n["label"].as_str().unwrap())
             .collect();
-        assert!(groups.contains(&"Auth"));
-        assert!(groups.contains(&"Billing"));
-        assert!(groups.contains(&"Decisions"));
+        assert!(groups.contains(&"Features"));
+        assert!(groups.contains(&"Cross-cutting & reference"));
+
         let texts: Vec<&str> = nodes.iter().filter_map(|n| n["text"].as_str()).collect();
         assert!(
             texts
                 .iter()
-                .any(|t| t.starts_with("**[[components/auth/token-store|Token Store]]**"))
+                .any(|t| t.contains("[[components/auth/_map.canvas|Component map]]")),
+            "feature card should link to its component map"
         );
-        assert!(texts.iter().any(|t| t.contains("Features: Auth")));
-        // Superseded decision is gray.
-        let cookie = nodes
+        // Decisions compact directory lists both decisions and tags the superseded one.
+        let decisions_dir = nodes
             .iter()
             .find(|n| {
                 n["text"]
                     .as_str()
-                    .is_some_and(|t| t.contains("chose-cookies"))
+                    .is_some_and(|t| t.starts_with("**[[decisions/_overview|Decisions]]**"))
             })
             .unwrap();
-        assert_eq!(cookie["color"], RETIRED_COLOR);
-        // Auth's token store depends on Billing's ledger: one arrow Auth -> Billing.
+        let dtext = decisions_dir["text"].as_str().unwrap();
+        assert!(
+            dtext.contains("[[decisions/chose-cookies|decision-cookies]]")
+                || dtext.contains("chose-cookies")
+        );
+        assert!(dtext.contains("*(superseded)*"));
+
+        // Auth's token store depends on Billing's ledger: clean arrow Auth -> Billing with no label.
         let edges = canvas["edges"].as_array().unwrap();
         assert_eq!(edges.len(), 1);
         assert_eq!(edges[0]["fromNode"], stable_id("note", "features/auth"));
         assert_eq!(edges[0]["toNode"], stable_id("note", "features/billing"));
-        // Every card inside a group lies within it.
-        for g in nodes.iter().filter(|n| n["type"] == "group") {
-            assert!(g["width"].as_i64().unwrap() > 0 && g["height"].as_i64().unwrap() > 0);
-        }
+        assert_eq!(edges[0]["fromSide"], "bottom");
+        assert_eq!(edges[0]["toSide"], "top");
+        assert!(edges[0].get("label").is_none());
+
+        // Per-feature component map for Auth includes its components & related decisions.
+        let sub: Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join(".doctrack/components/auth/_map.canvas")).unwrap(),
+        )
+        .unwrap();
+        assert_canvas_geometry_clean(&sub);
+        let sub_texts: Vec<&str> = sub["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|n| n["text"].as_str())
+            .collect();
+        assert!(
+            sub_texts
+                .iter()
+                .any(|t| t.starts_with("**[[components/auth/token-store|Token Store]]**"))
+        );
+        assert!(
+            sub_texts
+                .iter()
+                .any(|t| t.contains("[[_map.canvas|← Project map]]"))
+        );
+    }
+
+    #[test]
+    fn overview_links_to_feature_component_map_and_handles_stale_subcanvases() {
+        let (_g, root) = vault("subcanvas");
+        let v = root.join(".doctrack");
+        let auth_ov = || std::fs::read_to_string(v.join("components/auth/_overview.md")).unwrap();
+        // Seed a stale generated sub-canvas and a hand-authored sub-canvas.
+        std::fs::create_dir_all(v.join("components/old")).unwrap();
+        std::fs::write(
+            v.join("components/old/_map.canvas"),
+            format!("{{\"marker\":\"{GENERATED_MARKER}\"}}"),
+        )
+        .unwrap();
+        std::fs::create_dir_all(v.join("components/custom")).unwrap();
+        std::fs::write(v.join("components/custom/_map.canvas"), "{\"mine\":true}").unwrap();
+        std::fs::create_dir_all(v.join("components/billing")).unwrap();
+
+        let r = obsidian(&root, ObsidianOptions::default()).unwrap();
+        assert!(auth_ov().contains("[[components/auth/_map.canvas|component map]]"));
+        assert!(!v.join("components/old/_map.canvas").exists());
+        assert!(
+            r.removed
+                .contains(&"components/old/_map.canvas".to_string())
+        );
+        assert_eq!(
+            std::fs::read_to_string(v.join("components/custom/_map.canvas")).unwrap(),
+            "{\"mine\":true}"
+        );
+    }
+
+    #[test]
+    fn strongest_edges_and_layered_rows_break_cycles_and_limit_depth() {
+        let mut raw = BTreeMap::new();
+        // Cycle a -> b (5) -> c (5) -> d (5) -> a (2), plus deep chain d -> e -> f -> g (4 each)
+        raw.insert(("features/a".into(), "features/b".into()), 5);
+        raw.insert(("features/b".into(), "features/a".into()), 1); // mutual weaker reverse
+        raw.insert(("features/b".into(), "features/c".into()), 5);
+        raw.insert(("features/c".into(), "features/d".into()), 5);
+        raw.insert(("features/d".into(), "features/a".into()), 2); // cycle closer (weakest)
+        raw.insert(("features/d".into(), "features/e".into()), 4);
+        raw.insert(("features/e".into(), "features/f".into()), 4);
+        raw.insert(("features/f".into(), "features/g".into()), 4);
+
+        let dag = strongest_edges(&raw, 9);
+        // Weakest cycle-closing edge d -> a and weak mutual edge b -> a are both dropped.
+        assert!(
+            !dag.iter()
+                .any(|((x, y), _)| x == "features/d" && y == "features/a")
+        );
+        assert!(
+            !dag.iter()
+                .any(|((x, y), _)| x == "features/b" && y == "features/a")
+        );
+
+        let ids: Vec<String> = ["a", "b", "c", "d", "e", "f", "g", "z"]
+            .iter()
+            .map(|s| format!("features/{s}"))
+            .collect();
+        let (rows, standalone) = layout_layered_rows(&ids, &dag);
+        assert_eq!(standalone, vec!["features/z".to_string()]);
+        assert!(rows.len() <= MAX_LAYERS, "rows={rows:?}");
+        // Non-adjacent same-row edge uses bottom -> bottom.
+        assert_eq!(edge_sides((0, 0), (0, 2)), ("bottom", "bottom"));
+        assert_eq!(edge_sides((0, 0), (0, 1)), ("right", "left"));
+        assert_eq!(edge_sides((0, 1), (1, 0)), ("bottom", "top"));
     }
 
     #[test]

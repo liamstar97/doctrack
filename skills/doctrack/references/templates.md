@@ -327,7 +327,7 @@ People open notes in Obsidian to understand a part of the project quickly, so ev
 
 `doctrack obsidian` writes these; never edit them by hand, since the next run overwrites them. Change the notes they list, then run it again.
 
-- **`_map.canvas`:** one box per feature holding its components, side columns for concepts, decisions and the other note types, and arrows to the features each one uses most. Cards come from `aliases`, `summary`, `status`, `feature`, `depends_on` and `used_by`, so good properties make a good map.
+- **`_map.canvas` & `<folder>/_map.canvas`:** `_map.canvas` arranges features into topological dependency layers with clean boundary-anchored arrows and compact directory cards for concepts, decisions, and other cross-cutting notes. Features with two or more components also receive a `components/<feature>/_map.canvas` component map showing internal component dependencies and related notes. Cards come from `aliases`, `summary`, `status`, `feature`, `depends_on` and `used_by`, so good properties make a good map.
 - **`<folder>/_overview.md`:** a landing note for each folder with two or more notes. It opens with an at-a-glance callout and lists the folder's notes in a table with their summaries. Frontmatter: `type: overview`, `generated: true` and `generated_hash`, tags `doctrack/type/overview`, `doctrack/status/active`, `doctrack/audience/human`. Validate warns if someone edits one by hand.
 
 ## Guide (`guides/{name}.md`) & Reference (`references/{name}.md`)

@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:712b5c24c84b651b07b52d3ca10a54abc211109fef5687194e8dcdd4ea8650c6"
+generated_hash: "sha256:72976e59e314e827d505bc6d6a66a3474129b14594d674894901b36eb50af750"
 ---
 
 # dt-lsp components
 
 > [!abstract] At a glance
 > 5 component notes for [[features/dt-lsp|dt-lsp]]. dt-lsp builds doctrack-lsp, a tower-lsp server that links code and .doctrack/ notes both ways: hover, definition, references, code lens, clickable refs, note search, open in Obsidian, and validate diagnostics.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/dt-lsp/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

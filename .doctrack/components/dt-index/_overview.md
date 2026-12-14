@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:e934a34564318708cdaf4d3c0a0bc07e88ba6355612f1479075caf8cc3c68b39"
+generated_hash: "sha256:e3401dbd6f094e6e4d6d961c47068d6aebb3edb3d0e8c15367900b96553f9d92"
 ---
 
 # dt-index components
 
 > [!abstract] At a glance
 > 11 component notes for [[features/dt-index|dt-index]]. dt-index is the core bidirectional code↔documentation indexing library.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/dt-index/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

@@ -153,6 +153,7 @@ body {
 /* Landing notes first and in bold. */
 .nav-file-title[data-path="_project.md"],
 .nav-file-title[data-path="_map.canvas"],
+.nav-file-title[data-path$="/_map.canvas"],
 .nav-file-title[data-path$="/_overview.md"] {
   font-weight: 600;
 }
