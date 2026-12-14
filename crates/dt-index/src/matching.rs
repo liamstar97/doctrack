@@ -64,25 +64,64 @@ pub fn link_note(index: &Index, note: &VaultNote) {
         }};
     }
 
-    // Tier 1: exact path matches from file references (resolved via lookup)
+    // Tier 0: pairs (`` `name` in `path` ``) and qualified names. A pair
+    // names one symbol in one file, so it links that symbol and nothing else
+    // in the file.
+    for r in &note.refs {
+        let Some((name, parent)) = r.symbol() else {
+            continue;
+        };
+        if r.paired_file().is_none() && parent.is_none() {
+            continue;
+        }
+        let Some(resolved) = crate::nav::resolve_ref(index, note, r) else {
+            continue;
+        };
+        let confidence = if r.paired_file().is_some() {
+            MatchConfidence::Exact
+        } else {
+            MatchConfidence::Strong
+        };
+        if !matches!(
+            resolved.status,
+            crate::nav::RefStatus::Resolved | crate::nav::RefStatus::Ambiguous
+        ) {
+            continue;
+        }
+        for t in resolved.all_targets() {
+            record!(
+                SymbolId {
+                    file: index.root.join(&t.file),
+                    name: name.to_string(),
+                    parent: t.parent.clone(),
+                },
+                confidence,
+                format!("references `{}`", r.text)
+            );
+        }
+    }
+
+    // Tier 1: exact path matches from file references (resolved via lookup).
+    // A path seen only as the second half of a pair links no symbols of its
+    // own: the pair already linked the one it names.
     for file_ref in &note.file_refs {
+        if file_ref.paired_only {
+            continue;
+        }
         for abs_path in index.resolve_file_ref(file_ref) {
             let Some(symbols) = index.code_symbols.get(&abs_path) else {
                 continue;
             };
-            for sym in symbols.value() {
-                // If a specific line is referenced, only link symbols at that line
-                let matches_line = file_ref
-                    .line
-                    .is_none_or(|line| line >= sym.start_line && line <= sym.end_line);
-                if !matches_line {
-                    continue;
-                }
+            let symbols = symbols.value();
+            let wanted: Vec<&crate::symbols::CodeSymbol> = match file_ref.line {
+                None => symbols.iter().collect(),
+                Some(line) => symbol_at_line(symbols, line.saturating_sub(1))
+                    .into_iter()
+                    .collect(),
+            };
+            for sym in wanted {
                 record!(
-                    SymbolId {
-                        file: abs_path.clone(),
-                        name: sym.name.clone(),
-                    },
+                    SymbolId::of(&abs_path, sym),
                     MatchConfidence::Exact,
                     note.summary.clone()
                 );
@@ -116,13 +155,18 @@ pub fn link_note(index: &Index, note: &VaultNote) {
     let has_exact = refs.iter().any(|r| r.confidence == MatchConfidence::Exact);
     if !has_exact && let Some((file, score)) = best_fuzzy_file(&note.title, index) {
         {
-            let names: Vec<String> = index
+            let ids: Vec<SymbolId> = index
                 .code_symbols
                 .get(&file)
-                .map(|s| s.value().iter().map(|sym| sym.name.clone()).collect())
+                .map(|s| {
+                    s.value()
+                        .iter()
+                        .map(|sym| SymbolId::of(&file, sym))
+                        .collect()
+                })
                 .unwrap_or_default();
 
-            if !names.is_empty() {
+            if !ids.is_empty() {
                 debug!(
                     "fuzzy match: note '{}' -> {} (score: {})",
                     note.title,
@@ -130,12 +174,9 @@ pub fn link_note(index: &Index, note: &VaultNote) {
                     score
                 );
             }
-            for name in names {
+            for id in ids {
                 record!(
-                    SymbolId {
-                        file: file.clone(),
-                        name,
-                    },
+                    id,
                     MatchConfidence::Fuzzy,
                     format!("fuzzy title match (score: {score})")
                 );
@@ -146,6 +187,26 @@ pub fn link_note(index: &Index, note: &VaultNote) {
     if !refs.is_empty() {
         index.doc_to_syms.insert(note.path.clone(), refs);
     }
+}
+
+/// The symbol a 0-based line points at: the one whose name is on that line,
+/// else the innermost definition whose body holds it.
+pub fn symbol_at_line(
+    symbols: &[crate::symbols::CodeSymbol],
+    line: u32,
+) -> Option<&crate::symbols::CodeSymbol> {
+    symbols
+        .iter()
+        .find(|s| line >= s.start_line && line <= s.end_line)
+        .or_else(|| {
+            symbols
+                .iter()
+                .filter(|s| s.body_contains(line))
+                .min_by_key(|s| {
+                    let (a, b) = s.body_range();
+                    b.saturating_sub(a)
+                })
+        })
 }
 
 /// Find the single best fuzzy match between a note title and an indexed file's

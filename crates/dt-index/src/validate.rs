@@ -10,6 +10,9 @@ use crate::index::{Index, WikilinkResolution};
 pub enum IssueSeverity {
     Error,
     Warning,
+    /// Advice that never fails a run. `doctrack validate` shows hints only
+    /// with `--strict`.
+    Hint,
 }
 
 /// Machine-readable category for a validation finding.
@@ -58,6 +61,14 @@ pub enum IssueKind {
     /// Two notes of the same type that list exactly the same files, which
     /// usually means two branches each wrote a note for the same code.
     DuplicateNote,
+    /// A pair (`` `name` in `path` ``) whose name is not defined in that file.
+    PairedNameMissing,
+    /// A pair whose name is no longer in that file but is defined in exactly
+    /// one other file. The message names the new path.
+    PairedNameMoved,
+    /// A bare name under Key Symbols that more than one definition matches.
+    /// A hint: adding the path makes the entry name one symbol.
+    KeySymbolAmbiguous,
 }
 
 /// The most words a `summary` should have. Rule 28 of the writing rules calls
@@ -70,6 +81,9 @@ pub struct ValidationIssue {
     pub severity: IssueSeverity,
     pub kind: IssueKind,
     pub message: String,
+    /// Where in the note the problem sits, when doctrack knows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<crate::refs::Span>,
 }
 
 /// Validation report for a single vault note.
@@ -132,6 +146,83 @@ fn only_in_conflict(path: &Path, outside_blocks: Option<&str>) -> bool {
     !outside.contains(needle.as_str())
 }
 
+/// Where in the note a file path is first written, for a diagnostic range.
+fn file_ref_range(refs: &[crate::refs::NoteRef], path: &Path) -> Option<crate::refs::Span> {
+    let want = path.to_string_lossy().replace('\\', "/");
+    refs.iter()
+        .find(|r| match &r.target {
+            crate::refs::RefTarget::File { path, .. } => *path == want,
+            crate::refs::RefTarget::Symbol { file, .. } => file.as_deref() == Some(want.as_str()),
+        })
+        .map(|r| match &r.target {
+            crate::refs::RefTarget::Symbol {
+                file_span: Some(span),
+                ..
+            } => *span,
+            _ => r.span,
+        })
+}
+
+/// Keep links between notes and code honest. Runs only on a full index, since
+/// a vault-only build has no symbols to check names against.
+fn check_symbol_refs(
+    index: &Index,
+    note: &crate::vault::VaultNote,
+    issues: &mut Vec<ValidationIssue>,
+) {
+    use crate::nav::{RefStatus, resolve_ref};
+    if index.code_symbols.is_empty() || crate::index::is_historical(note) {
+        return;
+    }
+    for r in &note.refs {
+        let Some((name, parent)) = r.symbol() else {
+            continue;
+        };
+        let shown = match parent {
+            Some(p) => format!("{p}::{name}"),
+            None => name.to_string(),
+        };
+        match (r.paired_file(), resolve_ref(index, note, r)) {
+            (Some(file), Some(n)) if n.status == RefStatus::Missing => {
+                issues.push(ValidationIssue {
+                    severity: IssueSeverity::Warning,
+                    kind: IssueKind::PairedNameMissing,
+                    message: format!("MISSING SYMBOL: `{shown}` is not defined in `{file}`"),
+                    range: Some(r.span),
+                });
+            }
+            (Some(file), Some(n)) if n.status == RefStatus::Moved => {
+                let to = n.target.map(|t| t.file).unwrap_or_default();
+                issues.push(ValidationIssue {
+                    severity: IssueSeverity::Warning,
+                    kind: IssueKind::PairedNameMoved,
+                    message: format!(
+                        "MOVED SYMBOL: `{shown}` is not in `{file}` but is defined in `{to}`; use `{to}`"
+                    ),
+                    range: Some(r.span),
+                });
+            }
+            (None, Some(n))
+                if r.key_symbols && parent.is_none() && n.status == RefStatus::Ambiguous =>
+            {
+                let files: Vec<String> = n.targets.iter().map(|t| t.file.clone()).collect();
+                issues.push(ValidationIssue {
+                    severity: IssueSeverity::Hint,
+                    kind: IssueKind::KeySymbolAmbiguous,
+                    message: format!(
+                        "AMBIGUOUS SYMBOL: Key Symbols entry `{name}` matches {} definitions ({}); add its path, as in `{name}` in `{}`",
+                        files.len(),
+                        files.join(", "),
+                        files.first().cloned().unwrap_or_default()
+                    ),
+                    range: Some(r.span),
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Validate a single note against the index (file refs, wikilinks, tags, Mermaid hygiene).
 pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> {
     let vault_note = index.vault_notes.get(note_path)?;
@@ -149,6 +240,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
     let mut unchecked_file_refs = 0usize;
     let outside_blocks = text_outside_blocks(note_path, &vault_note.conflict_blocks);
 
+    let range_of = |path: &Path| file_ref_range(&vault_note.refs, path);
     for file_ref in &vault_note.file_refs {
         let paths = index.resolve_file_ref(file_ref);
         if paths.is_empty() && index.unchecked_ref(&vault_note, file_ref).is_some() {
@@ -163,6 +255,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
                 severity: IssueSeverity::Error,
                 kind: IssueKind::StaleFileRef,
                 message: format!("STALE: `{}` not found in project", file_ref.path.display()),
+                range: range_of(&file_ref.path),
             });
         } else if paths.len() > 1 {
             let locations: Vec<_> = paths
@@ -183,6 +276,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
                     paths.len(),
                     locations.join(", ")
                 ),
+                range: range_of(&file_ref.path),
             });
         } else {
             resolved_file_refs += 1;
@@ -200,6 +294,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
                             line,
                             line_count
                         ),
+                        range: range_of(&file_ref.path),
                     });
                 }
             }
@@ -236,6 +331,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
                         paths.len(),
                         candidates.join(", ")
                     ),
+                    range: None,
                 });
             }
             WikilinkResolution::Broken => {
@@ -243,11 +339,13 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
                     severity: IssueSeverity::Error,
                     kind: IssueKind::BrokenWikilink,
                     message: format!("BROKEN WIKILINK: [[{link}]]{}", property_of(link)),
+                    range: None,
                 });
             }
         }
     }
 
+    check_symbol_refs(index, &vault_note, &mut issues);
     check_tags(&vault_note.frontmatter.tags, &mut issues);
     check_mermaid(&vault_note.body, &mut issues);
     check_mermaid_links(index, &vault_note.body, &mut issues);
@@ -291,6 +389,7 @@ fn check_conflict_markers(lines: &[usize], issues: &mut Vec<ValidationIssue>) {
         message: format!(
             "CONFLICT MARKERS: git conflict markers left in the note ({where_}). Settle the conflict and remove every marker before committing: frontmatter with markers no longer parses, and the index can't tell which version is right"
         ),
+        range: None,
     });
 }
 
@@ -309,6 +408,7 @@ fn check_conflict_blocks(
                 crate::conflict::part_title(&block.part),
                 block.start_line
             ),
+            range: None,
         });
     }
 }
@@ -363,6 +463,7 @@ fn check_duplicate_note(
             "DUPLICATE NOTE: {} also covers exactly these files. Merge the notes into one and keep the other name in `aliases` so links still work",
             twins.join(", ")
         ),
+        range: None,
     });
 }
 
@@ -376,6 +477,7 @@ fn check_table_links(body: &str, issues: &mut Vec<ValidationIssue>) {
             message: format!(
                 "UNESCAPED TABLE LINK: body line {line} `{link}`: the `|` ends the table cell, so the link breaks. Write `{fixed}` (`doctrack migrate --vault-only` fixes it)"
             ),
+            range: None,
         });
     }
 }
@@ -391,6 +493,7 @@ fn check_generated(fm: &crate::vault::Frontmatter, body: &str, issues: &mut Vec<
         severity: IssueSeverity::Warning,
         kind: IssueKind::GeneratedEdited,
         message,
+        range: None,
     });
 }
 
@@ -404,6 +507,7 @@ fn check_summary(summary: Option<&str>, issues: &mut Vec<ValidationIssue>) {
             message: format!(
                 "LONG SUMMARY: {words} words; rewrite it as one sentence of {SUMMARY_MAX_WORDS} words or fewer"
             ),
+            range: None,
         });
     }
 }
@@ -423,6 +527,7 @@ fn check_shape(body: &str, issues: &mut Vec<ValidationIssue>) {
             message: format!(
                 "LONG BULLET: a {words}-word bullet at body line {line}{more}; keep bullets to {BULLET_MAX_WORDS} words, and move detail into a table or a collapsed `> [!info]-` callout"
             ),
+            range: None,
         });
     }
     if let Some((line, items)) = shape.long_lists.first() {
@@ -432,6 +537,7 @@ fn check_shape(body: &str, issues: &mut Vec<ValidationIssue>) {
             message: format!(
                 "LONG LIST: {items} items from body line {line}; past {LIST_MAX_ITEMS}, use a table or split it under headings"
             ),
+            range: None,
         });
     }
 }
@@ -598,6 +704,7 @@ fn check_registry(index: &Index, body: &str, issues: &mut Vec<ValidationIssue>) 
             message: format!(
                 "REGISTRY: {rows} {plural} files to {kind} `{name}`, which has no note"
             ),
+            range: None,
         });
     }
 }
@@ -628,6 +735,7 @@ fn check_tags(tags: &[String], issues: &mut Vec<ValidationIssue>) {
                 severity: IssueSeverity::Warning,
                 kind: IssueKind::StrayTag,
                 message: format!("STRAY TAG: `{tag}` is outside the `doctrack/` taxonomy"),
+                range: None,
             });
             continue;
         }
@@ -648,6 +756,7 @@ fn check_tags(tags: &[String], issues: &mut Vec<ValidationIssue>) {
                     severity: IssueSeverity::Warning,
                     kind: IssueKind::StrayTag,
                     message: "STRAY TAG: `doctrack/audience/machine` is not an audience. Use `doctrack/audience/agent`, and `generated: true` if a tool writes the note (`doctrack migrate --vault-only` does both)".to_string(),
+                    range: None,
                 });
             } else {
                 issues.push(ValidationIssue {
@@ -656,6 +765,7 @@ fn check_tags(tags: &[String], issues: &mut Vec<ValidationIssue>) {
                     message: format!(
                         "STRAY TAG: `{tag}`: expected doctrack/audience/{{agent|human}}"
                     ),
+                    range: None,
                 });
             }
         }
@@ -679,6 +789,7 @@ fn check_tags(tags: &[String], issues: &mut Vec<ValidationIssue>) {
                 "MISSING TAXONOMY: missing `doctrack/` tag categories: {}",
                 missing.join(", ")
             ),
+            range: None,
         });
     }
 }
@@ -714,6 +825,7 @@ fn check_mermaid(body: &str, issues: &mut Vec<ValidationIssue>) {
             severity: IssueSeverity::Warning,
             kind: IssueKind::MermaidWikilink,
             message: "MERMAID WIKILINK: `[[...]]` inside Mermaid block — use `class Node internal-link;` instead".to_string(),
+            range: None,
         });
     }
 
@@ -722,6 +834,7 @@ fn check_mermaid(body: &str, issues: &mut Vec<ValidationIssue>) {
             severity: IssueSeverity::Warning,
             kind: IssueKind::MermaidHexColor,
             message: "MERMAID HEX COLOR: `#hex` color inside Mermaid block creates spurious Obsidian tags".to_string(),
+            range: None,
         });
     }
 }
@@ -771,6 +884,7 @@ fn check_mermaid_links(index: &Index, body: &str, issues: &mut Vec<ValidationIss
             message: format!(
                 "MERMAID DEAD LINK: diagram node `{target}` is marked `internal-link` but no note matches it — use the note's path or title as the label, or drop the class"
             ),
+            range: None,
         });
     }
 }
@@ -959,6 +1073,7 @@ fn check_aliases(
                     "ALIAS COLLISION: alias `{alias}` also names {}",
                     clashes.join(", ")
                 ),
+                range: None,
             });
         }
     }

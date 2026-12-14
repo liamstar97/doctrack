@@ -90,6 +90,45 @@ def reconcile_metrics(binary: str, root: Path) -> tuple[dict, dict]:
             for k, v in out.items()}, step
 
 
+NAV_SCORED = {
+    "nav.key_symbols_unique_pct": (
+        "key_symbols", "key_symbols_unique",
+        "Key Symbols entries that the version under test's `doctrack nav` resolves to exactly one symbol",
+    ),
+    "nav.components_with_refs_pct": (
+        "components", "components_with_refs",
+        "Component notes with at least one code reference that `doctrack nav` resolves",
+    ),
+}
+
+
+def nav_metrics(binary: str, root: Path) -> tuple[dict, dict]:
+    """Run the version under test's `doctrack nav --json`. Two shares are scored
+    and fail a run when they drop: a drop means notes stopped pointing at code a
+    reader can open. The status counts are info only. A version without the
+    command reports nothing, so an older baseline still compares."""
+    proc = subprocess.run([binary, "--json", "--root", str(root), "nav"],
+                          capture_output=True, text=True)
+    step = {"command": "nav", "exit_code": proc.returncode}
+    try:
+        data = json.loads(proc.stdout)
+        summary = data["summary"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        step["stderr"] = proc.stderr[-2000:]
+        return {}, step
+    out = {}
+    for key, (total, part, desc) in NAV_SCORED.items():
+        n = summary.get(total, 0)
+        value = round(100.0 * summary.get(part, 0) / n, 2) if n else 100.0
+        out[key] = {"value": value, "direction": HIGHER, "tolerance": 0, "group": "navigation",
+                    "description": desc, "detail": {total: n, part: summary.get(part, 0)}}
+    desc = "Code references by what `doctrack nav` resolved them to (info only)"
+    for k in ("resolved", "ambiguous", "missing", "moved", "stale"):
+        out[f"nav.{k}"] = {"value": summary.get(k, 0), "direction": INFO, "tolerance": 0,
+                           "group": "navigation", "description": desc}
+    return out, step
+
+
 def _vault_hashes(vault: Path) -> dict[str, str]:
     import hashlib
     out = {}
@@ -275,6 +314,9 @@ def cmd_run(args) -> int:
         rmetrics, rstep = reconcile_metrics(binary, work)
         steps.append(rstep)
         metrics.update(rmetrics)
+        nmetrics, nstep = nav_metrics(binary, work)
+        steps.append(nstep)
+        metrics.update(nmetrics)
         if args.mode_round_trip:
             ok, rt_steps, after = mode_round_trip(binary, work, args.only)
             steps.extend(rt_steps)
@@ -340,6 +382,9 @@ def mode_round_trip(binary: str, work: Path, only) -> tuple[bool, list[dict], di
         vmetrics, vstep = validator_metrics(binary, work)
         steps.append(vstep)
         after.update(vmetrics)
+        nmetrics, nstep = nav_metrics(binary, work)
+        steps.append(nstep)
+        after.update(nmetrics)
         return True, steps, after
     finally:
         shutil.rmtree(data, ignore_errors=True)

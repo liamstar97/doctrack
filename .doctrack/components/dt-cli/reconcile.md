@@ -77,4 +77,4 @@ A missing `> [!abstract]` box counts for feature, component, concept, decision, 
 | `VaultConfig` | `doctrack.toml` |
 | `plan`, `Plan`, `Batch`, `format_plan` | `doctrack reconcile plan` |
 | `apply_mechanical`, `rewrite_links`, `ApplyReport` | `doctrack reconcile apply --mechanical` |
-| `signal`, `Signal`, `signal_line` | `doctrack reconcile signal` and the refresh line |
+| `signal` in `crates/dt-cli/src/reconcile.rs`, `Signal`, `signal_line` | `doctrack reconcile signal` and the refresh line |

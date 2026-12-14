@@ -44,6 +44,8 @@ pub struct ValidateReport {
     pub notes_checked: usize,
     pub error_count: usize,
     pub warning_count: usize,
+    #[serde(default)]
+    pub hint_count: usize,
     pub results: Vec<NoteValidation>,
 }
 
@@ -54,6 +56,14 @@ impl ValidateReport {
             return true;
         }
         strict && self.warning_count > 0
+    }
+
+    /// Take hints out of the report. `validate` shows them only with `--strict`.
+    pub fn drop_hints(&mut self) {
+        for res in &mut self.results {
+            res.issues.retain(|i| i.severity != IssueSeverity::Hint);
+        }
+        self.hint_count = 0;
     }
 }
 
@@ -390,12 +400,15 @@ pub fn validate(root: &Path, note: Option<&str>) -> Result<ValidateReport> {
             notes_checked: 0,
             error_count: 0,
             warning_count: 0,
+            hint_count: 0,
             results: Vec::new(),
         });
     }
 
+    // A full build, so the symbol checks can see the code. The symbol cache
+    // keeps a warm run fast.
     let index = Index::new(root.to_path_buf(), vault_root.clone());
-    index.build_vault_only()?;
+    index.build()?;
 
     let results = if let Some(note_arg) = note {
         let note_path = resolve_note_path(&vault_root, note_arg);
@@ -414,17 +427,20 @@ pub fn validate(root: &Path, note: Option<&str>) -> Result<ValidateReport> {
                 severity: IssueSeverity::Warning,
                 kind: w.kind,
                 message: w.message,
+                range: None,
             });
         }
     }
 
     let mut error_count = 0usize;
     let mut warning_count = 0usize;
+    let mut hint_count = 0usize;
     for res in &results {
         for issue in &res.issues {
             match issue.severity {
                 IssueSeverity::Error => error_count += 1,
                 IssueSeverity::Warning => warning_count += 1,
+                IssueSeverity::Hint => hint_count += 1,
             }
         }
     }
@@ -434,6 +450,7 @@ pub fn validate(root: &Path, note: Option<&str>) -> Result<ValidateReport> {
         notes_checked: results.len(),
         error_count,
         warning_count,
+        hint_count,
         results,
     })
 }
@@ -1791,6 +1808,7 @@ pub fn format_validate(r: &ValidateReport) -> String {
             let sev = match issue.severity {
                 IssueSeverity::Error => "error",
                 IssueSeverity::Warning => "warn",
+                IssueSeverity::Hint => "hint",
             };
             lines.push(format!("  - [{sev}] {}", issue.message));
         }
@@ -1801,8 +1819,13 @@ pub fn format_validate(r: &ValidateReport) -> String {
             r.notes_checked
         )
     } else {
+        let hints = if r.hint_count > 0 {
+            format!(", {} hint(s)", r.hint_count)
+        } else {
+            String::new()
+        };
         lines.push(format!(
-            "\nSummary: {} note(s) checked, {} error(s), {} warning(s).",
+            "\nSummary: {} note(s) checked, {} error(s), {} warning(s){hints}.",
             r.notes_checked, r.error_count, r.warning_count
         ));
         lines.join("\n")

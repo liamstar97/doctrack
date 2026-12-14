@@ -3,7 +3,7 @@ feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/vault.rs
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/component
@@ -50,5 +50,6 @@ flowchart TD
 
 - `VaultNote` (`property_links`), `Frontmatter` (`aliases`, `summary`, `generated`, `generated_hash`), `bool_like`, `generated_body_hash`, `unescaped_table_links`, `escape_table_link_pipes`, `conflict_marker_lines` (git markers outside fenced code, kept on `VaultNote::conflict_markers`; doctrack conflict blocks are kept on `VaultNote::conflict_blocks` via `parse_conflict_blocks`; `=======` counts only inside an open block, since alone it underlines a heading), `extract_property_links`, `collect_strings`, `string_or_seq`, `NON_LINK_PROPERTIES`, `extract_wikilinks`, `FileRef`, `FileRefSource` (`Frontmatter`, `RegistryTable`, `InlineCode`), `VAULT_SKIP_DIRS` (includes the `.conflicts` ledger folder).
 - Extraction helpers: `normalize_wikilink_target`, `backtick_spans`, `CODE_EXTENSIONS`, `looks_like_path`, `looks_like_identifier`, `parse_file_ref`, `strip_code_spans`.
+- Code references: `VaultNote::refs` holds every reference with its position, from [[components/dt-index/code-navigation|Code Navigation]]. A path that only completes a `` `name` in `path` `` pair sets `FileRef::paired_only`, and `code_idents` leaves out names that are paired, since the pair already says where they live.
 - Boundary-aware matching helpers: `ref_matches_path` (component-suffix comparison) and `mentions_identifier` (ASCII word-boundary scan used by `refresh`).
 

@@ -66,6 +66,6 @@ doctrack vault path
 |---|---|
 | `init`, `InitReport`, `format_init` | `doctrack init` |
 | `set_mode`, `current`, `ModeReport`, `format_mode` | `doctrack mode` |
-| `vault_path`, `VaultPathReport`, `format_vault_path` | `doctrack vault path` |
+| `vault_path` in `crates/dt-cli/src/mode.rs`, `VaultPathReport`, `format_vault_path` | `doctrack vault path` |
 | `copy_verified`, `file_hashes` | Copy and hash check |
 | `other_authors` | Finds other people who committed to the shared vault |

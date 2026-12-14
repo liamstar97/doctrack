@@ -24,6 +24,10 @@ pub struct FileRef {
     pub source: FileRefSource,
     /// True if this is a bare filename (e.g. "Foo.java") rather than a path with directories
     pub is_bare_filename: bool,
+    /// True for an inline path that only ever appears as the second half of
+    /// a pair (`` `name` `path` ``). It names the file the paired symbol is
+    /// in, so it links that one symbol, not every symbol in the file.
+    pub paired_only: bool,
 }
 
 /// Parsed representation of a single vault note.
@@ -44,6 +48,8 @@ pub struct VaultNote {
     /// Code identifiers found in inline backticks, deduplicated. Precomputed at
     /// parse time so linking is a map lookup rather than a scan of the note body.
     pub code_idents: Vec<String>,
+    /// Every code reference with its position, from [`crate::refs::scan`].
+    pub refs: Vec<crate::refs::NoteRef>,
     pub summary: String,
     pub body: String,
     /// 1-based file lines (frontmatter included) that hold a git conflict
@@ -253,11 +259,19 @@ pub fn parse_note(path: &Path) -> Result<VaultNote> {
     // node label or a code sample can't manufacture links.
     let prose = strip_fenced_blocks(body);
 
-    let file_refs = extract_file_refs(&fm, &prose);
+    let refs = crate::refs::scan(&content);
+    let (paired_paths, paired_names) = paired_only(&refs);
+    let mut file_refs = extract_file_refs(&fm, &prose);
+    for fr in &mut file_refs {
+        fr.paired_only = fr.source == FileRefSource::InlineCode
+            && fr.line.is_none()
+            && paired_paths.contains(fr.path.to_string_lossy().as_ref());
+    }
     let property_links = frontmatter.map(extract_property_links).unwrap_or_default();
     let mut wikilinks: Vec<String> = property_links.iter().map(|(_, t)| t.clone()).collect();
     wikilinks.extend(extract_wikilinks(body));
-    let code_idents = extract_code_idents(&prose);
+    let mut code_idents = extract_code_idents(&prose);
+    code_idents.retain(|name| !paired_names.contains(name.as_str()));
     let summary = fm
         .summary
         .as_deref()
@@ -275,11 +289,51 @@ pub fn parse_note(path: &Path) -> Result<VaultNote> {
         wikilinks,
         property_links,
         code_idents,
+        refs,
         summary,
         body: body.to_string(),
         conflict_markers: conflict_marker_lines(&content),
         conflict_blocks: crate::conflict::parse_conflict_blocks(&content),
     })
+}
+
+/// Paths and bare names that appear only inside pairs. Those link through
+/// the pair alone: a paired name must not also link every definition of that
+/// name, and a paired path must not link every symbol in its file.
+fn paired_only(
+    refs: &[crate::refs::NoteRef],
+) -> (
+    std::collections::HashSet<String>,
+    std::collections::HashSet<String>,
+) {
+    use crate::refs::{RefSource, RefTarget};
+    use std::collections::HashSet;
+    let mut paired_paths = HashSet::new();
+    let mut loose_paths = HashSet::new();
+    let mut paired_names = HashSet::new();
+    let mut loose_names = HashSet::new();
+    for r in refs {
+        match &r.target {
+            RefTarget::File { path, paired, .. } if r.source == RefSource::Inline => {
+                if *paired {
+                    paired_paths.insert(path.clone());
+                } else {
+                    loose_paths.insert(path.clone());
+                }
+            }
+            RefTarget::Symbol {
+                name, parent, file, ..
+            } => {
+                if file.is_some() && parent.is_none() {
+                    paired_names.insert(name.clone());
+                } else if parent.is_none() {
+                    loose_names.insert(name.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+    (&paired_paths - &loose_paths, &paired_names - &loose_names)
 }
 
 /// Split frontmatter from body. Returns (Some(yaml), body) or (None, full_content).
@@ -328,6 +382,7 @@ fn extract_file_refs(fm: &Frontmatter, prose: &str) -> Vec<FileRef> {
             line,
             source,
             is_bare_filename: is_bare,
+            paired_only: false,
         });
     };
 
@@ -456,7 +511,14 @@ fn backtick_spans(body: &str) -> Vec<String> {
 fn find_backtick_paths(body: &str) -> Vec<String> {
     backtick_spans(body)
         .into_iter()
-        .filter(|s| looks_like_path(s))
+        .filter(|s| {
+            // `src/auth.rs:42` is a path with a line.
+            let path = match s.rsplit_once(':') {
+                Some((p, n)) if n.parse::<u32>().is_ok() => p,
+                _ => s.as_str(),
+            };
+            looks_like_path(path)
+        })
         .collect()
 }
 
@@ -467,7 +529,7 @@ const CODE_EXTENSIONS: &[&str] = &[
 ];
 
 /// Heuristic: does this backtick content look like a file path?
-fn looks_like_path(s: &str) -> bool {
+pub fn looks_like_path(s: &str) -> bool {
     let s = s.trim();
     if s.is_empty() || s.contains(' ') {
         return false;

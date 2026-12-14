@@ -124,6 +124,8 @@ def build_repo(root: Path, binary: str, base: dict, ours: ac.Side, theirs: ac.Si
     root.mkdir(parents=True, exist_ok=True)
     ws = Workspace(root, str(Path(binary).resolve()), make_env(binary))
     ws.git("init", "-q", "-b", "main")
+    # As `doctrack init` writes it: validate and refresh build the symbol cache.
+    ws.write(".doctrack/.gitignore", ".cache/\n")
     for rel, content in base.items():
         ws.write(rel, content)
     ws.doctrack("setup-hooks", "git")

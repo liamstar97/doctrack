@@ -787,7 +787,19 @@ fn migrate_vault(
         ));
     }
 
-    // 4. Browsing aids for people: the map canvas, folder overviews and
+    // 4. Key Symbols bullets name one symbol: add the path when the name
+    //    has exactly one definition among the note's `files:`.
+    let paired = crate::nav::pair_key_symbols(root, dry_run)?;
+    if paired.bullets > 0 {
+        actions.push(format!(
+            "{} the path to {} Key Symbols bullet(s) in {} note(s) (`` `name` in `path` ``), so each names one symbol.",
+            w("add", "Added"),
+            paired.bullets,
+            paired.notes
+        ));
+    }
+
+    // 5. Browsing aids for people: the map canvas, folder overviews and
     //    shared Obsidian colors and bookmarks.
     let ob = crate::obsidian::obsidian(
         root,
@@ -1083,6 +1095,7 @@ fn count_vault_validation(root: &Path) -> Result<(usize, usize)> {
             match issue.severity {
                 IssueSeverity::Error => errors += 1,
                 IssueSeverity::Warning => warnings += 1,
+                IssueSeverity::Hint => {}
             }
         }
     }

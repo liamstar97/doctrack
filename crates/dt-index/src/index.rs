@@ -25,6 +25,19 @@ fn max_indexed_files() -> usize {
 pub struct SymbolId {
     pub file: PathBuf,
     pub name: String,
+    /// The method's type, so two methods called `new` in one file are two
+    /// symbols.
+    pub parent: Option<String>,
+}
+
+impl SymbolId {
+    pub fn of(file: &Path, sym: &CodeSymbol) -> Self {
+        Self {
+            file: file.to_path_buf(),
+            name: sym.name.clone(),
+            parent: sym.parent.clone(),
+        }
+    }
 }
 
 /// A link from a vault note to a code symbol, with surrounding context.
@@ -279,6 +292,7 @@ impl Index {
 
         // Phase 4: Build bidirectional links
         crate::matching::link_all(self);
+        crate::nav::write(self);
         info!(
             "linked {} symbol→doc mappings, {} doc→symbol mappings",
             self.sym_to_docs.len(),
@@ -467,37 +481,31 @@ impl Index {
     /// Replace the symbols recorded for a code file, keeping `symbol_names` and
     /// the symbol→doc map consistent with the new symbol set.
     pub fn set_symbols(&self, file: &Path, symbols: Vec<CodeSymbol>) {
-        let new_names: std::collections::HashSet<&str> =
-            symbols.iter().map(|s| s.name.as_str()).collect();
+        let new_ids: std::collections::HashSet<SymbolId> =
+            symbols.iter().map(|s| SymbolId::of(file, s)).collect();
 
-        // Retire names that this file no longer defines.
+        // Retire symbols that this file no longer defines.
         if let Some(previous) = self.code_symbols.get(file) {
-            let gone: Vec<String> = previous
+            let gone: Vec<SymbolId> = previous
                 .value()
                 .iter()
-                .filter(|s| !new_names.contains(s.name.as_str()))
-                .map(|s| s.name.clone())
+                .map(|s| SymbolId::of(file, s))
+                .filter(|id| !new_ids.contains(id))
                 .collect();
             drop(previous);
 
-            for name in gone {
-                let id = SymbolId {
-                    file: file.to_path_buf(),
-                    name: name.clone(),
-                };
+            for id in gone {
                 self.sym_to_docs.remove(&id);
-                if let Some(mut ids) = self.symbol_names.get_mut(&name) {
+                if let Some(mut ids) = self.symbol_names.get_mut(&id.name) {
                     ids.retain(|existing| existing != &id);
                 }
-                self.symbol_names.remove_if(&name, |_, ids| ids.is_empty());
+                self.symbol_names
+                    .remove_if(&id.name, |_, ids| ids.is_empty());
             }
         }
 
         for sym in &symbols {
-            let id = SymbolId {
-                file: file.to_path_buf(),
-                name: sym.name.clone(),
-            };
+            let id = SymbolId::of(file, sym);
             let mut ids = self.symbol_names.entry(sym.name.clone()).or_default();
             if !ids.contains(&id) {
                 ids.push(id);
@@ -628,14 +636,29 @@ impl Index {
         }
     }
 
-    /// Look up all documentation links for a given symbol.
+    /// Look up all documentation links for every symbol called `name` in
+    /// `file`, whatever type it belongs to.
     pub fn docs_for_symbol(&self, file: &Path, name: &str) -> Vec<DocLink> {
-        let id = SymbolId {
-            file: file.to_path_buf(),
-            name: name.to_string(),
-        };
+        let mut out: Vec<DocLink> = Vec::new();
+        for id in self.definitions_of(name) {
+            if id.file != file {
+                continue;
+            }
+            if let Some(docs) = self.sym_to_docs.get(&id) {
+                for d in docs.value() {
+                    if !out.iter().any(|o| o.note_path == d.note_path) {
+                        out.push(d.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Documentation links for one symbol, its parent type included.
+    pub fn docs_for(&self, id: &SymbolId) -> Vec<DocLink> {
         self.sym_to_docs
-            .get(&id)
+            .get(id)
             .map(|v| v.value().clone())
             .unwrap_or_default()
     }
@@ -777,7 +800,7 @@ impl Index {
 
 /// True for notes whose status says they record history rather than the
 /// current code: superseded, deprecated or archived.
-fn is_historical(note: &crate::vault::VaultNote) -> bool {
+pub(crate) fn is_historical(note: &crate::vault::VaultNote) -> bool {
     const PAST: &[&str] = &["superseded", "deprecated", "archived"];
     let status = note
         .frontmatter

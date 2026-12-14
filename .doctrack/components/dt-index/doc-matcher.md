@@ -3,7 +3,7 @@ feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/matching.rs
-last_updated: "2026-12-01"
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/component
@@ -28,7 +28,8 @@ Links parsed `VaultNote` records and extracted `CodeSymbol` definitions into bid
 ## Internal Logic
 
 `link_all` iterates all notes and calls `link_note`, which deduplicates `(file, name)` links in order so the strongest tier always wins:
-1. **Tier 1 (`Exact`)**: Resolves every `file_ref` via `Index::resolve_file_ref` (honoring optional `:line` ranges).
+0. **Pairs and qualified names**: For each symbol reference with a paired path or a parent (`Type::name`), `nav::resolve_ref` names the definition. A pair links `Exact` and a qualified name with no path links `Strong`. See [[components/dt-index/code-navigation|Code Navigation]].
+1. **Tier 1 (`Exact`)**: Resolves every `file_ref` via `Index::resolve_file_ref`, except a path that only completes a pair. A `:line` reference links the symbol `symbol_at_line` finds: the one whose name sits on that line, else the innermost body holding it. Note lines count from 1.
 2. **Tier 2 (`Strong`)**: Matches `code_idents` with length >= `MIN_IDENT_LEN` (3) via `Index::definitions_of`, skipping identifiers whose definition count exceeds `MAX_STRONG_FANOUT` (8).
 3. **Tier 3 (`Fuzzy`)**: Only when a note has no `Exact` link, `best_fuzzy_file` uses `nucleo_matcher` to select at most one file scoring >= `FUZZY_SCORE_THRESHOLD` (80).
 
@@ -44,6 +45,6 @@ flowchart TD
 
 ## Key Symbols
 
-- `link_all`, `link_note`, `best_fuzzy_file`.
+- `link_all`, `link_note`, `best_fuzzy_file`, `symbol_at_line`.
 - Threshold constants: `FUZZY_SCORE_THRESHOLD`, `MAX_STRONG_FANOUT`, `MIN_IDENT_LEN`.
 

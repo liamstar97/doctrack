@@ -1,28 +1,31 @@
 ---
 type: overview
-summary: "Map of the 8 component notes for the dt-index feature."
+summary: "Map of the 11 component notes for the dt-index feature."
 tags:
   - doctrack/type/overview
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:1d5ca84faf693c133b478c3993f264526998bb3b148c7d9c0067912780a9c508"
+generated_hash: "sha256:e934a34564318708cdaf4d3c0a0bc07e88ba6355612f1479075caf8cc3c68b39"
 ---
 
 # dt-index components
 
 > [!abstract] At a glance
-> 8 component notes for [[features/dt-index|dt-index]]. dt-index is the core bidirectional code↔documentation indexing library.
+> 11 component notes for [[features/dt-index|dt-index]]. dt-index is the core bidirectional code↔documentation indexing library.
 > The [[_map.canvas|project map]] shows how the features connect.
 
 | Note | What it does | Status |
 | --- | --- | --- |
+| [Code Navigation](./code-navigation.md) | Finds every code reference in a note with its position, works out which definition each one names, and writes the answers to `nav-v1.json` in the… | active |
+| [Conflict Blocks and Ledger](./conflict-blocks.md) | Writes and reads the conflict blocks the merge driver leaves in a note when both sides changed the same part, keeps the matching ledger entries… | active |
 | [Doc Matcher](./doc-matcher.md) | Links parsed VaultNote records and extracted CodeSymbol definitions into bidirectional sym_to_docs and doc_to_syms maps using three ordered confidence tiers (Exact, Strong, Fuzzy). | active |
 | [Index Integration Tests](./index-integration-tests.md) | Provides 21 fixture-based end-to-end tests in crates/dt-index/tests/index_integration.rs verifying full and vault-only Index::build, file reference resolution, Obsidian wikilink resolution, symbol caching, schema validation, confidence tiering, multi-language… | active |
 | [Index Store](./index-store.md) | Owns the thread-safe concurrent Index state (DashMap tables), executes full or vault-only project builds, caches tree-sitter results via Symbol Cache, resolves file references and Obsidian… | active |
 | [Note Shape Checks](./note-shape-checks.md) | Finds the bullets and lists in a note body that are too long for a person to skim, for the LONG BULLET and LONG LIST… | active |
 | [Symbol Cache](./symbol-cache.md) | Persists tree-sitter symbol extraction results per source file in .doctrack/.cache/ (symbols-v1.json) keyed by (mtime_secs, mtime_nanos, size) so warm doctrack CLI and doctrack-lsp builds skip unchanged… | active |
 | [Symbol Extractor](./symbol-extractor.md) | Extracts typed CodeSymbol definitions (name, SymbolKind, start_line, end_line) from source files across 8 programming languages using tree-sitter S-expression queries. | active |
+| [Vault Location](./vault-location.md) | Finds the vault folder for a project: `DOCTRACK_VAULT`, then the personal vault mapping in doctrack's data folder, then `.doctrack/` in the repo. | active |
 | [Vault Parser](./vault-parser.md) | Parses .doctrack/ markdown notes into structured VaultNote records containing YAML Frontmatter, deduplicated FileRef entries, normalized wikilinks (normalize_wikilink_target), inline code identifiers, and UTF-8-safe summaries while ignoring… | active |
 | [Vault Validator](./vault-validator.md) | Provides shared, machine-readable vault note validation (validate_note and validate_vault) covering stale/ambiguous file references, line-bound checks, Obsidian-accurate wikilinks, doctrack/ tag taxonomy, and Mermaid diagram hygiene. | active |
 

@@ -7,8 +7,9 @@ use tracing::{debug, warn};
 
 use crate::symbols::CodeSymbol;
 
-/// Current on-disk symbol cache format version.
-pub const CACHE_SCHEMA_VERSION: u32 = 1;
+/// Current on-disk symbol cache format version. Version 2 added the parent
+/// type, name column and body span to every symbol.
+pub const CACHE_SCHEMA_VERSION: u32 = 2;
 
 const CACHE_DIR_NAME: &str = ".cache";
 const CACHE_FILE_NAME: &str = "symbols-v1.json";
