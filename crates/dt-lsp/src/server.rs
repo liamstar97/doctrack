@@ -51,7 +51,7 @@ impl LanguageServer for DoctrackServer {
                     }),
                 });
             };
-            let vault_root = root.join(".doctrack");
+            let vault_root = dt_index::vault_location::vault_root(&root);
 
             if vault_root.exists() {
                 info!("found vault at {}", vault_root.display());

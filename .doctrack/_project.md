@@ -81,6 +81,7 @@ Current phase: **complete**
 | `crates/dt-index/src/shape.rs` | dt-index | [[components/dt-index/note-shape-checks\|Note Shape Checks]] |
 | `crates/dt-index/src/conflict.rs` | dt-index | [[components/dt-index/conflict-blocks\|Conflict Blocks and Ledger]] |
 | `crates/dt-index/src/facts.rs` | dt-index | [[components/dt-index/conflict-blocks\|Conflict Blocks and Ledger]] |
+| `crates/dt-index/src/vault_location.rs` | dt-index | [[components/dt-index/vault-location\|Vault Location]] |
 | `crates/dt-index/tests/index_integration.rs` | dt-index | [[components/dt-index/index-integration-tests\|Index Integration Tests]] |
 | `crates/dt-watch/src/lib.rs` | dt-watch | [[components/dt-watch/debounced-watcher\|Debounced Watcher]] |
 | `crates/dt-watch/src/watcher.rs` | dt-watch | [[components/dt-watch/debounced-watcher\|Debounced Watcher]] |
@@ -93,6 +94,8 @@ Current phase: **complete**
 | `crates/dt-cli/src/resolve.rs` | dt-cli | [[components/dt-cli/resolve-conflicts\|Resolve Conflicts]] |
 | `crates/dt-cli/tests/resolve_conflicts.rs` | dt-cli | [[components/dt-cli/resolve-conflicts\|Resolve Conflicts]] |
 | `crates/dt-cli/tests/common/mod.rs` | dt-cli | [[components/dt-cli/resolve-conflicts\|Resolve Conflicts]] |
+| `crates/dt-cli/src/mode.rs` | dt-cli | [[components/dt-cli/vault-modes\|Vault Modes]] |
+| `crates/dt-cli/tests/vault_modes.rs` | dt-cli | [[components/dt-cli/vault-modes\|Vault Modes]] |
 | `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover\|Note Mover]] |
 | `crates/dt-cli/src/obsidian.rs` | dt-cli | [[components/dt-cli/obsidian-browsing\|Obsidian Browsing]] |
 | `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |

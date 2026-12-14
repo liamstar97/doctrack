@@ -3,6 +3,7 @@ pub mod hooks;
 pub mod install_skill;
 pub mod merge_driver;
 pub mod migrate;
+pub mod mode;
 pub mod mv;
 pub mod obsidian;
 pub mod properties;

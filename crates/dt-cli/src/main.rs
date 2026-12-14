@@ -12,10 +12,12 @@ use dt_cli::hooks::{self, HookTarget, SetupHooksOptions, format_setup_hooks};
 use dt_cli::install_skill::{self, InstallSkillOptions, format_install_skill};
 use dt_cli::merge_driver;
 use dt_cli::migrate::{self, MigrateOptions, MigrateScope, format_migrate};
+use dt_cli::mode::{self as vault_mode, format_init, format_mode, format_vault_path};
 use dt_cli::mv::{self, format_move};
 use dt_cli::obsidian::{self, ObsidianOptions, format_obsidian};
 use dt_cli::resolve::{self as conflicts, ApplyOptions, Choice};
 use dt_cli::update_check;
+use dt_index::vault_location::Mode;
 
 fn main() -> Result<()> {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
@@ -271,6 +273,61 @@ fn main() -> Result<()> {
                 }
             }
         }
+        "init" => {
+            let mut mode: Option<Mode> = None;
+            let mut idx = 0usize;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--mode" => {
+                        let Some(m) = rest.get(idx + 1).and_then(|v| Mode::parse(v)) else {
+                            fail_usage("`init --mode` takes `shared` or `personal`");
+                        };
+                        mode = Some(m);
+                        idx += 2;
+                    }
+                    other => fail_usage(&format!("unknown option `{other}` for `init`")),
+                }
+            }
+            let mode = mode.unwrap_or_else(ask_mode);
+            let report = vault_mode::init(&root, mode)?;
+            emit(&report, json, format_init)?;
+        }
+        "mode" => {
+            let mut target: Option<Mode> = None;
+            let mut keep_shared = false;
+            for arg in rest {
+                match arg.as_str() {
+                    "--keep-shared" => keep_shared = true,
+                    other if target.is_none() && Mode::parse(other).is_some() => {
+                        target = Mode::parse(other);
+                    }
+                    other => fail_usage(&format!(
+                        "unknown argument `{other}` for `mode` (use `shared` or `personal`)"
+                    )),
+                }
+            }
+            let report = match target {
+                Some(to) => vault_mode::set_mode(&root, to, keep_shared)?,
+                None => {
+                    if keep_shared {
+                        fail_usage("`--keep-shared` goes with `mode personal`");
+                    }
+                    vault_mode::current(&root)
+                }
+            };
+            emit(&report, json, format_mode)?;
+        }
+        "vault" => {
+            if rest.first().map(String::as_str) != Some("path") || rest.len() > 1 {
+                fail_usage("usage: doctrack vault path");
+            }
+            let report = vault_mode::vault_path(&root);
+            let missing = !report.exists;
+            emit(&report, json, format_vault_path)?;
+            if missing {
+                std::process::exit(1);
+            }
+        }
         "install-skill" => {
             let mut opts = InstallSkillOptions::default();
             let mut idx = 0usize;
@@ -402,6 +459,26 @@ fn fail_usage(msg: &str) -> ! {
     std::process::exit(2);
 }
 
+/// `init` without `--mode`: ask on a terminal, and use shared otherwise.
+fn ask_mode() -> Mode {
+    use std::io::{BufRead, IsTerminal, Write};
+    if !std::io::stdin().is_terminal() {
+        return Mode::Shared;
+    }
+    print!(
+        "Where should the vault live?\n  shared: .doctrack/ in the repo, committed for everyone (default)\n  personal: outside the repo, only for you\nMode [shared]: "
+    );
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut line);
+    match line.trim() {
+        "" => Mode::Shared,
+        other => {
+            Mode::parse(other).unwrap_or_else(|| fail_usage("mode must be `shared` or `personal`"))
+        }
+    }
+}
+
 fn print_help() {
     println!(
         "{}
@@ -412,6 +489,11 @@ USAGE:
     doctrack [--json] [--root <DIR>] <COMMAND> [ARGS]
 
 COMMANDS:
+    init [--mode shared|personal]  Create an empty vault: in the repo (shared, committed)
+                                   or outside it (personal). Asks when no mode is given
+    mode [shared|personal]         Show the vault's mode, or switch it. Copies and checks
+            [--keep-shared]        every file, stages changes, never commits
+    vault path                     Print where the vault is; exits 1 if it doesn't exist
     coverage                       Vault coverage summary and undocumented files
     validate [NOTE | --all]        Validate file refs, wikilinks, tags, and Mermaid
                                    Pass --strict to exit 1 on warnings too
@@ -462,6 +544,8 @@ LEGACY FLAG ALIASES:
 
 ENVIRONMENT:
     DOCTRACK_ROOT                  Project root (defaults to current directory)
+    DOCTRACK_VAULT                 Vault folder (overrides the mode's location)
+    DOCTRACK_DATA_DIR              Where personal vaults and their config live
     DOCTRACK_MAX_INDEXED_FILES     Cap on parsed source files (default: 20000)
     DOCTRACK_NO_UPDATE_CHECK       Disable automatic update check notices when set (or CI=1)",
         version_string(),

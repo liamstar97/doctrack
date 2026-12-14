@@ -80,6 +80,9 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 
 | Command | Purpose |
 |---------|---------|
+| `doctrack init [--mode shared\|personal]` | Create an empty vault: shared (default, `.doctrack/` committed with git hooks) or personal (outside the repo, for you only) |
+| `doctrack mode [shared\|personal] [--keep-shared]` | Show or switch the vault mode; copies and checks every file, stages the change, never commits |
+| `doctrack vault path` | Print the vault folder |
 | `doctrack coverage` | Vault health: notes, links, stale refs, undocumented files |
 | `doctrack validate [NOTE \| --all] [--strict]` | Validate file refs, line bounds, wikilinks, tags, and Mermaid blocks |
 | `doctrack impact <FILE>` | After changing a file, which notes may need updating |
@@ -165,10 +168,12 @@ Ask your coding agent:
 
 During `doctrack init`, your agent will:
 
-1. **Create the vault** — Sets up `.doctrack/` with Obsidian config and `.gitignore`
+1. **Create the vault** — Asks whether the vault is shared (`.doctrack/`, committed for the team) or personal (outside the repo, only for you), then sets it up with Obsidian config
 2. **Analyze your codebase** — Reads build configs, maps directory structure, identifies modules
 3. **Build the knowledge graph** — Creates feature, component, concept, decision, and interface notes
 4. **Wire project instructions** — Updates `AGENTS.md` (and `@AGENTS.md` in `CLAUDE.md`), `README.md`, and procedural guides
+
+A personal vault lives in doctrack's data folder (`~/.local/share/doctrack/vaults/` on Linux, `~/Library/Application Support/doctrack/vaults/` on macOS, `%APPDATA%\doctrack\vaults\` on Windows). `DOCTRACK_VAULT` points doctrack at any other folder, and `DOCTRACK_DATA_DIR` moves the data folder. Switch later with `doctrack mode personal` or `doctrack mode shared`. A personal vault doesn't follow branches.
 
 ### 2. Migrating from v2/v3
 

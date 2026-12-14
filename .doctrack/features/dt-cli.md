@@ -52,6 +52,7 @@ flowchart TD
 - [[components/dt-cli/note-mover|Note Mover]] — `move_note` and `rewrite_wikilinks_in_markdown` preserving `#anchor` and `|alias` suffixes while skipping code spans.
 - [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] — Multi-harness `setup_hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git` + `pre-merge-commit`), collision-safe `migrate` (`--check`, `--harness-only`, `--vault-only`), and `check_migration_notices`.
 - [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]] — `doctrack merge-driver` merging `.doctrack/` notes by field, section and row, with conflict blocks and ledger entries in place of git markers.
+- [[components/dt-cli/vault-modes|Vault Modes]] — `doctrack init --mode`, `doctrack mode` and `doctrack vault path`: shared or personal vaults and a checked move between them.
 - [[components/dt-cli/resolve-conflicts|Resolve Conflicts]] — `doctrack resolve --list/--apply/--defer/--flag/--auto` working the merge conflict queue, with the 14-day and 3-attempt escalation.
 - [[components/dt-cli/obsidian-browsing|Obsidian Browsing]] — `doctrack obsidian`: the project map canvas, folder overview notes, colors by note type and a Doctrack bookmarks group.
 
@@ -81,7 +82,7 @@ flowchart TD
 
 ## API Surface
 
-Subcommands: `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `resolve --list [--json] | --apply ID | --defer ID | --flag ID | --auto`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target] [--install-script]`, `migrate [--check|--dry-run] [--harness-only|--vault-only] [--no-claude-shim]`, `merge-driver <base> <ours> <theirs> [path]`, `cache [status | clear]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--check] [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
+Subcommands: `init [--mode shared|personal]`, `mode [shared|personal] [--keep-shared]`, `vault path`, `coverage`, `validate [<note> | --all] [--strict]`, `impact <file>`, `docs <file>`, `resolve <symbol>`, `resolve --list [--json] | --apply ID | --defer ID | --flag ID | --auto`, `stale`, `refresh`, `search <query>`, `mv <old> <new> [--dry-run]`, `backlinks <note>`, `setup-hooks [target] [--install-script]`, `migrate [--check|--dry-run] [--harness-only|--vault-only] [--no-claude-shim]`, `merge-driver <base> <ours> <theirs> [path]`, `cache [status | clear]`, `install-skill [-g|--global] [--dir <dir>] [--force]`, `update [--check] [--no-lsp] [--from-source] [--version <tag>] [--bin-dir <dir>]`.
 
 ## Notes
 

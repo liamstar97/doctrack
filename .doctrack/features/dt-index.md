@@ -51,6 +51,7 @@ flowchart TD
 - [[components/dt-index/symbol-extractor|Symbol Extractor]] — Tree-sitter AST queries for Rust, Python, JS, TS, Go, Java, C, and C++.
 - [[components/dt-index/doc-matcher|Doc Matcher]] — Three-tier linking (`Exact`, `Strong`, `Fuzzy`) with fan-out caps and nucleo scoring.
 - [[components/dt-index/note-shape-checks|Note Shape Checks]] — `shape::scan` for the LONG BULLET and LONG LIST warnings.
+- [[components/dt-index/vault-location|Vault Location]] — Where a project's vault is: `DOCTRACK_VAULT`, the personal vault mapping, or `.doctrack/`.
 - [[components/dt-index/conflict-blocks|Conflict Blocks and Ledger]] — Conflict blocks, the `.conflicts/` ledger, and the merge coverage check.
 - [[components/dt-index/index-integration-tests|Index Integration Tests]] — 22 fixture-based end-to-end tests covering full builds, `build_vault_only`, wikilinks, cache invalidation/flush/clear, validation, and incremental relinking.
 

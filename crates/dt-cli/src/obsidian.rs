@@ -157,7 +157,7 @@ impl Note {
 
 /// Run every generator for the vault under `root/.doctrack`.
 pub fn obsidian(root: &Path, opts: ObsidianOptions) -> Result<ObsidianReport> {
-    let vault = root.join(".doctrack");
+    let vault = dt_index::vault_location::vault_root(root);
     anyhow::ensure!(
         vault.is_dir(),
         "no .doctrack/ vault under {}",

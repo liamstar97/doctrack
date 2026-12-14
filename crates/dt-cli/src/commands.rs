@@ -226,7 +226,7 @@ fn rel_to_root(root: &Path, path: &Path) -> String {
 
 /// `doctrack coverage`
 pub fn coverage(root: &Path) -> Result<CoverageReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(CoverageReport {
             vault_exists: false,
@@ -380,7 +380,7 @@ fn registry_rows_without_note(index: &Index) -> usize {
 
 /// `doctrack validate [<note> | --all]`
 pub fn validate(root: &Path, note: Option<&str>) -> Result<ValidateReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(ValidateReport {
             vault_exists: false,
@@ -437,7 +437,7 @@ pub fn validate(root: &Path, note: Option<&str>) -> Result<ValidateReport> {
 
 /// `doctrack impact <file>`
 pub fn impact(root: &Path, file: &str) -> Result<ImpactReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(ImpactReport {
             file: file.to_string(),
@@ -503,7 +503,7 @@ pub fn impact(root: &Path, file: &str) -> Result<ImpactReport> {
 
 /// `doctrack docs <file>`
 pub fn docs_for_file(root: &Path, file: &str) -> Result<DocsForFileReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(DocsForFileReport {
             file: file.to_string(),
@@ -601,7 +601,7 @@ pub fn docs_for_file(root: &Path, file: &str) -> Result<DocsForFileReport> {
 
 /// `doctrack resolve <symbol>`
 pub fn resolve_symbol(root: &Path, name: &str) -> Result<ResolveSymbolReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     let index = Index::new(root.to_path_buf(), vault_root);
     index.build()?;
 
@@ -663,7 +663,7 @@ pub fn resolve_symbol(root: &Path, name: &str) -> Result<ResolveSymbolReport> {
 
 /// `doctrack stale`
 pub fn stale(root: &Path) -> Result<StaleReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(StaleReport {
             vault_exists: false,
@@ -755,7 +755,7 @@ pub fn stale(root: &Path) -> Result<StaleReport> {
 
 /// `doctrack refresh`
 pub fn refresh(root: &Path) -> Result<RefreshReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(RefreshReport {
             vault_exists: false,
@@ -1022,7 +1022,7 @@ pub fn search(root: &Path, query: &str) -> Result<SearchReport> {
     use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
     use nucleo_matcher::{Config, Matcher};
 
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     let index = Index::new(root.to_path_buf(), vault_root.clone());
     index.build()?;
 
@@ -1112,7 +1112,7 @@ pub fn search(root: &Path, query: &str) -> Result<SearchReport> {
 
 /// `doctrack backlinks <note>`
 pub fn backlinks(root: &Path, target_arg: &str) -> Result<BacklinksReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         bail!("No .doctrack/ vault found at {}", vault_root.display());
     }
@@ -2065,7 +2065,7 @@ pub fn format_backlinks(r: &BacklinksReport) -> String {
 
 /// `doctrack cache status`
 pub fn cache_status(root: &Path) -> Result<CacheStatusReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(CacheStatusReport {
             vault_exists: false,
@@ -2080,7 +2080,7 @@ pub fn cache_status(root: &Path) -> Result<CacheStatusReport> {
 
 /// `doctrack cache clear`
 pub fn cache_clear(root: &Path) -> Result<CacheClearReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(CacheClearReport {
             vault_exists: false,

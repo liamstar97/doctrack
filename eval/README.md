@@ -17,7 +17,7 @@ The exit code is 0 when nothing got worse, 1 when a check got worse than the bas
 
 ## Commands
 
-- `run --doctrack BIN [--fixture NAME]` copies the fixture to a temp directory, makes it a one-commit git repository, runs the fixture's doctrack steps (`migrate --vault-only` for cue2code), scores the vault, and counts the issues `doctrack validate --all` reports. Add `--keep` to keep the copy for inspection, or `--fixture-dir PATH` to use a local checkout instead of fetching.
+- `run --doctrack BIN [--fixture NAME]` copies the fixture to a temp directory, makes it a one-commit git repository, runs the fixture's doctrack steps (`migrate --vault-only` for cue2code), scores the vault, and counts the issues `doctrack validate --all` reports. Add `--keep` to keep the copy for inspection, or `--fixture-dir PATH` to use a local checkout instead of fetching. `--mode-round-trip` then moves the vault to personal mode and back with `doctrack mode`, scores it again and exits 1 if any score changed. CI runs it this way.
 - `score PATH` scores a project's vault as it is, with no doctrack steps. Use it on a vault an agent wrote, such as a cue2code pull request. Add `--doctrack BIN` to also count that binary's validator issues.
 - `compare BASE.json NEW.json` prints both reports side by side and exits 1 on a regression. `--no-fail` prints without failing.
 - `list` prints every check with its direction and tolerance.

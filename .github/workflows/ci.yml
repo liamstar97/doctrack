@@ -114,12 +114,15 @@ jobs:
           path: ~/.cache/doctrack-eval
           key: doctrack-eval-${{ hashFiles('eval/fixtures.json') }}
 
+      # --mode-round-trip also moves the vault to personal mode and back and
+      # fails if any score changes.
       - name: Score the cue2code fixture against the baseline
         run: >
           python eval/run.py run
           --doctrack target/release/doctrack
           --label "this change"
           --baseline eval/baselines/cue2code.json
+          --mode-round-trip
           --out eval-report.json
           --markdown "$GITHUB_STEP_SUMMARY"
 

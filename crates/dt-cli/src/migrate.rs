@@ -622,7 +622,7 @@ fn migrate_vault(
     rewrite_notes: bool,
     actions: &mut Vec<String>,
 ) -> Result<()> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(());
     }
@@ -862,7 +862,7 @@ fn rewrite_note_frontmatter(content: &str) -> (String, bool, bool) {
 /// Fast read-only scan returning human-readable migration notices for `doctrack coverage`.
 /// Returns an empty list when the repository is already aligned with v4.
 pub fn check_migration_notices(root: &Path) -> Vec<String> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     let mcp_legacy = has_legacy_mcp_servers(root);
     let hooks_legacy = has_legacy_claude_hooks(root);
 
@@ -983,7 +983,7 @@ pub const WRITING_RULES_SINCE: &str = "2026-12-13";
 /// Count vault notes last updated before [`WRITING_RULES_SINCE`]. Notes without
 /// a `last_updated` date are not counted.
 pub fn count_notes_before_writing_rules(root: &Path) -> usize {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.is_dir() {
         return 0;
     }
@@ -1069,7 +1069,7 @@ fn collect_cleanup_hints(root: &Path, hints: &mut Vec<String>) {
 }
 
 fn count_vault_validation(root: &Path) -> Result<(usize, usize)> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok((0, 0));
     }

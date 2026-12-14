@@ -79,7 +79,7 @@ pub const DOCTRACK_AVAILABLE_TEST: &str = "command -v doctrack >/dev/null 2>&1";
 pub const SESSION_START_SCRIPT: &str = ".doctrack/hooks/session-start.sh";
 
 /// Shell command used by `SessionStart` hooks.
-const SESSION_COVERAGE_CMD: &str = "if [ -d .doctrack ] && command -v doctrack >/dev/null 2>&1; then DOCTRACK_ROOT=\"$(pwd)\" doctrack coverage 2>/dev/null; fi; exit 0";
+const SESSION_COVERAGE_CMD: &str = "if command -v doctrack >/dev/null 2>&1 && { [ -d .doctrack ] || DOCTRACK_ROOT=\"$(pwd)\" doctrack vault path >/dev/null 2>&1; }; then DOCTRACK_ROOT=\"$(pwd)\" doctrack coverage 2>/dev/null; fi; exit 0";
 
 /// Shell command used by `SessionStart` hooks when the installer script is enabled.
 const SESSION_INSTALL_CMD: &str = "if [ -f .doctrack/hooks/session-start.sh ]; then sh .doctrack/hooks/session-start.sh; fi; exit 0";
@@ -181,7 +181,7 @@ if ! command -v doctrack >/dev/null 2>&1; then
   esac
 fi
 
-if [ -d .doctrack ] && command -v doctrack >/dev/null 2>&1; then
+if command -v doctrack >/dev/null 2>&1 && { [ -d .doctrack ] || DOCTRACK_ROOT="$ROOT" doctrack vault path >/dev/null 2>&1; }; then
   DOCTRACK_ROOT="$ROOT" doctrack coverage 2>/dev/null || true
 fi
 exit 0
@@ -580,7 +580,7 @@ fn install_git_hooks(
          {GIT_LEDGER_STAGE}\n\
          {GIT_MARKER_CHECK}\n\
          if [ -d .doctrack ] && {DOCTRACK_AVAILABLE_TEST} && git diff --cached --name-only | grep -q '^\\.doctrack/'; then\n  \
-           DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all || exit 1\n\
+           DOCTRACK_ROOT=\"$(pwd)\" DOCTRACK_VAULT=\"$(pwd)/.doctrack\" doctrack validate --all || exit 1\n\
          fi\n\
          {GIT_MARKER_END}"
     );
@@ -601,9 +601,9 @@ fn install_git_hooks(
          {GIT_MARKER_CHECK}\n\
          if [ -d .doctrack ] && {DOCTRACK_AVAILABLE_TEST}; then\n  \
            if git diff --cached --name-only | grep -q '^\\.doctrack/'; then\n    \
-             DOCTRACK_ROOT=\"$(pwd)\" doctrack validate --all || exit 1\n  \
+             DOCTRACK_ROOT=\"$(pwd)\" DOCTRACK_VAULT=\"$(pwd)/.doctrack\" doctrack validate --all || exit 1\n  \
            fi\n  \
-           DOCTRACK_ROOT=\"$(pwd)\" doctrack migrate --check >/dev/null 2>&1 || echo \"Doctrack: merged branch introduced legacy v2/v3 notes — run 'doctrack migrate --vault-only' to normalize.\"\n\
+           DOCTRACK_ROOT=\"$(pwd)\" DOCTRACK_VAULT=\"$(pwd)/.doctrack\" doctrack migrate --check >/dev/null 2>&1 || echo \"Doctrack: merged branch introduced legacy v2/v3 notes — run 'doctrack migrate --vault-only' to normalize.\"\n\
          fi\n\
          {GIT_PRE_MERGE_END}"
     );
@@ -643,6 +643,60 @@ fn install_git_hooks(
     }
 
     Ok(())
+}
+
+/// Take doctrack's blocks out of the git hooks and drop the merge driver
+/// from `.git/config`. Used by `doctrack mode personal`, where nothing in
+/// the repo is doctrack's. Returns what was removed, for the report.
+pub fn remove_git_hooks(root: &Path) -> Result<Vec<String>> {
+    let mut removed = Vec::new();
+    let Some(git_dir) = resolve_git_dir(root) else {
+        return Ok(removed);
+    };
+    let hooks_dir = git_dir.join("hooks");
+    for (name, start, end) in [
+        ("pre-commit", GIT_MARKER_START, GIT_MARKER_END),
+        ("pre-merge-commit", GIT_PRE_MERGE_START, GIT_PRE_MERGE_END),
+    ] {
+        let path = hooks_dir.join(name);
+        let Ok(existing) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some(s) = existing.find(start) else {
+            continue;
+        };
+        let Some(rel_end) = existing[s..].find(end) else {
+            continue;
+        };
+        let rest = format!("{}{}", &existing[..s], &existing[s + rel_end + end.len()..]);
+        let only_header = rest
+            .lines()
+            .all(|l| matches!(l.trim(), "" | "#!/bin/sh" | "set -e"));
+        if only_header {
+            std::fs::remove_file(&path)?;
+        } else {
+            std::fs::write(&path, rest.trim_end().to_string() + "\n")?;
+        }
+        removed.push(format!(".git/hooks/{name}"));
+    }
+    if is_real_git_repo(root) {
+        let out = std::process::Command::new("git")
+            .args(["config", "--local", "--remove-section", "merge.doctrack"])
+            .current_dir(root)
+            .output();
+        if out.is_ok_and(|o| o.status.success()) {
+            removed.push("merge driver in .git/config".to_string());
+        }
+    }
+    Ok(removed)
+}
+
+/// Install the git hooks and merge driver for a shared vault.
+pub fn install_shared_git_hooks(root: &Path) -> Result<(Vec<InstalledHook>, Vec<String>)> {
+    let mut installed = Vec::new();
+    let mut notes = Vec::new();
+    install_git_hooks(root, &mut installed, &mut notes)?;
+    Ok((installed, notes))
 }
 
 fn upsert_shell_hook(

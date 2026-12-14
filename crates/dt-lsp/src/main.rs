@@ -51,7 +51,7 @@ fn run_check(project_path: &str) -> Result<()> {
     use dt_index::Index;
 
     let root = PathBuf::from(project_path).canonicalize()?;
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(&root);
 
     if !vault_root.exists() {
         eprintln!("No .doctrack/ vault found at {}", vault_root.display());

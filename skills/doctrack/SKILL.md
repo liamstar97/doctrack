@@ -19,6 +19,8 @@ metadata:
 
 Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsidian vault committed to git) as persistent memory across sessions, harnesses, and team members. Use native file tools to read and write notes directly, and the `doctrack` CLI for tree-sitter code↔doc indexing, validation, backlinks, and safe note moves.
 
+**Vault location:** A shared vault is `.doctrack/` in the repo. A personal vault lives outside the repo, for one person, and nothing in the repo points at it. `doctrack vault path` prints the vault folder and exits 1 when there is none. Everywhere this skill says `.doctrack/`, use that folder. In a personal vault, never stage or commit vault files.
+
 ## Knowledge Graph Structure
 
 | Node | Path | Purpose | Audience |
@@ -56,9 +58,9 @@ Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsid
 
 ## Session Start Workflow
 
-Runs at session start when `.doctrack/` exists (idempotent):
+Runs at session start when `.doctrack/` exists or `doctrack vault path` succeeds (idempotent):
 
-1. **Check init state:** Read `.doctrack/_project.md`.
+1. **Check init state:** Read `_project.md` in the vault folder.
    - If `.doctrack/` exists without `_project.md`, or `Current phase` is not `complete`, tell the user init was interrupted and offer to resume from [references/init-workflow.md](references/init-workflow.md).
 2. **Check schema version & legacy setup:**
    - `doctrack coverage` automatically surfaces migration notices, or run `doctrack migrate --check` explicitly (`doctrack_version` < `4.1.0`, legacy `.mcp.json`, `doctrack-mcp` hooks, or `doctrack/audience/claude`). If migration is needed, inform the user and offer `doctrack migrate --dry-run` (or `doctrack migrate --harness-only` when active pre-v4 branches exist).
@@ -111,6 +113,9 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 
 | Command | Speed | Purpose |
 |---------|-------|---------|
+| `doctrack init [--mode shared\|personal]` | Instant | Create an empty vault: `shared` (default) is `.doctrack/` with git hooks and the merge driver; `personal` is a folder outside the repo. Asks when run in a terminal without `--mode` |
+| `doctrack mode [shared\|personal] [--keep-shared]` | Fast vault-only | Show or switch the vault mode. Copies every file, checks the copy, stages the change and never commits. Going personal keeps the shared vault when other people have committed to it, or with `--keep-shared` |
+| `doctrack vault path` | Instant | Print the vault folder; exits 1 when there is none |
 | `doctrack coverage` | Full index (cached) | Vault note count, code files, verified/fuzzy links, undocumented files |
 | `doctrack validate [NOTE \| --all] [--strict]` | Fast vault-only | Validate file refs, line bounds, wikilinks, tags, and Mermaid blocks |
 | `doctrack impact <FILE>` | Full index (cached) | Notes affected by edits to `<FILE>` |
