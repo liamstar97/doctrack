@@ -15,7 +15,7 @@ EVAL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(EVAL))
 
 from doctrack_eval import fixtures  # noqa: E402
-from doctrack_eval.cli import compare, regressions, score  # noqa: E402
+from doctrack_eval.cli import compare, nav_metrics, regressions, score  # noqa: E402
 
 EXPECTED = {
     "notes": 8,
@@ -87,6 +87,41 @@ class CompareTest(unittest.TestCase):
         rows = compare(base, {"metrics": {}})
         self.assertEqual(rows[0]["new"], 0)
         self.assertEqual(rows[0]["verdict"], "changed")
+
+
+class NavMetricsTest(unittest.TestCase):
+    def fake(self, stdout: str) -> str:
+        import os
+        import tempfile
+        d = Path(tempfile.mkdtemp(prefix="dt-fake-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "out.json").write_text(stdout)
+        exe = d / "doctrack"
+        exe.write_text(f"#!/bin/sh\ncat '{d / 'out.json'}'\n")
+        os.chmod(exe, 0o755)
+        return str(exe)
+
+    def test_shares_are_scored_and_counts_are_info(self):
+        out = ('{"kind":"vault","summary":{"key_symbols":8,"key_symbols_unique":6,'
+               '"components":4,"components_with_refs":4,"resolved":10,"missing":1}}')
+        metrics, step = nav_metrics(self.fake(out), Path("."))
+        self.assertEqual(step["exit_code"], 0)
+        self.assertEqual(metrics["nav.key_symbols_unique_pct"]["value"], 75.0)
+        self.assertEqual(metrics["nav.key_symbols_unique_pct"]["direction"], "higher")
+        self.assertEqual(metrics["nav.components_with_refs_pct"]["value"], 100.0)
+        self.assertEqual(metrics["nav.missing"]["direction"], "info")
+
+    def test_a_drop_fails_the_run(self):
+        def rep(v):
+            return {"metrics": {"nav.key_symbols_unique_pct": {
+                "value": v, "direction": "higher", "tolerance": 0, "group": "navigation",
+                "description": ""}}}
+        self.assertEqual([r["id"] for r in regressions(compare(rep(90.0), rep(89.5)))],
+                         ["nav.key_symbols_unique_pct"])
+
+    def test_an_older_doctrack_without_nav_reports_nothing(self):
+        metrics, step = nav_metrics(self.fake("unknown command"), Path("."))
+        self.assertEqual(metrics, {})
 
 
 if __name__ == "__main__":

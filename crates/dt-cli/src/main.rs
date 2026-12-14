@@ -14,6 +14,7 @@ use dt_cli::merge_driver;
 use dt_cli::migrate::{self, MigrateOptions, MigrateScope, format_migrate};
 use dt_cli::mode::{self as vault_mode, format_init, format_mode, format_vault_path};
 use dt_cli::mv::{self, format_move};
+use dt_cli::nav::{self as navigation, format_nav};
 use dt_cli::obsidian::{self, ObsidianOptions, format_obsidian};
 use dt_cli::resolve::{self as conflicts, ApplyOptions, Choice};
 use dt_cli::update_check;
@@ -96,7 +97,10 @@ fn main() -> Result<()> {
                 fail_usage("`--validate-note` requires a note path");
             }
             let target_note = if all { None } else { note.as_deref() };
-            let report = commands::validate(&root, target_note)?;
+            let mut report = commands::validate(&root, target_note)?;
+            if !strict {
+                report.drop_hints();
+            }
             let should_fail = report.should_fail(strict);
             emit(&report, json, format_validate)?;
             if should_fail {
@@ -107,6 +111,15 @@ fn main() -> Result<()> {
             let file = require_single_arg(cmd, rest)?;
             let report = commands::impact(&root, file)?;
             emit(&report, json, format_impact)?;
+        }
+        "nav" => {
+            let path = match rest {
+                [] => None,
+                [p] if !p.starts_with('-') => Some(p.as_str()),
+                _ => fail_usage("`nav` accepts at most one note or code file path"),
+            };
+            let report = navigation::nav(&root, path)?;
+            emit(&report, json, format_nav)?;
         }
         "docs" => {
             let file = require_single_arg(cmd, rest)?;
@@ -517,6 +530,9 @@ COMMANDS:
                                    Pass --strict to exit 1 on warnings too
     impact <FILE>                  Notes affected by changes to FILE
     docs <FILE>                    Notes documenting FILE
+    nav [NOTE | FILE]              Where a note's code references point, or which notes
+                                   point at a file's symbols. No path: vault counts.
+                                   Rewrites .cache/nav-v1.json
     resolve <SYMBOL>               Where SYMBOL is defined and which notes document it
     resolve --list                 Open merge conflicts in the vault, with both versions
     resolve --apply <ID>           Settle one: --take ours|theirs or --text <FILE|->

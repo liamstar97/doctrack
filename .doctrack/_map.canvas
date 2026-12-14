@@ -5,7 +5,7 @@
       "fromNode": "312b44d29a5d264a",
       "fromSide": "right",
       "id": "64f0539027a91c10",
-      "label": "11 links",
+      "label": "20 links",
       "toEnd": "arrow",
       "toNode": "3af77e9bd8132f24",
       "toSide": "left"
@@ -15,7 +15,7 @@
       "fromNode": "f3c73ad27760aac7",
       "fromSide": "right",
       "id": "d99307775ec054bd",
-      "label": "2 links",
+      "label": "3 links",
       "toEnd": "arrow",
       "toNode": "3af77e9bd8132f24",
       "toSide": "left"
@@ -72,7 +72,7 @@
     },
     {
       "color": "#8b5cf6",
-      "height": 1174,
+      "height": 1578,
       "id": "62c4d6905e6a6c77",
       "label": "dt-cli",
       "type": "group",
@@ -84,7 +84,7 @@
       "color": "#8b5cf6",
       "height": 232,
       "id": "312b44d29a5d264a",
-      "text": "**[[features/dt-cli|dt-cli]]**\ndt-cli builds the standalone doctrack binary, which replaces the dt-mcp server with a daemon-free command line for code and doc queries, safe note moves, hook setup for many harnesses and migration to v4.\n8 components\nUses: dt-index",
+      "text": "**[[features/dt-cli|dt-cli]]**\ndt-cli builds the standalone doctrack binary, which replaces the dt-mcp server with a daemon-free command line for code and doc queries, safe note moves, hook setup for many harnesses and migration to v4.\n13 components\nUses: dt-index",
       "type": "text",
       "width": 1140,
       "x": 1290,
@@ -134,7 +134,7 @@
       "color": "#3b82f6",
       "height": 256,
       "id": "46aefa1ffbbb3b69",
-      "text": "**[[components/dt-cli/merge-driver|Semantic Vault Merge Driver]]**\nImplements doctrack merge-driver in crates/dt-cli/src/merge_driver.rs so Git merges across migrated (v4.0.0) and outdated (v2/v3) branches resolve .doctrack/ YAML frontmatter conflicts automatically while running standard 3-way merge on Markdown note bodies.",
+      "text": "**[[components/dt-cli/merge-driver|Semantic Vault Merge Driver]]**\nMerges .doctrack/ notes for git by field, section and table row, and keeps both versions in a conflict block plus a ledger entry when both sides changed the same part, so vault merges never write git markers.",
       "type": "text",
       "width": 360,
       "x": 1680,
@@ -143,8 +143,8 @@
     {
       "color": "#3b82f6",
       "height": 256,
-      "id": "fac5d3beeca324c0",
-      "text": "**[[components/dt-cli/note-mover|Note Mover]]**\nSafely moves or renames a .doctrack/ markdown note (move_note) and rewrites every incoming wikilink across the vault while preserving #heading/#^block anchors and |alias text and leaving fenced/inline code untouched.",
+      "id": "90d8966ae738c4c9",
+      "text": "**[[components/dt-cli/nav-command|Nav Command]]**\n`doctrack nav` shows where a note's code references point or which notes point at a file, and the migrate step that adds paths to bare Key Symbols names.",
       "type": "text",
       "width": 360,
       "x": 2070,
@@ -152,13 +152,53 @@
     },
     {
       "color": "#3b82f6",
-      "height": 280,
-      "id": "3b374d3e3b9b2f75",
-      "text": "**[[components/dt-cli/obsidian-browsing|Obsidian Browsing]]**\nWrites the files that make a vault easy for a person to browse in Obsidian: a project map canvas, a landing note per folder, colors by note type and a Doctrack bookmarks group.",
+      "height": 184,
+      "id": "fac5d3beeca324c0",
+      "text": "**[[components/dt-cli/note-mover|Note Mover]]**\nSafely moves or renames a .doctrack/ markdown note (move_note) and rewrites every incoming wikilink across the vault while preserving #heading/#^block anchors and |alias text and leaving fenced/inline code untouched.",
       "type": "text",
       "width": 360,
       "x": 1290,
       "y": 1248
+    },
+    {
+      "color": "#3b82f6",
+      "height": 184,
+      "id": "3b374d3e3b9b2f75",
+      "text": "**[[components/dt-cli/obsidian-browsing|Obsidian Browsing]]**\nWrites the files that make a vault easy for a person to browse in Obsidian: a project map canvas, a landing note per folder, colors by note type and a Doctrack bookmarks group.",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 1248
+    },
+    {
+      "color": "#3b82f6",
+      "height": 184,
+      "id": "371953bc0b25fa0c",
+      "text": "**[[components/dt-cli/reconcile|Reconcile]]**\nRuns `doctrack reconcile plan`, `apply --mechanical` and `signal`: checks notes against the note rules and the code, makes fixes that need no agent, and says when a pass is worth it.",
+      "type": "text",
+      "width": 360,
+      "x": 2070,
+      "y": 1248
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "8fc77135e09ff436",
+      "text": "**[[components/dt-cli/reconcile-pass|Reconcile Pass]]**\nRuns the agent side of a reconcile pass: `next` hands out one batch, `done` checks it lost no fact and left no finding open, and `score`, `report` and `facts` measure the pass.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 1462
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "10d8166688264ce6",
+      "text": "**[[components/dt-cli/resolve-conflicts|Resolve Conflicts]]**\nRuns the merge conflict queue: lists open conflict blocks, applies a side or merged text only when no fact is lost, defers or flags entries, settles what the code decides, and escalates stale ones.",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 1462
     },
     {
       "color": "#3b82f6",
@@ -167,12 +207,22 @@
       "text": "**[[components/dt-cli/update-check|Release Update Checker and Skill Drift Detection]]**\nProvides non-blocking GitHub Release update notifications (check_for_update_cached in doctrack coverage, check_for_update_now for doctrack update --check) and Agent Skill version-drift detection (check_skill_version_drift) in crates/dt-cli/src/update_check.rs, presenting agents with the exact multi-step upgrade flow.",
       "type": "text",
       "width": 360,
-      "x": 1680,
-      "y": 1248
+      "x": 2070,
+      "y": 1462
+    },
+    {
+      "color": "#3b82f6",
+      "height": 160,
+      "id": "d50080ddb792055d",
+      "text": "**[[components/dt-cli/vault-modes|Vault Modes]]**\nRuns `doctrack init --mode`, `doctrack mode` and `doctrack vault path`: creates a shared or personal vault and moves it between the two after checking every copied file.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 1772
     },
     {
       "color": "#8b5cf6",
-      "height": 1030,
+      "height": 1292,
       "id": "9c90df90b394c099",
       "label": "dt-index",
       "type": "group",
@@ -184,7 +234,7 @@
       "color": "#8b5cf6",
       "height": 136,
       "id": "3af77e9bd8132f24",
-      "text": "**[[features/dt-index|dt-index]]**\ndt-index is the core bidirectional code↔documentation indexing library.\n8 components",
+      "text": "**[[features/dt-index|dt-index]]**\ndt-index is the core bidirectional code↔documentation indexing library.\n11 components",
       "type": "text",
       "width": 1140,
       "x": 2550,
@@ -192,12 +242,32 @@
     },
     {
       "color": "#3b82f6",
-      "height": 280,
+      "height": 232,
+      "id": "5ed940822c278aec",
+      "text": "**[[components/dt-index/code-navigation|Code Navigation]]**\nFinds every code reference in a note with its position, works out which definition each one names, and writes the answers to `nav-v1.json` in the vault's `.cache/` folder for editors.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 580
+    },
+    {
+      "color": "#3b82f6",
+      "height": 232,
+      "id": "52ccc58309fa5a51",
+      "text": "**[[components/dt-index/conflict-blocks|Conflict Blocks and Ledger]]**\nWrites and reads the conflict blocks the merge driver leaves in a note when both sides changed the same part, keeps the matching ledger entries in .doctrack/.conflicts/, and lists a note's facts so a merge can prove it dropped none.",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 580
+    },
+    {
+      "color": "#3b82f6",
+      "height": 232,
       "id": "2c93785fac5a19b3",
       "text": "**[[components/dt-index/doc-matcher|Doc Matcher]]**\nLinks parsed VaultNote records and extracted CodeSymbol definitions into bidirectional sym_to_docs and doc_to_syms maps using three ordered confidence tiers (Exact, Strong, Fuzzy).",
       "type": "text",
       "width": 360,
-      "x": 2550,
+      "x": 3330,
       "y": 580
     },
     {
@@ -207,8 +277,8 @@
       "text": "**[[components/dt-index/index-integration-tests|Index Integration Tests]]**\nProvides 21 fixture-based end-to-end tests in crates/dt-index/tests/index_integration.rs verifying full and vault-only Index::build, file reference resolution, Obsidian wikilink resolution, symbol caching, schema validation, confidence tiering, multi-language symbol extraction, and incremental relink/remove invariants.",
       "type": "text",
       "width": 360,
-      "x": 2940,
-      "y": 580
+      "x": 2550,
+      "y": 842
     },
     {
       "color": "#3b82f6",
@@ -217,18 +287,18 @@
       "text": "**[[components/dt-index/index-store|Index Store]]**\nOwns the thread-safe concurrent Index state (DashMap tables), executes full or vault-only project builds, caches tree-sitter results via Symbol Cache, resolves file references and Obsidian wikilinks (WikilinkResolution, backlinks_for_note), and performs deadlock-free incremental relinking and removal.",
       "type": "text",
       "width": 360,
-      "x": 3330,
-      "y": 580
+      "x": 2940,
+      "y": 842
     },
     {
       "color": "#3b82f6",
-      "height": 208,
+      "height": 280,
       "id": "dd012993e3238fbc",
       "text": "**[[components/dt-index/note-shape-checks|Note Shape Checks]]**\nFinds the bullets and lists in a note body that are too long for a person to skim, for the LONG BULLET and LONG LIST validation warnings.",
       "type": "text",
       "width": 360,
-      "x": 2550,
-      "y": 890
+      "x": 3330,
+      "y": 842
     },
     {
       "color": "#3b82f6",
@@ -237,8 +307,8 @@
       "text": "**[[components/dt-index/symbol-cache|Symbol Cache]]**\nPersists tree-sitter symbol extraction results per source file in .doctrack/.cache/ (symbols-v1.json) keyed by (mtime_secs, mtime_nanos, size) so warm doctrack CLI and doctrack-lsp builds skip unchanged files.",
       "type": "text",
       "width": 360,
-      "x": 2940,
-      "y": 890
+      "x": 2550,
+      "y": 1152
     },
     {
       "color": "#3b82f6",
@@ -247,8 +317,18 @@
       "text": "**[[components/dt-index/symbol-extractor|Symbol Extractor]]**\nExtracts typed CodeSymbol definitions (name, SymbolKind, start_line, end_line) from source files across 8 programming languages using tree-sitter S-expression queries.",
       "type": "text",
       "width": 360,
+      "x": 2940,
+      "y": 1152
+    },
+    {
+      "color": "#3b82f6",
+      "height": 208,
+      "id": "dc3de18f882b13c2",
+      "text": "**[[components/dt-index/vault-location|Vault Location]]**\nFinds the vault folder for a project: `DOCTRACK_VAULT`, then the personal vault mapping in doctrack's data folder, then `.doctrack/` in the repo.",
+      "type": "text",
+      "width": 360,
       "x": 3330,
-      "y": 890
+      "y": 1152
     },
     {
       "color": "#3b82f6",
@@ -258,7 +338,7 @@
       "type": "text",
       "width": 360,
       "x": 2550,
-      "y": 1128
+      "y": 1390
     },
     {
       "color": "#3b82f6",
@@ -268,7 +348,7 @@
       "type": "text",
       "width": 360,
       "x": 2940,
-      "y": 1128
+      "y": 1390
     },
     {
       "color": "#8b5cf6",
@@ -358,7 +438,7 @@
       "type": "group",
       "width": 1200,
       "x": 2520,
-      "y": 1474
+      "y": 1736
     },
     {
       "color": "#8b5cf6",
@@ -368,7 +448,7 @@
       "type": "text",
       "width": 1140,
       "x": 2550,
-      "y": 1504
+      "y": 1766
     },
     {
       "color": "#8b5cf6",
@@ -377,8 +457,8 @@
       "label": "vault-regression-eval",
       "type": "group",
       "width": 1200,
-      "x": 1260,
-      "y": 1618
+      "x": 0,
+      "y": 1940
     },
     {
       "color": "#8b5cf6",
@@ -387,8 +467,8 @@
       "text": "**[[features/vault-regression-eval|vault-regression-eval]]**\nRuns a doctrack binary on a pinned copy of a real project, scores the vault it produces, and fails CI when a score is worse than the stored baseline.",
       "type": "text",
       "width": 1140,
-      "x": 1290,
-      "y": 1648
+      "x": 30,
+      "y": 1970
     },
     {
       "color": "#22c55e",

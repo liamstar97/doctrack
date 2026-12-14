@@ -3,7 +3,7 @@ feature: "[[features/dt-index]]"
 type: component
 files:
   - crates/dt-index/src/cache.rs
-last_updated: "2026-12-10"
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/component
@@ -41,5 +41,6 @@ flowchart LR
 
 ## Key Symbols
 
+- `CACHE_SCHEMA_VERSION` is 2 since symbols gained `parent`, `col` and body rows, so an older cache is rebuilt once.
 - `SymbolCache` (`new`, `load`, `get`, `save`, `inspect`, `clear`), `CacheStatus`, `CacheClearResult`, `cache_dir`, `cache_file_path`, `CachedFile`, `CACHE_SCHEMA_VERSION`, `file_stamp`, `CACHE_DIR_NAME`, `CACHE_FILE_NAME`.
 

@@ -5,6 +5,7 @@ pub mod merge_driver;
 pub mod migrate;
 pub mod mode;
 pub mod mv;
+pub mod nav;
 pub mod obsidian;
 pub mod properties;
 pub mod reconcile;

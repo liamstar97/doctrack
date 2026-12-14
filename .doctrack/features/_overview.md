@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:409f79b23f4891c7615e59b8282ee2f7dc77f98da459968c3c9309a0f3cda78b"
+generated_hash: "sha256:b985b3fd9c0e2f692b4f8a80afb8e5d89c0dc3f3878bb4e717fce6f17c02b5be"
 ---
 
 # Features
@@ -18,8 +18,8 @@ generated_hash: "sha256:409f79b23f4891c7615e59b8282ee2f7dc77f98da459968c3c9309a0
 | Feature | What it does | Components | Status |
 | --- | --- | --- | --- |
 | [doctrack-skill](./doctrack-skill.md) | skills/doctrack/SKILL.md and skills/doctrack/references/ implement the Agent Skills-compliant behavioral specification for coding agents. | 0 | active |
-| [dt-cli](./dt-cli.md) | dt-cli builds the standalone doctrack binary, which replaces the dt-mcp server with a daemon-free command line for code and doc queries, safe note moves, hook… | 8 | active |
-| [dt-index](./dt-index.md) | dt-index is the core bidirectional code↔documentation indexing library. | 8 | active |
+| [dt-cli](./dt-cli.md) | dt-cli builds the standalone doctrack binary, which replaces the dt-mcp server with a daemon-free command line for code and doc queries, safe note moves, hook… | 13 | active |
+| [dt-index](./dt-index.md) | dt-index is the core bidirectional code↔documentation indexing library. | 11 | active |
 | [dt-lsp](./dt-lsp.md) | dt-lsp compiles the doctrack-lsp binary, implementing an LSP server via tower-lsp so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and… | 3 | active |
 | [dt-watch](./dt-watch.md) | dt-watch provides debounced recursive filesystem watching over both .doctrack/ and the project root, keeping the shared Index current in long-lived server processes (dt-mcp and dt-lsp)… | 1 | active |
 | [vault-evaluator](./vault-evaluator.md) | scripts/evaluate_vault.py is a standalone Python benchmark tool that evaluates any .doctrack/ vault across node coverage, graph density, content depth, Mermaid compliance, tag taxonomy, frontmatter completeness… | 0 | active |

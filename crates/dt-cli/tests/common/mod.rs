@@ -52,6 +52,8 @@ impl Repo {
             repo.write(f, "pub fn f() {}\n");
         }
         repo.write(".doctrack/features/auth.md", BASE_NOTE);
+        // As `doctrack init` writes it: validate builds the symbol cache.
+        repo.write(".doctrack/.gitignore", ".cache/\n");
         let hooks = repo.doctrack(&["setup-hooks", "git"]);
         assert!(hooks.status.success(), "{}", text(&hooks.stderr));
         repo.commit("base");

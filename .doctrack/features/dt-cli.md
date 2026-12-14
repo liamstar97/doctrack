@@ -55,6 +55,7 @@ flowchart TD
 - [[components/dt-cli/vault-modes|Vault Modes]] — `doctrack init --mode`, `doctrack mode` and `doctrack vault path`: shared or personal vaults and a checked move between them.
 - [[components/dt-cli/reconcile|Reconcile]] — `doctrack reconcile plan`, `apply --mechanical` and `signal`: the opt-in quality pass for older vaults and the line `refresh` prints when one is worth it.
 - [[components/dt-cli/reconcile-pass|Reconcile Pass]] — `doctrack reconcile next`, `done`, `score`, `report` and `facts`: hands an agent one batch at a time and checks it lost no fact before the batch counts.
+- [[components/dt-cli/nav-command|Nav Command]] — `doctrack nav` and the migrate step that adds paths to bare Key Symbols names.
 - [[components/dt-cli/resolve-conflicts|Resolve Conflicts]] — `doctrack resolve --list/--apply/--defer/--flag/--auto` working the merge conflict queue, with the 14-day and 3-attempt escalation.
 - [[components/dt-cli/obsidian-browsing|Obsidian Browsing]] — `doctrack obsidian`: the project map canvas, folder overview notes, colors by note type and a Doctrack bookmarks group.
 

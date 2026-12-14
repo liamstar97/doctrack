@@ -43,7 +43,7 @@ flowchart TD
 
 ## Key Symbols
 
-- `DoctrackServer` (`new`, `LanguageServer` trait: `initialize`, `initialized`, `shutdown`, `hover`, `goto_definition`, `did_open`, `did_save`).
+- `DoctrackServer` (`new`, `LanguageServer` trait: `initialize`, `initialized`, `shutdown`, `hover` in `crates/dt-lsp/src/server.rs`, `goto_definition`, `did_open`, `did_save`).
 - `run_watcher`, `run_check`, `capabilities::server_capabilities`.
 - `crates/dt-lsp/build.rs` embeds `GIT_HASH`.
 

@@ -79,6 +79,8 @@ Current phase: **complete**
 | `crates/dt-index/src/symbols.rs` | dt-index | [[components/dt-index/symbol-extractor\|Symbol Extractor]] |
 | `crates/dt-index/src/matching.rs` | dt-index | [[components/dt-index/doc-matcher\|Doc Matcher]] |
 | `crates/dt-index/src/shape.rs` | dt-index | [[components/dt-index/note-shape-checks\|Note Shape Checks]] |
+| `crates/dt-index/src/refs.rs` | dt-index | [[components/dt-index/code-navigation\|Code Navigation]] |
+| `crates/dt-index/src/nav.rs` | dt-index | [[components/dt-index/code-navigation\|Code Navigation]] |
 | `crates/dt-index/src/conflict.rs` | dt-index | [[components/dt-index/conflict-blocks\|Conflict Blocks and Ledger]] |
 | `crates/dt-index/src/facts.rs` | dt-index | [[components/dt-index/conflict-blocks\|Conflict Blocks and Ledger]] |
 | `crates/dt-index/src/vault_location.rs` | dt-index | [[components/dt-index/vault-location\|Vault Location]] |
@@ -100,6 +102,8 @@ Current phase: **complete**
 | `crates/dt-cli/tests/reconcile.rs` | dt-cli | [[components/dt-cli/reconcile\|Reconcile]] |
 | `crates/dt-cli/src/reconcile_pass.rs` | dt-cli | [[components/dt-cli/reconcile-pass\|Reconcile Pass]] |
 | `crates/dt-cli/tests/reconcile_pass.rs` | dt-cli | [[components/dt-cli/reconcile-pass\|Reconcile Pass]] |
+| `crates/dt-cli/src/nav.rs` | dt-cli | [[components/dt-cli/nav-command\|Nav Command]] |
+| `crates/dt-cli/tests/nav.rs` | dt-cli | [[components/dt-cli/nav-command\|Nav Command]] |
 | `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover\|Note Mover]] |
 | `crates/dt-cli/src/obsidian.rs` | dt-cli | [[components/dt-cli/obsidian-browsing\|Obsidian Browsing]] |
 | `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |

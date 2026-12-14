@@ -84,9 +84,10 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack mode [shared\|personal] [--keep-shared]` | Show or switch the vault mode; copies and checks every file, stages the change, never commits |
 | `doctrack vault path` | Print the vault folder |
 | `doctrack coverage` | Vault health: notes, links, stale refs, undocumented files |
-| `doctrack validate [NOTE \| --all] [--strict]` | Validate file refs, line bounds, wikilinks, tags, and Mermaid blocks |
+| `doctrack validate [NOTE \| --all] [--strict]` | Validate file refs, line bounds, wikilinks, tags, Mermaid blocks, and `` `name` in `path` `` pairs |
 | `doctrack impact <FILE>` | After changing a file, which notes may need updating |
 | `doctrack docs <FILE>` | Which notes document a given source file |
+| `doctrack nav [NOTE \| FILE]` | Where a note's code references point, or which notes point at a file's symbols |
 | `doctrack resolve <SYMBOL>` | Where a symbol is defined, and what documents it |
 | `doctrack stale` | Every broken file reference and broken/ambiguous wikilink |
 | `doctrack refresh` | Prioritized plan of documentation that has drifted |

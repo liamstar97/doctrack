@@ -178,7 +178,7 @@ stateDiagram-v2
 > Long detail that most readers can skip goes in a collapsed callout like this one, so the note stays short when it opens.
 ```
 
-Keep key symbols accurate so `doctrack refresh` detects symbol drift cleanly. A component with one or two symbols can list them in a sentence instead of a table.
+Keep key symbols accurate so `doctrack refresh` detects symbol drift cleanly. Give each one its file, in a table row or as `` `name` in `path` `` at the start of a bullet, so editors jump to that definition and `doctrack validate` warns when it moves. A name alone links every definition of it, and `doctrack validate --strict` hints when there are several. A component with one or two symbols can list them in a sentence instead of a table.
 
 The link properties are the list of relationships. The body section adds what a property can't hold: why the link exists and which symbol carries it. Leave the body section out when it would only repeat the properties.
 

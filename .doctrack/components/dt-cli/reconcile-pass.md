@@ -73,8 +73,8 @@ When it passes, the batch is marked done and written to `reconcile-log.json` wit
 
 | Symbol | Role |
 |---|---|
-| `next`, `Handout`, `NoteHandout`, `prepare`, `format_handout` | `doctrack reconcile next` |
-| `done`, `DoneReport`, `DoneOptions`, `format_done` | `doctrack reconcile done` |
+| `next` in `crates/dt-cli/src/reconcile_pass.rs`, `Handout`, `NoteHandout`, `prepare`, `format_handout` | `doctrack reconcile next` |
+| `done` in `crates/dt-cli/src/reconcile_pass.rs`, `DoneReport`, `DoneOptions`, `format_done` | `doctrack reconcile done` |
 | `lost_facts`, `names_missing_path`, `facts_against` | The facts check |
 | `draft_glance`, `drop_deleted_files`, `PLACEHOLDER` | The mechanical part of a batch |
 | `quality`, `Quality`, `report`, `Log`, `LOG_FILE` | The score, the log and the PR description |
