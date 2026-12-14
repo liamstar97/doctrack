@@ -277,29 +277,68 @@ fn plan_is_stable_splits_features_and_puts_new_files_last() {
     assert_eq!(batches(&scoped).len(), 1);
 }
 
-#[test]
-fn plan_keeps_batch_status_so_a_pass_can_resume() {
-    let repo = seed("rc-resume", 4, &[0, 1, 2, 3]);
-    json(&repo.doctrack(&["--json", "reconcile", "plan", "--full"]));
+fn set_status(repo: &Repo, statuses: &[&str]) {
     let path = repo.root.join(".doctrack").join(PLAN_FILE);
     let mut plan: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    plan["batches"][0]["status"] = Value::from("done");
+    for (i, st) in statuses.iter().enumerate() {
+        plan["batches"][i]["status"] = Value::from(*st);
+    }
     std::fs::write(&path, plan.to_string()).unwrap();
+}
+
+#[test]
+fn plan_keeps_started_batches_so_a_pass_can_resume() {
+    let failing: Vec<usize> = (0..13).collect();
+    let repo = seed("rc-resume", 13, &failing);
+    let first = json(&repo.doctrack(&["--json", "reconcile", "plan", "--full"]));
+    assert_eq!(batches(&first).len(), 2);
+    set_status(&repo, &["done"]);
 
     let again = json(&repo.doctrack(&["--json", "reconcile", "plan", "--full"]));
     assert_eq!(again["batches"][0]["status"], "done");
+    assert_eq!(batches(&again)[0], batches(&first)[0]);
+    let path = repo.root.join(".doctrack").join(PLAN_FILE);
     assert!(
         !path.with_extension("json.tmp").exists(),
         "the plan is written through a temp file and renamed"
     );
 
-    // A batch whose notes changed starts again.
+    // A new failing note joins a new batch; the finished one keeps its notes and id.
     repo.write(
-        ".doctrack/components/auth/part-4.md",
-        &clean_note("Part 4", "auth", "n0").replace("> [!abstract] At a glance\n", ""),
+        ".doctrack/components/auth/part-13.md",
+        &clean_note("Part 13", "auth", "n0").replace("> [!abstract] At a glance\n", ""),
     );
-    let changed = json(&repo.doctrack(&["--json", "reconcile", "plan", "--full"]));
-    assert_eq!(changed["batches"][0]["status"], "pending");
+    let grown = json(&repo.doctrack(&["--json", "reconcile", "plan", "--full"]));
+    let b = batches(&grown);
+    assert_eq!(b[0], batches(&first)[0]);
+    assert!(
+        b[1..]
+            .iter()
+            .any(|x| x.2.contains(&"components/auth/part-13.md".to_string()))
+    );
+    assert!(b[1..].iter().all(|x| x.0 != "b01"));
+
+    // --restart drops the progress.
+    let fresh = json(&repo.doctrack(&["--json", "reconcile", "plan", "--full", "--restart"]));
+    assert!(
+        fresh["batches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["status"] == "pending")
+    );
+
+    // Once every batch is done, the next plan starts from scratch.
+    let n = fresh["batches"].as_array().unwrap().len();
+    set_status(&repo, &vec!["done"; n]);
+    let after = json(&repo.doctrack(&["--json", "reconcile", "plan", "--full"]));
+    assert!(
+        after["batches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["status"] == "pending")
+    );
 }
 
 #[test]

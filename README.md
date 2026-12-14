@@ -92,6 +92,9 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack refresh` | Prioritized plan of documentation that has drifted |
 | `doctrack reconcile plan [--full] [--paths P...]` | Check every note in scope against the current note rules and the code; writes batches, worst first, with a token estimate. Opt-in: nothing runs it for you |
 | `doctrack reconcile apply --mechanical [--dry-run]` | Make the fixes that need no agent, such as table-link pipes, retired tags and broken links with one target |
+| `doctrack reconcile next [--yes]` | Hand an agent the next batch: its findings, the rule text and the code diffs. The first batch needs `--yes` |
+| `doctrack reconcile done <BATCH> [--removed FACT REASON]...` | Check a batch before it counts as done: no fact lost without a reason, no placeholder, no open finding |
+| `doctrack reconcile score \| report \| facts --before DIR` | The quality score out of 100, the PR description for a pass, and the facts a saved copy holds that the vault lost |
 | `doctrack reconcile signal` | Whether a reconcile pass is worth it; `refresh` prints the same line when one is |
 | `doctrack search <QUERY>` | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Move/rename a note and rewrite incoming `[[wikilinks]]` |
@@ -197,7 +200,15 @@ doctrack reconcile apply --mechanical # fixes that need no agent
 doctrack reconcile plan               # batches for an agent, worst first, with a token estimate
 ```
 
-The plan only lists work. A pass costs agent time, so doctrack never starts one.
+The plan only lists work. A pass costs agent time, so doctrack never starts one. When you ask an agent for a pass, the doctrack skill has it work one batch at a time:
+
+```bash
+doctrack reconcile next --yes         # the first batch, after your yes
+doctrack reconcile done b01           # refused while a fact is lost or a finding is open
+doctrack reconcile report             # the PR description: scores, batches, facts removed and why
+```
+
+Each batch is one commit, so a reviewer can revert one batch and keep the rest.
 
 ### 4. Open in Obsidian (optional)
 

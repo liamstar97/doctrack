@@ -21,6 +21,7 @@ The exit code is 0 when nothing got worse, 1 when a check got worse than the bas
 - `score PATH` scores a project's vault as it is, with no doctrack steps. Use it on a vault an agent wrote, such as a cue2code pull request. Add `--doctrack BIN` to also count that binary's validator issues.
 - `compare BASE.json NEW.json` prints both reports side by side and exits 1 on a regression. `--no-fail` prints without failing.
 - `list` prints every check with its direction and tolerance.
+- `seeded build | run | score | selftest` is the seeded vault eval, described below.
 
 `run` and `score` take `--out FILE` to write the JSON report, `--baseline FILE` to compare with a stored report, `--markdown FILE` to append a Markdown table (CI passes `$GITHUB_STEP_SUMMARY`), `--label` to name the run in tables, `--only ID...` to run some checks, and `--json` to print the report.
 
@@ -129,3 +130,24 @@ python3 eval/run.py agent-resolve --doctrack target/release/doctrack --label "fi
 ```
 
 `agent/scripted_agent.py` is a stand-in agent with no model behind it, used to test the harness. CI runs it in `tests/test_agent_eval.py`: the `good` mode must pass every case and the `sloppy` mode, which deletes conflict blocks by hand, must fail.
+
+## Seeded vault eval
+
+`seeded` puts an agent through a whole reconcile pass on a copy of the fixture with known faults added, and scores what it leaves. Each fault has one right answer:
+
+- **Wrong references.** A path in a note's body is changed to a file that doesn't exist, such as `lib/aoc-types_old.ts` for `lib/aoc-types.ts`. Only pointing it back at the real file counts as fixed. Removing it does not.
+- **Long summaries.** A note's summary gets a stale second half that takes it over 40 words. It counts as fixed when the summary is 40 words or fewer and the stale half is gone.
+- **New files.** Three code files under `packages/seeded/` have no note. They count as fixed when a note's `files:` list or a File Registry row names each one.
+
+The report gives the share of faults fixed, facts lost (any fact the vault held before the faults went in that no note holds after, unless the reconcile log gives a reason; must be 0), evaluator scores that got worse over the pass (must be 0), `doctrack reconcile score` before and after, and the tokens and time the agent used against the plan's estimate. The first target for the estimate is within 25% (issue 19). The agent reports its tokens by writing `{"input_tokens": N, "output_tokens": N}` to the file `DOCTRACK_EVAL_USAGE_FILE` names. Without that file the token rows are empty.
+
+```bash
+export DOCTRACK_AGENT_CMD='claude -p --permission-mode acceptEdits'
+python3 eval/run.py seeded run --doctrack target/release/doctrack --transcript eval-transcripts/seeded.txt
+```
+
+`--scope seeded` (the default) plans only the seeded notes and files, so a run costs about 80,000 tokens by the plan's estimate. `--scope all` plans the whole vault, which is the pass a real cue2code PR would be: about 700,000 tokens. `--per-kind N` sets how many wrong references and long summaries go in (4 by default).
+
+To run an agent by hand, `seeded build --out-dir DIR` makes the copy, plans the pass and prints the copy's path. Run the agent there, then `seeded score --out-dir DIR [--usage FILE] [--seconds N]` scores it.
+
+`seeded selftest` runs `agent/scripted_reconcile_agent.py`, which reads the answers from the manifest and so has no model behind it. It must fix every fault, lose no fact and make no score worse, or the harness is broken. CI runs it in the vault regression job. The seeded copy is built from the pinned fixture each time and is never committed.

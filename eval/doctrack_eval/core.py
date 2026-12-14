@@ -97,6 +97,7 @@ FENCE_RE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.MULTILINE | re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 MDLINK_RE = re.compile(r"(?<!!)\[([^\]]*)\]\([^)\s]*\)")
+CALLOUT_TITLE_RE = re.compile(r"^\[![\w-]+\][-+]?")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$", re.MULTILINE)
 
 
@@ -148,9 +149,13 @@ class Note:
         lines = []
         for line in text.splitlines():
             s = line.strip()
-            if not s or s.startswith("#") or s.startswith("|"):
+            quoted = s.startswith(">")
+            # A callout's `> [!abstract] At a glance` line is a label, and the
+            # `>` that starts each line inside it is not a word.
+            s = re.sub(r"^(>\s*)+", "", s)
+            if not s or s.startswith("#") or s.startswith("|") or CALLOUT_TITLE_RE.match(s):
                 continue
-            lines.append(line)
+            lines.append(s if quoted else line)
         text = "\n".join(lines)
         text = INLINE_CODE_RE.sub("CODE", text)
         text = WIKILINK_RE.sub(lambda m: m.group(1).split("|")[-1], text)

@@ -129,6 +129,15 @@ jobs:
           --out eval-report.json
           --markdown "$GITHUB_STEP_SUMMARY"
 
+      # A scripted agent that knows the answers runs a reconcile pass on a
+      # copy of the fixture with known faults added. It must fix every fault,
+      # lose no fact and make no score worse. No tokens are spent.
+      - name: Seeded vault eval self-test
+        run: >
+          python eval/run.py seeded selftest
+          --doctrack target/release/doctrack
+          --markdown "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
