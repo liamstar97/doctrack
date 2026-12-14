@@ -41,7 +41,7 @@ dt-index ──┬── dt-watch ──┬── dt-mcp   (binary: doctrack-mcp
 |-------|------:|------|
 | `dt-index` | ~1,160 | Vault parsing, tree-sitter symbol extraction, matching, the index itself |
 | `dt-mcp` | ~1,320 | 8 MCP tools, 6 one-shot CLI commands, Claude Code hook installation |
-| `dt-lsp` | ~350 | Hover, go-to-definition, diagnostics |
+| `dt-lsp` | ~2,250 | Hover, definition, references, code lens, links, note search, diagnostics |
 | `dt-watch` | ~130 | Debounced file watching feeding incremental updates |
 
 Plus `scripts/evaluate_vault.py` (815 lines) which scores a finished vault on
@@ -277,9 +277,11 @@ markdown, so the model re-parses English to act on it, and the shape is untested
 Returning structured content alongside the text would make the tools composable
 and assertable.
 
-**B4. Nothing tests `dt-mcp` or `dt-lsp`.** The index is now well covered, but
-tool output formatting, hook installation, and LSP handlers have no tests. Hook
-installation is the riskiest — it rewrites a user's `settings.json`.
+**B4. Nothing tests `dt-mcp`.** The index is now well covered. `dt-lsp` has
+handler tests on a fixture project and a protocol test that drives the binary
+over stdio (closed for `dt-lsp` in the 4.2 build). Tool output formatting and
+hook installation still have no tests. Hook installation is the riskiest — it
+rewrites a user's `settings.json`.
 
 **B5. The benchmark loop isn't reproducible.** Two runs are committed with
 prose deltas, but reproducing one requires manually driving Claude through a full

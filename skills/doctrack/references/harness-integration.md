@@ -101,7 +101,7 @@ Commit the script. While it exists, later `setup-hooks` and `migrate` runs keep 
 
 ## Editor Integration (`doctrack-lsp`)
 
-`doctrack-lsp` speaks LSP over stdio (`hover` doc summaries on symbols, bidirectional `goto_definition` between code and vault notes, and live `publishDiagnostics` for stale refs and broken/ambiguous wikilinks).
+`doctrack-lsp` speaks LSP over stdio: hover, definition and references across code and vault notes, a code lens with note counts on documented symbols, clickable code refs in notes, workspace symbol search over notes, the `doctrack.openNotes` and `doctrack.openInObsidian` commands, and `publishDiagnostics` with the same checks as `doctrack validate`.
 
 Run a terminal index diagnostic dump anytime with:
 

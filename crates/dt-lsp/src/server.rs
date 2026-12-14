@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use arc_swap::ArcSwap;
+use serde_json::Value;
 use tower_lsp::jsonrpc::Result;
 use tower_lsp::lsp_types::*;
 use tower_lsp::{Client, LanguageServer};
@@ -11,13 +12,55 @@ use dt_index::Index;
 use dt_watch::{FileWatcher, WatchEvent};
 
 use crate::capabilities;
+use crate::commands::{self, Plan};
 use crate::definition;
 use crate::diagnostics;
 use crate::hover;
+use crate::lens;
+use crate::links;
+use crate::nav;
+use crate::references;
+use crate::symbols;
 
 pub struct DoctrackServer {
     client: Client,
     index: Arc<ArcSwap<Index>>,
+}
+
+impl DoctrackServer {
+    /// Carry out a command's plan with `window/showDocument`. Returns false
+    /// when nothing was opened, including when the client can't show
+    /// documents.
+    async fn run_plan(&self, plan: Plan) -> bool {
+        let params = match plan {
+            Plan::Show(p) => p,
+            Plan::Nothing(why) => {
+                self.client.show_message(MessageType::INFO, why).await;
+                return false;
+            }
+            Plan::Pick(options) => {
+                let actions: Vec<MessageActionItem> = options
+                    .iter()
+                    .map(|(title, _)| MessageActionItem {
+                        title: title.clone(),
+                        properties: Default::default(),
+                    })
+                    .collect();
+                let choice = self
+                    .client
+                    .show_message_request(MessageType::INFO, "Open which note?", Some(actions))
+                    .await;
+                let Ok(Some(picked)) = choice else {
+                    return false;
+                };
+                let Some((_, p)) = options.into_iter().find(|(t, _)| *t == picked.title) else {
+                    return false;
+                };
+                p
+            }
+        };
+        matches!(self.client.show_document(params).await, Ok(true))
+    }
 }
 
 impl DoctrackServer {
@@ -110,6 +153,45 @@ impl LanguageServer for DoctrackServer {
         Ok(definition::handle_goto_definition(&index, params))
     }
 
+    async fn references(&self, params: ReferenceParams) -> Result<Option<Vec<Location>>> {
+        let index = self.index.load();
+        Ok(references::handle_references(&index, params))
+    }
+
+    async fn code_lens(&self, params: CodeLensParams) -> Result<Option<Vec<CodeLens>>> {
+        let index = self.index.load();
+        Ok(lens::handle_code_lens(&index, params))
+    }
+
+    async fn document_link(&self, params: DocumentLinkParams) -> Result<Option<Vec<DocumentLink>>> {
+        let index = self.index.load();
+        Ok(links::handle_document_link(&index, params))
+    }
+
+    async fn symbol(
+        &self,
+        params: WorkspaceSymbolParams,
+    ) -> Result<Option<Vec<SymbolInformation>>> {
+        let index = self.index.load();
+        Ok(Some(symbols::handle_workspace_symbol(&index, params)))
+    }
+
+    async fn execute_command(&self, params: ExecuteCommandParams) -> Result<Option<Value>> {
+        let plan = {
+            let index = self.index.load();
+            match params.command.as_str() {
+                nav::OPEN_NOTES => commands::plan_open_notes(&params.arguments),
+                nav::OPEN_IN_OBSIDIAN => commands::plan_open_in_obsidian(&index, &params.arguments),
+                other => {
+                    return Err(tower_lsp::jsonrpc::Error::invalid_params(format!(
+                        "unknown command {other}"
+                    )));
+                }
+            }
+        };
+        Ok(Some(Value::Bool(self.run_plan(plan).await)))
+    }
+
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
         let index = self.index.load();
         let uri = params.text_document.uri;
@@ -134,9 +216,15 @@ impl LanguageServer for DoctrackServer {
             let _ = index.reindex_note(&path);
             let diags = diagnostics::check_note(&index, &path);
             self.client.publish_diagnostics(uri, diags, None).await;
+            let idx = Arc::clone(&arc_swap::Guard::into_inner(index));
+            let _ = tokio::task::spawn_blocking(move || dt_index::nav::write(&idx)).await;
         } else if index.reindex_code_file(&path).is_ok() {
             let idx = Arc::clone(&arc_swap::Guard::into_inner(index));
-            let _ = tokio::task::spawn_blocking(move || idx.flush_symbol_cache()).await;
+            let _ = tokio::task::spawn_blocking(move || {
+                idx.flush_symbol_cache();
+                dt_index::nav::write(&idx);
+            })
+            .await;
         }
     }
 }
@@ -160,6 +248,7 @@ async fn run_watcher(
         Ok(mut rx) => {
             info!("file watcher started");
             let mut cache_dirty = false;
+            let mut nav_dirty = false;
             let flush_sleep = tokio::time::sleep(std::time::Duration::from_secs(1));
             tokio::pin!(flush_sleep);
 
@@ -173,6 +262,10 @@ async fn run_watcher(
                         match &event {
                             WatchEvent::VaultNoteChanged(path) => {
                                 info!("vault note changed: {}", path.display());
+                                nav_dirty = true;
+                                flush_sleep
+                                    .as_mut()
+                                    .reset(tokio::time::Instant::now() + std::time::Duration::from_secs(1));
                                 if let Ok(uri) = Url::from_file_path(path) {
                                     let diags = diagnostics::check_note(&idx, path);
                                     client.publish_diagnostics(uri, diags, None).await;
@@ -181,6 +274,10 @@ async fn run_watcher(
                             WatchEvent::VaultNoteRemoved(path) => {
                                 info!("vault note removed: {}", path.display());
                                 idx.remove_note(path);
+                                nav_dirty = true;
+                                flush_sleep
+                                    .as_mut()
+                                    .reset(tokio::time::Instant::now() + std::time::Duration::from_secs(1));
                                 if let Ok(uri) = Url::from_file_path(path) {
                                     client.publish_diagnostics(uri, vec![], None).await;
                                 }
@@ -188,6 +285,7 @@ async fn run_watcher(
                             WatchEvent::CodeFileChanged(path) => {
                                 info!("code file changed: {}", path.display());
                                 cache_dirty = true;
+                                nav_dirty = true;
                                 flush_sleep
                                     .as_mut()
                                     .reset(tokio::time::Instant::now() + std::time::Duration::from_secs(1));
@@ -196,23 +294,38 @@ async fn run_watcher(
                                 info!("code file removed: {}", path.display());
                                 idx.remove_code_file(path);
                                 cache_dirty = true;
+                                nav_dirty = true;
                                 flush_sleep
                                     .as_mut()
                                     .reset(tokio::time::Instant::now() + std::time::Duration::from_secs(1));
                             }
                         }
                     }
-                    () = &mut flush_sleep, if cache_dirty => {
+                    () = &mut flush_sleep, if cache_dirty || nav_dirty => {
+                        let (symbols, navigation) = (cache_dirty, nav_dirty);
                         cache_dirty = false;
+                        nav_dirty = false;
                         let idx = Arc::clone(&arc_swap::Guard::into_inner(index.load()));
-                        let _ = tokio::task::spawn_blocking(move || idx.flush_symbol_cache()).await;
+                        let _ = tokio::task::spawn_blocking(move || {
+                            if symbols {
+                                idx.flush_symbol_cache();
+                            }
+                            if navigation {
+                                dt_index::nav::write(&idx);
+                            }
+                        })
+                        .await;
                     }
                 }
             }
 
-            if cache_dirty {
+            if cache_dirty || nav_dirty {
                 let idx = Arc::clone(&arc_swap::Guard::into_inner(index.load()));
-                let _ = tokio::task::spawn_blocking(move || idx.flush_symbol_cache()).await;
+                let _ = tokio::task::spawn_blocking(move || {
+                    idx.flush_symbol_cache();
+                    dt_index::nav::write(&idx);
+                })
+                .await;
             }
         }
         Err(e) => {

@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:b985b3fd9c0e2f692b4f8a80afb8e5d89c0dc3f3878bb4e717fce6f17c02b5be"
+generated_hash: "sha256:20d9151263112f2ee48c249be62dc7ec66951fedb2ba6924438132e2be60d744"
 ---
 
 # Features
@@ -20,7 +20,7 @@ generated_hash: "sha256:b985b3fd9c0e2f692b4f8a80afb8e5d89c0dc3f3878bb4e717fce6f1
 | [doctrack-skill](./doctrack-skill.md) | skills/doctrack/SKILL.md and skills/doctrack/references/ implement the Agent Skills-compliant behavioral specification for coding agents. | 0 | active |
 | [dt-cli](./dt-cli.md) | dt-cli builds the standalone doctrack binary, which replaces the dt-mcp server with a daemon-free command line for code and doc queries, safe note moves, hook… | 13 | active |
 | [dt-index](./dt-index.md) | dt-index is the core bidirectional code↔documentation indexing library. | 11 | active |
-| [dt-lsp](./dt-lsp.md) | dt-lsp compiles the doctrack-lsp binary, implementing an LSP server via tower-lsp so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and… | 3 | active |
+| [dt-lsp](./dt-lsp.md) | dt-lsp builds doctrack-lsp, a tower-lsp server that links code and .doctrack/ notes both ways: hover, definition, references, code lens, clickable refs, note search, open in… | 5 | active |
 | [dt-watch](./dt-watch.md) | dt-watch provides debounced recursive filesystem watching over both .doctrack/ and the project root, keeping the shared Index current in long-lived server processes (dt-mcp and dt-lsp)… | 1 | active |
 | [vault-evaluator](./vault-evaluator.md) | scripts/evaluate_vault.py is a standalone Python benchmark tool that evaluates any .doctrack/ vault across node coverage, graph density, content depth, Mermaid compliance, tag taxonomy, frontmatter completeness… | 0 | active |
 | [vault-regression-eval](./vault-regression-eval.md) | Runs a doctrack binary on a pinned copy of a real project, scores the vault it produces, and fails CI when a score is worse… | 0 | active |

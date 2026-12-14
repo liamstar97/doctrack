@@ -10,19 +10,27 @@ files:
   - crates/dt-lsp/src/hover.rs
   - crates/dt-lsp/src/definition.rs
   - crates/dt-lsp/src/diagnostics.rs
-last_updated: "2026-12-13"
+  - crates/dt-lsp/src/nav.rs
+  - crates/dt-lsp/src/lens.rs
+  - crates/dt-lsp/src/references.rs
+  - crates/dt-lsp/src/links.rs
+  - crates/dt-lsp/src/symbols.rs
+  - crates/dt-lsp/src/commands.rs
+  - crates/dt-lsp/src/test_support.rs
+  - crates/dt-lsp/tests/protocol.rs
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
-summary: "dt-lsp compiles the doctrack-lsp binary, implementing an LSP server via tower-lsp so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and .doctrack/ notes, and live stale-reference and Obsidian-accurate wikilink diagnostics on vault notes."
+summary: "dt-lsp builds doctrack-lsp, a tower-lsp server that links code and .doctrack/ notes both ways: hover, definition, references, code lens, clickable refs, note search, open in Obsidian, and validate diagnostics."
 ---
 # dt-lsp
 
 ## Purpose
 
-`dt-lsp` compiles the `doctrack-lsp` binary, implementing an LSP server via `tower-lsp` so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and `.doctrack/` notes, and live stale-reference and Obsidian-accurate wikilink diagnostics on vault notes.
+`dt-lsp` builds the `doctrack-lsp` binary, a `tower-lsp` server that links code and `.doctrack/` notes both ways. Editors get hover, definition and references across code and notes, a code lens with note counts, clickable code refs in notes, note search, commands that open notes in the editor or Obsidian, and the same diagnostics as `doctrack validate`.
 
 ## Architecture
 
@@ -33,15 +41,18 @@ flowchart TD
     Server -->|ArcSwap| Index
     Server --> Hover[Hover and Definition]
     Server --> Diag[Vault Diagnostics]
+    Server --> Nav[Editor Navigation]
     Server -->|spawns| Watch[dt-watch]
-    class Main,Server,Hover,Diag,Index,Watch internal-link;
+    class Main,Server,Hover,Diag,Nav,Index,Watch internal-link;
 ```
 
 ## Components
 
 - [[components/dt-lsp/lsp-server|LSP Server]] — `DoctrackServer`, `server_capabilities`, `ArcSwap<Index>` lifecycle, percent-decoded `to_file_path()` handling, and `--check` diagnostic CLI dump.
 - [[components/dt-lsp/hover-and-definition|Hover and Definition]] — `handle_hover` and `handle_goto_definition` mapping cursor positions between source symbols and `.doctrack/` notes.
-- [[components/dt-lsp/vault-diagnostics|Vault Diagnostics]] — `check_note` emitting `WARNING` diagnostics for stale file/line refs and `HINT` diagnostics for broken/ambiguous wikilinks via `resolve_wikilink`.
+- [[components/dt-lsp/editor-navigation|Editor Navigation]] — `handle_code_lens`, `handle_references`, `handle_document_link`, `handle_workspace_symbol` and the open commands.
+- [[components/dt-lsp/vault-diagnostics|Vault Diagnostics]] — `check_note` mapping `validate_note` issues to diagnostics on their spans.
+- [[components/dt-lsp/lsp-tests|LSP Tests]] — handler tests on a fixture project and a stdio protocol test.
 
 ## Key Files
 
@@ -52,6 +63,9 @@ flowchart TD
 - `crates/dt-lsp/src/hover.rs` — `handle_hover`.
 - `crates/dt-lsp/src/definition.rs` — `handle_goto_definition`.
 - `crates/dt-lsp/src/diagnostics.rs` — `check_note`.
+- `crates/dt-lsp/src/nav.rs` — shared helpers such as `naming`, `ref_at` and `obsidian_link`.
+- `crates/dt-lsp/src/lens.rs`, `crates/dt-lsp/src/references.rs`, `crates/dt-lsp/src/links.rs`, `crates/dt-lsp/src/symbols.rs` and `crates/dt-lsp/src/commands.rs` — the phase 2 handlers.
+- `crates/dt-lsp/tests/protocol.rs` — the stdio protocol test.
 
 ## Dependencies
 
@@ -62,7 +76,7 @@ flowchart TD
 
 ## API Surface
 
-LSP requests/notifications: `initialize`, `initialized`, `shutdown`, `textDocument/hover`, `textDocument/definition`, `textDocument/didOpen`, `textDocument/didSave`, and `textDocument/publishDiagnostics`. CLI: `doctrack-lsp --check <PROJECT>`.
+LSP requests/notifications: `initialize`, `initialized`, `shutdown`, `textDocument/hover`, `textDocument/definition`, `textDocument/references`, `textDocument/codeLens`, `textDocument/documentLink`, `workspace/symbol`, `workspace/executeCommand` (`doctrack.openNotes`, `doctrack.openInObsidian`), `textDocument/didOpen`, `textDocument/didSave`, and `textDocument/publishDiagnostics`. CLI: `doctrack-lsp --check <PROJECT>`.
 
 ## Notes
 

@@ -15,7 +15,7 @@
       "fromNode": "f3c73ad27760aac7",
       "fromSide": "right",
       "id": "d99307775ec054bd",
-      "label": "3 links",
+      "label": "6 links",
       "toEnd": "arrow",
       "toNode": "3af77e9bd8132f24",
       "toSide": "left"
@@ -352,7 +352,7 @@
     },
     {
       "color": "#8b5cf6",
-      "height": 602,
+      "height": 768,
       "id": "e5315090a86e12ce",
       "label": "dt-lsp",
       "type": "group",
@@ -362,9 +362,9 @@
     },
     {
       "color": "#8b5cf6",
-      "height": 280,
+      "height": 232,
       "id": "f3c73ad27760aac7",
-      "text": "**[[features/dt-lsp|dt-lsp]]**\ndt-lsp compiles the doctrack-lsp binary, implementing an LSP server via tower-lsp so editors get hover doc summaries on code symbols, bidirectional go-to-definition between code and .doctrack/ notes, and live stale-reference and Obsidian-accurate wikilink diagnostics on vault notes.\n3 components\nUses: dt-index, dt-watch",
+      "text": "**[[features/dt-lsp|dt-lsp]]**\ndt-lsp builds doctrack-lsp, a tower-lsp server that links code and .doctrack/ notes both ways: hover, definition, references, code lens, clickable refs, note search, open in Obsidian, and validate diagnostics.\n5 components\nUses: dt-index, dt-watch",
       "type": "text",
       "width": 1140,
       "x": 30,
@@ -372,33 +372,53 @@
     },
     {
       "color": "#3b82f6",
-      "height": 232,
-      "id": "882279bf3e89fd63",
-      "text": "**[[components/dt-lsp/hover-and-definition|Hover and Definition]]**\nImplements bidirectional IDE navigation in dt-lsp: handle_hover displays vault note summaries over code symbols and linked symbols over vault notes, while handle_goto_definition jumps between code definitions and .doctrack/ markdown notes.",
+      "height": 208,
+      "id": "6ae80c543f841a9f",
+      "text": "**[[components/dt-lsp/editor-navigation|Editor Navigation]]**\nPhase 2 editor features in doctrack-lsp: code lens note counts, find references into notes, clickable code refs in notes, workspace search for notes, and commands that open notes in the editor or Obsidian.",
       "type": "text",
       "width": 360,
       "x": 30,
-      "y": 1004
+      "y": 956
     },
     {
       "color": "#3b82f6",
-      "height": 232,
+      "height": 208,
+      "id": "882279bf3e89fd63",
+      "text": "**[[components/dt-lsp/hover-and-definition|Hover and Definition]]**\nHover and go-to-definition in doctrack-lsp: from code, the notes that name a symbol; from a code ref in a note, its status and its place in the code.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 956
+    },
+    {
+      "color": "#3b82f6",
+      "height": 208,
       "id": "4661ad163df1c08e",
       "text": "**[[components/dt-lsp/lsp-server|LSP Server]]**\nHosts the tower-lsp DoctrackServer, manages atomic index swapping via ArcSwap<Index>, handles workspace initialization and document lifecycle events, spawns the background file watcher, and provides the doctrack-lsp --check index inspection CLI.",
       "type": "text",
       "width": 360,
-      "x": 420,
-      "y": 1004
+      "x": 810,
+      "y": 956
     },
     {
       "color": "#3b82f6",
-      "height": 232,
-      "id": "f5bf93bd5faacdec",
-      "text": "**[[components/dt-lsp/vault-diagnostics|Vault Diagnostics]]**\nValidates a .doctrack/ vault note on open, save, or filesystem watch events and produces LSP Diagnostic items for unresolved file references, out-of-range line numbers, and broken or ambiguous wikilinks.",
+      "height": 208,
+      "id": "f0358d4a9948fb16",
+      "text": "**[[components/dt-lsp/lsp-tests|LSP Tests]]**\nTests for doctrack-lsp: handler tests on a small fixture project with known answers, and a protocol test that drives the real binary over stdio like an editor.",
       "type": "text",
       "width": 360,
-      "x": 810,
-      "y": 1004
+      "x": 30,
+      "y": 1194
+    },
+    {
+      "color": "#3b82f6",
+      "height": 208,
+      "id": "f5bf93bd5faacdec",
+      "text": "**[[components/dt-lsp/vault-diagnostics|Vault Diagnostics]]**\nTurns doctrack validate issues for one vault note into LSP diagnostics, each placed on the span that holds the problem, so the editor shows the same checks as doctrack validate.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 1194
     },
     {
       "color": "#8b5cf6",
@@ -408,7 +428,7 @@
       "type": "group",
       "width": 1200,
       "x": 0,
-      "y": 1326
+      "y": 1492
     },
     {
       "color": "#8b5cf6",
@@ -418,7 +438,7 @@
       "type": "text",
       "width": 1140,
       "x": 30,
-      "y": 1356
+      "y": 1522
     },
     {
       "color": "#3b82f6",
@@ -428,7 +448,7 @@
       "type": "text",
       "width": 360,
       "x": 30,
-      "y": 1642
+      "y": 1808
     },
     {
       "color": "#8b5cf6",
@@ -457,8 +477,8 @@
       "label": "vault-regression-eval",
       "type": "group",
       "width": 1200,
-      "x": 0,
-      "y": 1940
+      "x": 1260,
+      "y": 2022
     },
     {
       "color": "#8b5cf6",
@@ -467,8 +487,8 @@
       "text": "**[[features/vault-regression-eval|vault-regression-eval]]**\nRuns a doctrack binary on a pinned copy of a real project, scores the vault it produces, and fails CI when a score is worse than the stored baseline.",
       "type": "text",
       "width": 1140,
-      "x": 30,
-      "y": 1970
+      "x": 1290,
+      "y": 2052
     },
     {
       "color": "#22c55e",

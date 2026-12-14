@@ -157,10 +157,14 @@ pin); set `DOCTRACK_VERSION=<tag>` to install a different release.
 
 ### Editor integration (`doctrack-lsp`)
 
-`doctrack-lsp` is a language server that surfaces the same index in your editor:
-hover over a symbol to see the notes documenting it, go-to-definition to jump
-between code and docs, and get live diagnostics on vault notes. Point your
-editor's LSP client at `doctrack-lsp`. `doctrack-lsp --check .` dumps the whole
+`doctrack-lsp` is a language server that surfaces the same index in your editor.
+In code, a code lens above a documented symbol counts the notes that name it,
+hover lists them, and go-to-definition and find references jump to them. In a
+note, code refs are clickable links, hover shows whether each one still
+resolves, and diagnostics match `doctrack validate`. Workspace symbol search
+finds notes by title or alias, and the `doctrack.openInObsidian` command opens
+the notes for the current file in Obsidian. Point your editor's LSP client at
+`doctrack-lsp`. `doctrack-lsp --check .` dumps the whole
 index for debugging.
 
 ## Getting started

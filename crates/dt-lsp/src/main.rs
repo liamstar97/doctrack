@@ -6,10 +6,18 @@ use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 mod capabilities;
+mod commands;
 mod definition;
 mod diagnostics;
 mod hover;
+mod lens;
+mod links;
+mod nav;
+mod references;
 mod server;
+mod symbols;
+#[cfg(test)]
+mod test_support;
 
 use server::DoctrackServer;
 
@@ -44,7 +52,11 @@ async fn main() -> Result<()> {
 
     Server::new(stdin, stdout, socket).serve(service).await;
 
-    Ok(())
+    // `serve` returns once the editor closes stdin. Blocking threads (the
+    // stdin reader, the file watcher) kept the tokio runtime alive after
+    // that, so the process never ended. `shutdown` already flushed caches.
+    info!("doctrack-lsp exiting");
+    std::process::exit(0);
 }
 
 fn run_check(project_path: &str) -> Result<()> {
