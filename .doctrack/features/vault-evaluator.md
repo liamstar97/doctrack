@@ -49,7 +49,7 @@ flowchart TD
 
 ## API Surface
 
-CLI: `evaluate_vault.py <path> [-o report.json] [--print] [--source dirs...] [--compare prev.json]`. Computes weighted `scores.overall` from `coverage` (15%), `density` (25%), `quality` (20%), `component_depth` (15%), `diagram_coverage` (10%), and `frontmatter` (15%).
+CLI: `evaluate_vault.py <path> [-o report.json] [--print] [--source dirs...] [--compare prev.json] [--doctrack BIN]`. Computes weighted `scores.overall` from `coverage` (15%), `density` (25%), `quality` (20%), `component_depth` (15%), `diagram_coverage` (10%), and `frontmatter` (15%). When a doctrack binary is on PATH, in `DOCTRACK_BIN` or given with `--doctrack`, `reconcile_signal` adds the output of `doctrack reconcile signal` under `reconcile` and prints whether a pass is recommended. It never runs a pass.
 
 ## Notes
 

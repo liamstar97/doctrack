@@ -90,6 +90,9 @@ tree-sitter and cached in `.doctrack/.cache/`) and vault notes:
 | `doctrack resolve <SYMBOL>` | Where a symbol is defined, and what documents it |
 | `doctrack stale` | Every broken file reference and broken/ambiguous wikilink |
 | `doctrack refresh` | Prioritized plan of documentation that has drifted |
+| `doctrack reconcile plan [--full] [--paths P...]` | Check every note in scope against the current note rules and the code; writes batches, worst first, with a token estimate. Opt-in: nothing runs it for you |
+| `doctrack reconcile apply --mechanical [--dry-run]` | Make the fixes that need no agent, such as table-link pipes, retired tags and broken links with one target |
+| `doctrack reconcile signal` | Whether a reconcile pass is worth it; `refresh` prints the same line when one is |
 | `doctrack search <QUERY>` | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Move/rename a note and rewrite incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | List notes whose wikilinks resolve to `<NOTE>` |
@@ -184,7 +187,19 @@ doctrack migrate --dry-run   # preview changes safely (handles AGENTS.md/CLAUDE.
 doctrack migrate             # apply upgrade and validate vault
 ```
 
-### 3. Open in Obsidian (optional)
+### 3. Bring an older vault up to the current rules (optional)
+
+A vault written with an older doctrack, or used for a long time, can fall behind the current note rules. `doctrack refresh` says so when a pass is worth it: when over 20% of notes fail the shape checks, the code behind over 15% of notes has moved on, or note rules were added since the vault was last checked. `doctrack.toml` in the vault records which rules that was.
+
+```bash
+doctrack reconcile signal             # the numbers behind the recommendation
+doctrack reconcile apply --mechanical # fixes that need no agent
+doctrack reconcile plan               # batches for an agent, worst first, with a token estimate
+```
+
+The plan only lists work. A pass costs agent time, so doctrack never starts one.
+
+### 4. Open in Obsidian (optional)
 
 Open `.doctrack/` as a vault in Obsidian to browse the knowledge graph visually. The graph view shows how features, concepts, decisions, and interfaces connect.
 

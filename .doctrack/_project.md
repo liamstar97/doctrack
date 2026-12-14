@@ -96,6 +96,8 @@ Current phase: **complete**
 | `crates/dt-cli/tests/common/mod.rs` | dt-cli | [[components/dt-cli/resolve-conflicts\|Resolve Conflicts]] |
 | `crates/dt-cli/src/mode.rs` | dt-cli | [[components/dt-cli/vault-modes\|Vault Modes]] |
 | `crates/dt-cli/tests/vault_modes.rs` | dt-cli | [[components/dt-cli/vault-modes\|Vault Modes]] |
+| `crates/dt-cli/src/reconcile.rs` | dt-cli | [[components/dt-cli/reconcile\|Reconcile]] |
+| `crates/dt-cli/tests/reconcile.rs` | dt-cli | [[components/dt-cli/reconcile\|Reconcile]] |
 | `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover\|Note Mover]] |
 | `crates/dt-cli/src/obsidian.rs` | dt-cli | [[components/dt-cli/obsidian-browsing\|Obsidian Browsing]] |
 | `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |

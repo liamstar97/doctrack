@@ -142,9 +142,14 @@ fn cli_query_commands_and_json_parity() {
     // refresh ignores AGENTS.md / CLAUDE.md / GEMINI.md and reports clean
     let ref_out = fx.run(&["refresh"]);
     assert!(ref_out.status.success());
-    assert_eq!(
-        stdout(&ref_out).trim(),
-        "All documentation is up to date. No refresh needed."
+    // The fixture records no doctrack_version or doctrack.toml, so refresh
+    // also recommends a reconcile pass; it only passes that on.
+    assert!(
+        stdout(&ref_out)
+            .trim()
+            .starts_with("All documentation is up to date. No refresh needed."),
+        "{}",
+        stdout(&ref_out)
     );
 
     // search finds note body-only tokens too

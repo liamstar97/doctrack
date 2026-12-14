@@ -68,6 +68,92 @@ def validator_metrics(binary: str, root: Path) -> tuple[dict, dict]:
             for k, v in out.items()}, step
 
 
+def reconcile_metrics(binary: str, root: Path) -> tuple[dict, dict]:
+    """Run the version under test's `doctrack reconcile signal`. Info only: the
+    signal says whether a pass is worth it, not whether the vault got worse."""
+    proc = subprocess.run([binary, "--json", "--root", str(root), "reconcile", "signal"],
+                          capture_output=True, text=True)
+    step = {"command": "reconcile signal", "exit_code": proc.returncode}
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        step["stderr"] = proc.stderr[-2000:]
+        return {}, step
+    out = {
+        "reconcile.failing_pct": data.get("failing_pct", 0),
+        "reconcile.moved_pct": data.get("moved_pct", 0),
+        "reconcile.new_rules": len(data.get("new_rules", [])),
+        "reconcile.recommended": int(bool(data.get("recommended"))),
+    }
+    desc = "The version under test's `doctrack reconcile signal` (info only)"
+    return {k: {"value": v, "direction": INFO, "tolerance": 0, "group": "reconcile", "description": desc}
+            for k, v in out.items()}, step
+
+
+def _vault_hashes(vault: Path) -> dict[str, str]:
+    import hashlib
+    out = {}
+    for p in sorted(vault.rglob("*")):
+        rel = p.relative_to(vault)
+        if p.is_file() and rel.parts[0] != ".cache":
+            out[str(rel)] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return out
+
+
+def reconcile_check(binary: str, work: Path, only, before: dict) -> tuple[bool, list[dict]]:
+    """Check `reconcile plan` and `reconcile apply --mechanical` on the fixture:
+    two plans give the same batches, a second apply changes nothing, no note is
+    lost, and no score gets worse after the mechanical fixes."""
+    steps: list[dict] = []
+    vault = work / ".doctrack"
+
+    def run(*args):
+        proc = subprocess.run([binary, "--json", "--root", str(work), *args], capture_output=True, text=True)
+        rec = {"command": " ".join(args), "exit_code": proc.returncode}
+        if proc.returncode != 0:
+            rec["stderr"] = proc.stderr[-2000:]
+            print(f"`doctrack {' '.join(args)}` failed:\n{proc.stderr}", file=sys.stderr)
+        steps.append(rec)
+        return proc.returncode == 0, (json.loads(proc.stdout) if proc.returncode == 0 else {})
+
+    def batches(plan):
+        return [(b["id"], b["feature"], b["work"], b["notes"], b["files"]) for b in plan.get("batches", [])]
+
+    ok1, plan1 = run("reconcile", "plan", "--full")
+    ok2, plan2 = run("reconcile", "plan", "--full")
+    if not (ok1 and ok2):
+        return False, steps
+    if batches(plan1) != batches(plan2):
+        print("reconcile plan gave different batches on a second run", file=sys.stderr)
+        return False, steps
+    steps[-1]["batches"] = len(plan2.get("batches", []))
+    ok, first = run("reconcile", "apply", "--mechanical")
+    if not ok:
+        return False, steps
+    if first.get("notes_removed"):
+        print(f"reconcile apply removed notes: {', '.join(first['notes_removed'])}", file=sys.stderr)
+        return False, steps
+    hashes = _vault_hashes(vault)
+    ok, second = run("reconcile", "apply", "--mechanical")
+    if not ok:
+        return False, steps
+    again = _vault_hashes(vault)
+    changed = sorted(k for k in set(hashes) | set(again) if hashes.get(k) != again.get(k))
+    if changed or second.get("links_repointed"):
+        print(f"a second `reconcile apply --mechanical` changed {', '.join(changed) or 'links'}",
+              file=sys.stderr)
+        return False, steps
+    after = score(work, only)
+    worse = regressions(compare({"metrics": before}, {"metrics": after}))
+    if worse:
+        for r in worse:
+            print(f"reconcile apply made {r['id']} worse: {r['base']!r} -> {r['new']!r}", file=sys.stderr)
+        return False, steps
+    print(f"Reconcile check: plan stable ({steps[1].get('batches', 0)} batches), mechanical fixes "
+          "idempotent, no note lost, no score worse", file=sys.stderr)
+    return True, steps
+
+
 def doctrack_version(binary: str) -> str:
     proc = subprocess.run([binary, "--version"], capture_output=True, text=True)
     return (proc.stdout or proc.stderr).strip()
@@ -186,19 +272,28 @@ def cmd_run(args) -> int:
         vmetrics, vstep = validator_metrics(binary, work)
         steps.append(vstep)
         metrics.update(vmetrics)
+        rmetrics, rstep = reconcile_metrics(binary, work)
+        steps.append(rstep)
+        metrics.update(rmetrics)
         if args.mode_round_trip:
             ok, rt_steps, after = mode_round_trip(binary, work, args.only)
             steps.extend(rt_steps)
             if not ok:
                 return 2
             changed = sorted(k for k in set(metrics) | set(after)
-                             if metrics.get(k, {}).get("value") != after.get(k, {}).get("value"))
+                             if not k.startswith("reconcile.")
+                             and metrics.get(k, {}).get("value") != after.get(k, {}).get("value"))
             if changed:
                 for k in changed:
                     print(f"mode round trip changed {k}: {metrics.get(k, {}).get('value')!r} -> "
                           f"{after.get(k, {}).get('value')!r}", file=sys.stderr)
                 return 1
             print("Mode round trip: shared to personal and back left every score the same", file=sys.stderr)
+        if args.reconcile_check:
+            ok, rc_steps = reconcile_check(binary, work, args.only, score(work, args.only))
+            steps.extend(rc_steps)
+            if not ok:
+                return 1
         report = {
             "schema": SCHEMA,
             "label": args.label or doctrack_version(binary),
@@ -389,6 +484,9 @@ def main(argv=None) -> int:
     r.add_argument("--keep-going", action="store_true", help="score even if a doctrack step fails")
     r.add_argument("--mode-round-trip", action="store_true",
                    help="after scoring, move the vault to personal mode and back and fail if any score changes")
+    r.add_argument("--reconcile-check", action="store_true",
+                   help="then check `reconcile plan` and `reconcile apply --mechanical`: stable plans, "
+                        "idempotent fixes, no note lost, no score worse")
     common(r)
     r.set_defaults(fn=cmd_run)
 

@@ -111,6 +111,7 @@ pub fn init(root: &Path, mode: Mode) -> Result<InitReport> {
             report.path = vault;
         }
     }
+    crate::reconcile::VaultConfig::for_new_vault().write(&report.path)?;
     Ok(report)
 }
 

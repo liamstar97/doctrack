@@ -7,5 +7,6 @@ pub mod mode;
 pub mod mv;
 pub mod obsidian;
 pub mod properties;
+pub mod reconcile;
 pub mod resolve;
 pub mod update_check;

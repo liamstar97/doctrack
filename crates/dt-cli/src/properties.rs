@@ -195,6 +195,25 @@ pub fn upgrade_vault(vault_root: &Path, dry_run: bool) -> Result<VaultUpgrade> {
     Ok(report)
 }
 
+/// What `upgrade_vault` would change in each note, without writing anything.
+/// Notes it would leave alone are not listed.
+pub fn planned_upgrades(vault_root: &Path) -> Vec<(PathBuf, NoteUpgrade)> {
+    let notes = collect_notes(vault_root);
+    let names = NameIndex::build(vault_root, &notes);
+    let mut out = Vec::new();
+    for path in notes {
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let rel = path.strip_prefix(vault_root).unwrap_or(&path).to_path_buf();
+        let (_, change) = upgrade_note(&raw, &rel, &names);
+        if !change.is_empty() {
+            out.push((rel, change));
+        }
+    }
+    out
+}
+
 fn collect_notes(vault_root: &Path) -> Vec<PathBuf> {
     let mut notes: Vec<PathBuf> = WalkDir::new(vault_root)
         .into_iter()
@@ -487,8 +506,13 @@ fn upgrade_note_inner(content: &str, rel_path: &Path, names: &NameIndex) -> (Str
     }
 
     // 4. `aliases` with the note's title, when it differs from the file name and
-    //    no other note already goes by that name.
-    if !has("aliases") && !has("original_path") {
+    //    no other note already goes by that name. A generated note is
+    //    left alone: its tool rewrites it, so an added alias would not last.
+    let generated = map
+        .get(serde_yaml::Value::String("generated".into()))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if !has("aliases") && !has("original_path") && !generated {
         let stem = rel_path
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())

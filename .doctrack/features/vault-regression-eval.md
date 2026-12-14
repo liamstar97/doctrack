@@ -51,7 +51,8 @@ flowchart TD
 
 - `eval/doctrack_eval/fixtures.py` fetches the pinned commit into `~/.cache/doctrack-eval/` once, then writes a fresh copy to a temp directory and commits it, so `git ls-files` and `git check-ignore` work in the checks.
 - `eval/doctrack_eval/core.py` defines `Check`, `Result`, the `@check` decorator, `load_checks`, `Note` (with `prose`, `summary` and `sections()`) and `Context`, which every check reads.
-- `eval/doctrack_eval/cli.py` implements the `run`, `score`, `compare` and `list` commands, the validator counts from `doctrack validate --all --json`, and the text and Markdown tables. `run --mode-round-trip` (`mode_round_trip`) then moves the vault to personal mode and back with `doctrack mode` in a temp data folder, scores it again and exits 1 if any score changed. CI runs it this way.
+- `eval/doctrack_eval/cli.py` implements the `run`, `score`, `compare` and `list` commands, the validator counts from `doctrack validate --all --json`, and the text and Markdown tables. `run --mode-round-trip` (`mode_round_trip`) then moves the vault to personal mode and back with `doctrack mode` in a temp data folder, scores it again and exits 1 if any score changed.
+- `run --reconcile-check` (`reconcile_check`) runs `reconcile plan --full` and `reconcile apply --mechanical` twice each and exits 1 if the plans differ, the second apply changes a vault file, a note is removed, or a score is worse. `reconcile_metrics` records `doctrack reconcile signal` as info-only `reconcile.*` metrics on every run. CI runs it with both options.
 - `eval/checks/` holds one file per group: summaries, file references, structure, coverage, code names and writing rules.
 - `eval/tests/test_checks.py` runs every check on `eval/tests/fixture/` and compares hand-counted values.
 - `eval/doctrack_eval/agent_cases.py` holds the golden conflicts for the agent evals: 29 merges with the outcome each should have, and the scripted person for the interactive session.
