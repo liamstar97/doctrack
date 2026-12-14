@@ -38,7 +38,7 @@ doctrack vault path
 
 ## Init
 
-`init` leaves an existing vault alone. Shared mode creates `.doctrack/` with `VAULT_GITIGNORE` (the Obsidian per-person files and `.cache/`) and calls `hooks::install_shared_git_hooks` in a git repo. Personal mode creates the folder from `personal_vault_dir` and registers it.
+`init` leaves an existing vault alone. Shared mode creates `.doctrack/` with `VAULT_GITIGNORE` (the Obsidian per-person files and `.cache/`) and calls `hooks::install_shared_git_hooks` in a git repo. Personal mode creates the folder from `personal_vault_dir` and registers it. Both write `doctrack.toml` with the current rules version, see [[components/dt-cli/reconcile|Reconcile]].
 
 ## Going personal
 

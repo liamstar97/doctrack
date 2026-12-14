@@ -16,7 +16,7 @@ files:
   - crates/dt-cli/src/properties.rs
   - crates/dt-cli/src/update_check.rs
   - crates/dt-cli/tests/cli_integration.rs
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/feature
@@ -53,6 +53,7 @@ flowchart TD
 - [[components/dt-cli/hooks-and-migrate|Hooks and Migrate]] — Multi-harness `setup_hooks` (`auto`, `claude`, `gemini`, `cursor`, `codex`, `copilot`, `git` + `pre-merge-commit`), collision-safe `migrate` (`--check`, `--harness-only`, `--vault-only`), and `check_migration_notices`.
 - [[components/dt-cli/merge-driver|Semantic Vault Merge Driver]] — `doctrack merge-driver` merging `.doctrack/` notes by field, section and row, with conflict blocks and ledger entries in place of git markers.
 - [[components/dt-cli/vault-modes|Vault Modes]] — `doctrack init --mode`, `doctrack mode` and `doctrack vault path`: shared or personal vaults and a checked move between them.
+- [[components/dt-cli/reconcile|Reconcile]] — `doctrack reconcile plan`, `apply --mechanical` and `signal`: the opt-in quality pass for older vaults and the line `refresh` prints when one is worth it.
 - [[components/dt-cli/resolve-conflicts|Resolve Conflicts]] — `doctrack resolve --list/--apply/--defer/--flag/--auto` working the merge conflict queue, with the 14-day and 3-attempt escalation.
 - [[components/dt-cli/obsidian-browsing|Obsidian Browsing]] — `doctrack obsidian`: the project map canvas, folder overview notes, colors by note type and a Doctrack bookmarks group.
 

@@ -765,6 +765,22 @@ def print_summary(report: dict, comparison: dict = None):
         print(f"{'='*60}", file=sys.stderr)
 
 
+def reconcile_signal(project_root: Path, binary: str | None) -> dict | None:
+    """The reconcile signal from `doctrack reconcile signal`, when a doctrack
+    binary is on PATH or given with --doctrack. Informational: it says whether
+    a pass is worth running, and never runs one."""
+    import shutil
+    binary = binary or os.environ.get("DOCTRACK_BIN") or shutil.which("doctrack")
+    if not binary:
+        return None
+    try:
+        proc = subprocess.run([binary, "--json", "--root", str(project_root), "reconcile", "signal"],
+                              capture_output=True, text=True, timeout=120)
+        return json.loads(proc.stdout) if proc.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(description="Evaluate a doctrack vault")
     parser.add_argument("path", help="Path to project or .doctrack/ vault")
@@ -772,6 +788,7 @@ def main():
     parser.add_argument("--print", action="store_true", help="Print JSON to stdout")
     parser.add_argument("--source", nargs="*", default=[], help="Source dirs for file registry check (e.g., src/ lib/)")
     parser.add_argument("--compare", help="Previous benchmark JSON to compare against")
+    parser.add_argument("--doctrack", help="doctrack binary for the reconcile signal (default: DOCTRACK_BIN or PATH)")
     args = parser.parse_args()
 
     vault = find_vault(args.path)
@@ -785,6 +802,9 @@ def main():
         source_dirs = ["."]
 
     report = evaluate(vault, project_root, source_dirs)
+    reconcile = reconcile_signal(project_root, args.doctrack)
+    if reconcile is not None:
+        report["reconcile"] = reconcile
 
     # Comparison
     comparison = None
@@ -809,6 +829,14 @@ def main():
         print(f"\nReport saved to: {out_path}", file=sys.stderr)
 
     print_summary(report, comparison)
+    rc = report.get("reconcile")
+    if rc:
+        if rc.get("recommended"):
+            print(f"\nReconcile: a pass is recommended ({'; '.join(rc.get('reasons', []))}). "
+                  "Run `doctrack reconcile plan` to see it.", file=sys.stderr)
+        else:
+            print(f"\nReconcile: no pass recommended ({rc.get('failing_pct', 0)}% of notes fail "
+                  f"current checks, {rc.get('moved_pct', 0)}% have code that moved on).", file=sys.stderr)
 
 
 if __name__ == "__main__":

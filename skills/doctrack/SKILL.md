@@ -93,6 +93,7 @@ When asked to refresh or sync docs:
 2. Work through stale notes in priority order: read the note and changed source files, patch the note, update `last_updated`, and run `doctrack validate <note>`.
 3. Document any newly added code files as component/feature notes and register them in `_project.md`.
 4. Re-run `doctrack refresh` until it reports `"All documentation is up to date. No refresh needed."`
+5. If refresh ends with "A reconcile pass is recommended", tell the user that line and what `doctrack reconcile plan` estimates. Don't start a pass, run `doctrack reconcile apply`, or work through the plan's batches unless the user asks for it. A pass reads every note in scope and the code behind it, which costs a lot of agent time on a big vault.
 
 ## Rewrite Notes for Style (optional, one-time)
 
@@ -123,7 +124,10 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack resolve <SYMBOL>` | Full index (cached) | Source file + line span for `<SYMBOL>` and which notes document it |
 | `doctrack resolve --list \| --apply ID \| --defer ID \| --flag ID \| --auto \| --check` | Fast vault-only | Work the merge conflict queue: list blocks with `path:line` links, apply a side or merged text (refused if a fact is lost unless named with `--drop` and `--reason`), defer, flag, settle what the code decides, or run the coverage check on four files |
 | `doctrack stale` | Fast vault-only | List all broken file/line refs and broken/ambiguous wikilinks. Refs that are globs or placeholders, gitignored paths, or in a superseded note are not counted as stale |
-| `doctrack refresh` | Full index (cached) | Prioritized refresh plan (mtime drift, missing symbols, undocumented files) |
+| `doctrack refresh` | Full index (cached) | Prioritized refresh plan (mtime drift, missing symbols, undocumented files); ends with a reconcile recommendation when one applies |
+| `doctrack reconcile plan [--full] [--paths P...]` | Full index (cached) | Check notes against the note rules and the code; writes batches, worst first, to `.cache/reconcile-plan.json` with a token estimate. Run only when the user asks for a pass |
+| `doctrack reconcile apply --mechanical [--dry-run]` | Fast vault-only | Fix what needs no agent: properties, table links, retired tags, generated hashes, `doctrack_version`, broken links with one target |
+| `doctrack reconcile signal` | Full index (cached) | Whether a pass is worth it: share of notes failing shape checks, notes whose code moved on, rules new since `doctrack.toml` |
 | `doctrack search <QUERY>` | Full index (cached) | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Fast vault-only | Move/rename a note and rewrite all incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | Fast vault-only | List every note linking to `<NOTE>` |

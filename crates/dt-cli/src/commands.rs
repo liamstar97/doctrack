@@ -145,6 +145,9 @@ pub struct RefreshReport {
     pub open_conflicts: usize,
     /// Open conflicts a person should decide.
     pub conflicts_needing_decision: Vec<crate::resolve::DecisionNeeded>,
+    /// "A reconcile pass is recommended: ..." when the signal recommends one.
+    /// Refresh only passes this on; it never starts a pass.
+    pub reconcile_recommendation: Option<String>,
 }
 
 /// Search hit returned by `doctrack search <query>`.
@@ -765,6 +768,7 @@ pub fn refresh(root: &Path) -> Result<RefreshReport> {
             conflicts_settled: Vec::new(),
             open_conflicts: 0,
             conflicts_needing_decision: Vec::new(),
+            reconcile_recommendation: None,
         });
     }
 
@@ -903,6 +907,9 @@ pub fn refresh(root: &Path) -> Result<RefreshReport> {
         conflicts_settled,
         open_conflicts,
         conflicts_needing_decision,
+        reconcile_recommendation: crate::reconcile::signal(root)
+            .ok()
+            .and_then(|s| crate::reconcile::signal_line(&s)),
     })
 }
 
@@ -1966,10 +1973,15 @@ pub fn format_refresh(r: &RefreshReport) -> String {
         ));
     }
     if r.stale_notes.is_empty() && r.undocumented_files.is_empty() && r.new_docs.is_empty() {
-        if conflicts.is_empty() {
-            return "All documentation is up to date. No refresh needed.".to_string();
+        let mut out = if conflicts.is_empty() {
+            "All documentation is up to date. No refresh needed.".to_string()
+        } else {
+            format!("## Merge conflicts\n\n{}", conflicts.trim_end())
+        };
+        if let Some(line) = &r.reconcile_recommendation {
+            out.push_str(&format!("\n\n{line}"));
         }
-        return format!("## Merge conflicts\n\n{}", conflicts.trim_end());
+        return out;
     }
 
     let mut out = String::from("## Documentation Refresh Plan\n\n");
@@ -2028,6 +2040,9 @@ pub fn format_refresh(r: &RefreshReport) -> String {
         }
     }
 
+    if let Some(line) = &r.reconcile_recommendation {
+        out.push_str(&format!("\n### Reconcile\n\n{line}\n"));
+    }
     out.push_str(
         "\n---\nRun `doctrack refresh` again after updating to verify all issues are resolved.",
     );

@@ -317,6 +317,7 @@ fn main() -> Result<()> {
             };
             emit(&report, json, format_mode)?;
         }
+        "reconcile" => run_reconcile(&root, rest, json)?,
         "vault" => {
             if rest.first().map(String::as_str) != Some("path") || rest.len() > 1 {
                 fail_usage("usage: doctrack vault path");
@@ -508,6 +509,12 @@ COMMANDS:
     resolve --auto                 Settle conflicts the code now decides (refresh runs this)
     resolve --check <BASE> <OURS> <THEIRS> <RESULT> [--drop <FACT>]...
                                    Coverage check on four files; exits 1 if a fact is lost
+    reconcile plan [--full]        Check notes against the note rules and the code; write
+            [--paths <P>...]       batches to .cache/reconcile-plan.json with a cost estimate.
+                                   Default: rules new since the last pass, failing notes only
+    reconcile apply --mechanical   Fix what needs no agent: properties, table links, tags,
+            [--dry-run]            hashes, doctrack_version, broken links with one target
+    reconcile signal               Whether a pass is worth it (refresh shows the same line)
     stale                          List stale file refs and broken/ambiguous wikilinks
     refresh                        Prioritized plan of stale docs and undocumented code;
                                    settles merge conflicts the code decides
@@ -551,6 +558,70 @@ ENVIRONMENT:
         version_string(),
         env!("CARGO_PKG_DESCRIPTION"),
     );
+}
+
+/// `doctrack reconcile plan | apply --mechanical | signal`.
+fn run_reconcile(root: &std::path::Path, rest: &[String], json: bool) -> Result<()> {
+    use dt_cli::reconcile;
+    let Some(sub) = rest.first().map(String::as_str) else {
+        fail_usage("usage: doctrack reconcile plan|apply --mechanical|signal");
+    };
+    let args = &rest[1..];
+    match sub {
+        "plan" => {
+            let mut opts = reconcile::PlanOptions::default();
+            let mut in_paths = false;
+            for a in args {
+                match a.as_str() {
+                    "--full" => {
+                        opts.full = true;
+                        in_paths = false;
+                    }
+                    // Both are the defaults; they are accepted so a script can say so.
+                    "--since-rules" | "--only-failing" => in_paths = false,
+                    "--paths" => in_paths = true,
+                    other if in_paths && !other.starts_with("--") => {
+                        opts.paths.push(other.to_string())
+                    }
+                    other => fail_usage(&format!("unknown option `{other}` for `reconcile plan`")),
+                }
+            }
+            if in_paths && opts.paths.is_empty() {
+                fail_usage("`--paths` needs at least one path");
+            }
+            let plan = reconcile::plan(root, &opts)?;
+            emit(&plan, json, reconcile::format_plan)?;
+        }
+        "apply" => {
+            let mut mechanical = false;
+            let mut dry_run = false;
+            for a in args {
+                match a.as_str() {
+                    "--mechanical" => mechanical = true,
+                    "--dry-run" => dry_run = true,
+                    other => fail_usage(&format!("unknown option `{other}` for `reconcile apply`")),
+                }
+            }
+            if !mechanical {
+                fail_usage(
+                    "`reconcile apply` needs `--mechanical`; agent batches use `reconcile next`",
+                );
+            }
+            let report = reconcile::apply_mechanical(root, dry_run)?;
+            emit(&report, json, reconcile::format_apply)?;
+        }
+        "signal" => {
+            if !args.is_empty() {
+                fail_usage("`reconcile signal` takes no options");
+            }
+            let s = reconcile::signal(root)?;
+            emit(&s, json, reconcile::format_signal)?;
+        }
+        other => fail_usage(&format!(
+            "unknown `reconcile` subcommand `{other}` (expected: plan, apply, signal)"
+        )),
+    }
+    Ok(())
 }
 
 /// `doctrack resolve --list | --apply <id> | --defer <id> | --flag <id> | --auto`.

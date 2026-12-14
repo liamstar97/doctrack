@@ -37,7 +37,7 @@ flowchart TD
 
 ## Key Files
 
-- `skills/doctrack/SKILL.md` — Lean entrypoint (<150 lines, `metadata.version: "4.0.0"`) with core schema, tag rules, session/edit/refresh loops, and CLI reference. Its "Vault location" paragraph has agents use the folder `doctrack vault path` prints wherever it says `.doctrack/`, and never commit a personal vault.
+- `skills/doctrack/SKILL.md` — Lean entrypoint (<150 lines, `metadata.version: "4.0.0"`) with core schema, tag rules, session/edit/refresh loops, and CLI reference. Its "Vault location" paragraph has agents use the folder `doctrack vault path` prints wherever it says `.doctrack/`, and never commit a personal vault. The refresh workflow's last step has agents pass on a reconcile recommendation without starting a pass.
 - `skills/doctrack/references/templates.md` — Note frontmatter/body templates and Mermaid/file-path rules.
 - `skills/doctrack/references/init-workflow.md` — Resumable 4-phase depth-first init and monorepo workflow. Setup asks the person whether the vault is shared or personal and runs `doctrack init --mode`.
 - `skills/doctrack/references/migrations.md` — Version history and v1/v2/v3 → v4 migration guides.
