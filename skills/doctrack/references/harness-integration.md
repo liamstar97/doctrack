@@ -76,7 +76,7 @@ Run `doctrack setup-hooks auto` (detects existing harness dirs, falling back to 
 | `cursor` | `.cursor/hooks.json` | `afterFileEdit` validating `.doctrack/*.md` edits |
 | `codex` | `.codex/hooks.json` | `SessionStart` + `PostToolUse` on `apply_patch\|write_file` |
 | `copilot` | `.github/hooks/doctrack.json` | `SessionStart` + `PostToolUse` on `edit\|create` |
-| `git` | `.git/hooks/pre-commit`, `pre-merge-commit`, `.doctrack/.gitattributes`, `.git/config` | Refuses staged notes that still hold git conflict markers (this check needs only git and awk, so it runs without doctrack too), runs `doctrack validate --all` on `pre-commit` / `pre-merge-commit`, checks for unmigrated notes on merge, and enables the semantic `doctrack merge-driver` for `.doctrack/*.md` (falling back to `git merge-file` when doctrack is not installed) |
+| `git` | `.git/hooks/pre-commit`, `pre-merge-commit`, `.doctrack/.gitattributes`, `.git/config` | Refuses staged notes that still hold git conflict markers (this check needs only git and awk, so it runs without doctrack too), stages `.doctrack/.conflicts/` ledger entries on `pre-commit`, runs `doctrack validate --all` on `pre-commit` / `pre-merge-commit`, checks for unmigrated notes on merge, and enables the semantic `doctrack merge-driver` for `.doctrack/*.md` (falling back to `git merge-file` when doctrack is not installed) |
 
 Use `git` hooks alongside any agent harness to catch multi-agent slug drift or broken backlinks before commits land.
 

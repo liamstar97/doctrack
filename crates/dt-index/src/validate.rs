@@ -49,6 +49,13 @@ pub enum IssueKind {
     /// markers in its frontmatter no longer parses, and one with markers in
     /// its body holds two versions with nothing to say which is right.
     ConflictMarker,
+    /// A conflict block the merge driver wrote, still open. Only a warning:
+    /// the block keeps both versions, so the note stays usable until an agent
+    /// resolves it with `doctrack resolve`.
+    OpenConflict,
+    /// Two notes of the same type that list exactly the same files, which
+    /// usually means two branches each wrote a note for the same code.
+    DuplicateNote,
 }
 
 /// The most words a `summary` should have. Rule 28 of the writing rules calls
@@ -100,6 +107,8 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
 
     let mut issues = Vec::new();
     check_conflict_markers(&vault_note.conflict_markers, &mut issues);
+    check_conflict_blocks(&vault_note.conflict_blocks, &mut issues);
+    check_duplicate_note(index, note_path, &vault_note, &mut issues);
     let mut resolved_file_refs = 0usize;
     let mut unchecked_file_refs = 0usize;
 
@@ -239,6 +248,78 @@ fn check_conflict_markers(lines: &[usize], issues: &mut Vec<ValidationIssue>) {
         kind: IssueKind::ConflictMarker,
         message: format!(
             "CONFLICT MARKERS: git conflict markers left in the note ({where_}). Settle the conflict and remove every marker before committing: frontmatter with markers no longer parses, and the index can't tell which version is right"
+        ),
+    });
+}
+
+/// Warn once per open conflict block.
+fn check_conflict_blocks(
+    blocks: &[crate::conflict::ConflictBlock],
+    issues: &mut Vec<ValidationIssue>,
+) {
+    for block in blocks {
+        issues.push(ValidationIssue {
+            severity: IssueSeverity::Warning,
+            kind: IssueKind::OpenConflict,
+            message: format!(
+                "OPEN CONFLICT: {} ({}) at line {} still holds both versions from a merge. Run `doctrack resolve --list` to settle it",
+                block.id,
+                crate::conflict::part_title(&block.part),
+                block.start_line
+            ),
+        });
+    }
+}
+
+/// Warn when another note of the same type lists exactly the same files.
+/// Notes with a single file are skipped: two features that share one file
+/// are common and say nothing about duplication.
+fn check_duplicate_note(
+    index: &Index,
+    note_path: &Path,
+    note: &crate::vault::VaultNote,
+    issues: &mut Vec<ValidationIssue>,
+) {
+    let mut files: Vec<&str> = note.frontmatter.files.iter().map(String::as_str).collect();
+    files.sort_unstable();
+    files.dedup();
+    if files.len() < 2 {
+        return;
+    }
+    let mut twins: Vec<String> = index
+        .vault_notes
+        .iter()
+        .filter(|e| e.key() != note_path && e.value().note_type == note.note_type)
+        .filter(|e| {
+            let mut other: Vec<&str> = e
+                .value()
+                .frontmatter
+                .files
+                .iter()
+                .map(String::as_str)
+                .collect();
+            other.sort_unstable();
+            other.dedup();
+            other == files
+        })
+        .map(|e| {
+            e.key()
+                .strip_prefix(&index.vault_root)
+                .unwrap_or(e.key())
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    if twins.is_empty() {
+        return;
+    }
+    twins.sort();
+    issues.push(ValidationIssue {
+        severity: IssueSeverity::Warning,
+        kind: IssueKind::DuplicateNote,
+        message: format!(
+            "DUPLICATE NOTE: {} also covers exactly these files. Merge the notes into one and keep the other name in `aliases` so links still work",
+            twins.join(", ")
         ),
     });
 }

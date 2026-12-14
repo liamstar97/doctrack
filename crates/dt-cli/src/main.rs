@@ -241,10 +241,9 @@ fn main() -> Result<()> {
             let ours = PathBuf::from(&rest[1]);
             let theirs = PathBuf::from(&rest[2]);
             let display = rest.get(3).map(String::as_str);
-            let outcome = merge_driver::run_merge_driver(&base, &ours, &theirs, display)?;
-            if outcome.had_conflicts {
-                std::process::exit(1);
-            }
+            // Conflicts are kept as blocks with both versions, so the merge
+            // itself always succeeds.
+            merge_driver::run_merge_driver(&base, &ours, &theirs, display)?;
         }
         "cache" => {
             let sub = match rest {

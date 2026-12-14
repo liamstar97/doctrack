@@ -49,6 +49,9 @@ pub struct VaultNote {
     /// 1-based file lines (frontmatter included) that hold a git conflict
     /// marker outside fenced code. See [`conflict_marker_lines`].
     pub conflict_markers: Vec<usize>,
+    /// Conflict blocks the merge driver left in the note, still open. See
+    /// [`crate::conflict`].
+    pub conflict_blocks: Vec<crate::conflict::ConflictBlock>,
 }
 
 /// YAML frontmatter from a doctrack note.
@@ -178,8 +181,16 @@ fn collect_strings<'a>(value: &'a serde_yaml::Value, out: &mut Vec<&'a str>) {
     }
 }
 
-/// Vault subdirectories that hold Obsidian's own state rather than notes.
-const VAULT_SKIP_DIRS: &[&str] = &[".obsidian", ".trash", ".git", ".smart-env", ".cache"];
+/// Vault subdirectories that hold Obsidian's own state or doctrack's
+/// conflict ledger rather than notes.
+const VAULT_SKIP_DIRS: &[&str] = &[
+    ".obsidian",
+    ".trash",
+    ".git",
+    ".smart-env",
+    ".cache",
+    ".conflicts",
+];
 
 /// True if this path lives inside a directory the vault walk should ignore.
 pub fn is_vault_internal(path: &Path) -> bool {
@@ -267,6 +278,7 @@ pub fn parse_note(path: &Path) -> Result<VaultNote> {
         summary,
         body: body.to_string(),
         conflict_markers: conflict_marker_lines(&content),
+        conflict_blocks: crate::conflict::parse_conflict_blocks(&content),
     })
 }
 
@@ -568,7 +580,7 @@ fn unescaped_link_pipes_in_row(line: &str) -> Vec<usize> {
 
 /// Walk the lines of a note outside fenced code blocks, giving each line
 /// (without its line ending), its ending, and its 1-based line number.
-fn for_each_unfenced_line(content: &str, mut f: impl FnMut(&str, &str, usize, bool)) {
+pub(crate) fn for_each_unfenced_line(content: &str, mut f: impl FnMut(&str, &str, usize, bool)) {
     let mut in_fence = false;
     for (n, segment) in content.split_inclusive('\n').enumerate() {
         let (line, nl) = if let Some(s) = segment.strip_suffix("\r\n") {

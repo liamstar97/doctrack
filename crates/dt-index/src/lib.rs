@@ -1,4 +1,6 @@
 pub mod cache;
+pub mod conflict;
+pub mod facts;
 pub mod gitignore;
 pub mod index;
 pub mod matching;
