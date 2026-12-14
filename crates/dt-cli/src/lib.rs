@@ -6,4 +6,5 @@ pub mod migrate;
 pub mod mv;
 pub mod obsidian;
 pub mod properties;
+pub mod resolve;
 pub mod update_check;

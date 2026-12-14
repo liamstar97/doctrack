@@ -18,6 +18,7 @@ related:
   - "[[components/dt-cli/install-skill|Skill Installer and Release Distribution]]"
   - "[[components/dt-cli/update-check|Release Update Checker and Skill Drift Detection]]"
   - "[[components/dt-cli/merge-driver|Semantic Vault Merge Driver]]"
+  - "[[components/dt-cli/resolve-conflicts|Resolve Conflicts]]"
   - "[[components/dt-cli/note-mover|Note Mover]]"
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
 aliases:
@@ -32,7 +33,7 @@ Parses global options (`--json`, `--root <DIR>`, `-V/--version`, `-h/--help`) an
 
 ## Internal Logic
 
-`main` scans `std::env::args().skip(1)`, extracting `--json` and `--root` regardless of position before matching the positional subcommand. Calling `doctrack` with no arguments prints help and exits `0`; unknown commands or missing arguments invoke `fail_usage` (exit `2`). `emit` serializes any `Serialize` report via `serde_json::to_string_pretty` when `--json` is set, or delegates to the command's text formatter.
+`main` scans `std::env::args().skip(1)`, extracting `--json` and `--root` regardless of position before matching the positional subcommand. Calling `doctrack` with no arguments prints help and exits `0`; unknown commands or missing arguments invoke `fail_usage` (exit `2`). `emit` serializes any `Serialize` report via `serde_json::to_string_pretty` when `--json` is set, or delegates to the command's text formatter. `resolve` followed by an argument that starts with `--` goes to `run_resolve_conflicts`, which handles `--list`, `--apply`, `--defer`, `--flag` and `--auto`. A refused apply exits `1`. Any other `resolve <SYMBOL>` is still a symbol lookup.
 
 ```mermaid
 flowchart TD
@@ -48,6 +49,6 @@ flowchart TD
 ## Key Symbols
 
 - `main`, `default_project_root`, `version_string`, `emit`, `require_single_arg`, `reject_extra_args`, `fail_usage`, `print_help`.
-- `crates/dt-cli/src/lib.rs` re-exports `commands`, `hooks`, `install_skill`, `merge_driver`, `migrate`, `mv`, `update_check`.
+- `crates/dt-cli/src/lib.rs` re-exports `commands`, `hooks`, `install_skill`, `merge_driver`, `migrate`, `mv`, `resolve`, `update_check`.
 - `crates/dt-cli/build.rs` sets compile-time `GIT_HASH`.
 

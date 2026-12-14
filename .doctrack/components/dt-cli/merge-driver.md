@@ -15,6 +15,7 @@ used_by:
 implements:
   - "[[interfaces/cli-surface|CLI Surface]]"
 related:
+  - "[[components/dt-cli/resolve-conflicts|Resolve Conflicts]]"
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
   - "[[components/dt-index/conflict-blocks|Conflict Blocks and Ledger]]"
 aliases:
@@ -58,6 +59,8 @@ flowchart TD
     GenBody --> Write
     Check --> Write[Write note + ledger entries]
 ```
+
+`set_status` leaves the `doctrack/status/conflicted` tag alone, since that tag marks a flagged conflict and is not a status. `doctrack resolve` reuses `set_status`, `split_frontmatter`, `parse_yaml_mapping` and `format_frontmatter_yaml`.
 
 ## Git limits
 

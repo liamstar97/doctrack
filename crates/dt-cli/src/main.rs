@@ -14,6 +14,7 @@ use dt_cli::merge_driver;
 use dt_cli::migrate::{self, MigrateOptions, MigrateScope, format_migrate};
 use dt_cli::mv::{self, format_move};
 use dt_cli::obsidian::{self, ObsidianOptions, format_obsidian};
+use dt_cli::resolve::{self as conflicts, ApplyOptions, Choice};
 use dt_cli::update_check;
 
 fn main() -> Result<()> {
@@ -109,6 +110,9 @@ fn main() -> Result<()> {
             let file = require_single_arg(cmd, rest)?;
             let report = commands::docs_for_file(&root, file)?;
             emit(&report, json, format_docs)?;
+        }
+        "resolve" if rest.first().is_some_and(|a| a.starts_with("--")) => {
+            run_resolve_conflicts(&root, rest, json)?;
         }
         "resolve" => {
             let symbol = require_single_arg(cmd, rest)?;
@@ -414,8 +418,15 @@ COMMANDS:
     impact <FILE>                  Notes affected by changes to FILE
     docs <FILE>                    Notes documenting FILE
     resolve <SYMBOL>               Where SYMBOL is defined and which notes document it
+    resolve --list                 Open merge conflicts in the vault, with both versions
+    resolve --apply <ID>           Settle one: --take ours|theirs or --text <FILE|->
+            [--drop <FACT> --reason <WHY>]  Refused if it loses a fact from either side
+    resolve --defer <ID> --note <WHY>       Keep it open with a note
+    resolve --flag <ID> --reason <WHY>      Mark a judgment call; tags the note conflicted
+    resolve --auto                 Settle conflicts the code now decides (refresh runs this)
     stale                          List stale file refs and broken/ambiguous wikilinks
-    refresh                        Prioritized plan of stale docs and undocumented code
+    refresh                        Prioritized plan of stale docs and undocumented code;
+                                   settles merge conflicts the code decides
     search <QUERY>                 Fuzzy search vault notes (incl. body) and symbols
     mv <OLD> <NEW> [--dry-run]     Move/rename a note and rewrite incoming wikilinks
     backlinks <NOTE>               List notes whose wikilinks resolve to NOTE
@@ -429,7 +440,8 @@ COMMANDS:
     migrate [--check|--dry-run]    Upgrade v2/v3 repo (AGENTS.md, tags, hooks, .mcp.json)
             [--harness-only|--vault-only] [--no-claude-shim]
     merge-driver <BASE> <OURS> <THEIRS> [PATH]
-                                   Git 3-way semantic merge driver for .doctrack/*.md
+                                   Git merge driver for .doctrack/*.md; writes conflict
+                                   blocks instead of markers
     cache [status | clear]         Inspect or clear the .doctrack/.cache/ symbol cache
     install-skill [-g|--global]    Install the embedded doctrack Agent Skill into
             [--dir <DIR>] [--force]  .agents/skills/doctrack and link
@@ -453,4 +465,107 @@ ENVIRONMENT:
         version_string(),
         env!("CARGO_PKG_DESCRIPTION"),
     );
+}
+
+/// `doctrack resolve --list | --apply <id> | --defer <id> | --flag <id> | --auto`.
+fn run_resolve_conflicts(root: &std::path::Path, rest: &[String], json: bool) -> Result<()> {
+    let mode = rest[0].as_str();
+    let mut id: Option<String> = None;
+    let mut take: Option<String> = None;
+    let mut text_file: Option<String> = None;
+    let mut drops: Vec<String> = Vec::new();
+    let mut reason: Option<String> = None;
+    let mut note: Option<String> = None;
+    let mut i = 1usize;
+    let value = |i: usize, flag: &str| -> String {
+        match rest.get(i + 1) {
+            Some(v) => v.clone(),
+            None => fail_usage(&format!("`{flag}` needs a value")),
+        }
+    };
+    if matches!(mode, "--apply" | "--defer" | "--flag") {
+        match rest.get(1) {
+            Some(v) if !v.starts_with("--") => id = Some(v.clone()),
+            _ => fail_usage(&format!("`resolve {mode}` needs a conflict id")),
+        }
+        i = 2;
+    }
+    while i < rest.len() {
+        let flag = rest[i].as_str();
+        match flag {
+            "--take" => take = Some(value(i, flag)),
+            "--text" => text_file = Some(value(i, flag)),
+            "--drop" => drops.push(value(i, flag)),
+            "--reason" => reason = Some(value(i, flag)),
+            "--note" => note = Some(value(i, flag)),
+            other => fail_usage(&format!("unknown option `{other}` for `resolve {mode}`")),
+        }
+        i += 2;
+    }
+    match mode {
+        "--list" => {
+            if i > 1 {
+                fail_usage("`resolve --list` takes no other options");
+            }
+            let report = conflicts::list(root)?;
+            emit(&report, json, conflicts::format_queue)?;
+        }
+        "--auto" => {
+            if i > 1 {
+                fail_usage("`resolve --auto` takes no other options");
+            }
+            let report = conflicts::auto(root)?;
+            emit(&report, json, conflicts::format_auto)?;
+        }
+        "--apply" => {
+            let choice = match (take.as_deref(), text_file.as_deref()) {
+                (Some("ours"), None) => Choice::Ours,
+                (Some("theirs"), None) => Choice::Theirs,
+                (None, Some("-")) => {
+                    let mut buf = String::new();
+                    std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf)?;
+                    Choice::Text(buf)
+                }
+                (None, Some(path)) => Choice::Text(std::fs::read_to_string(path)?),
+                (Some(other), None) => {
+                    fail_usage(&format!("`--take` is `ours` or `theirs`, not `{other}`"))
+                }
+                _ => fail_usage(
+                    "`resolve --apply` needs one of `--take ours|theirs` or `--text <file|->`",
+                ),
+            };
+            let report = conflicts::apply(
+                root,
+                &ApplyOptions {
+                    id: id.unwrap_or_default(),
+                    choice,
+                    drops,
+                    reason,
+                },
+            )?;
+            let refused = !report.applied;
+            emit(&report, json, conflicts::format_apply)?;
+            if refused {
+                std::process::exit(1);
+            }
+        }
+        "--defer" => {
+            let Some(note) = note else {
+                fail_usage("`resolve --defer` needs `--note <text>`");
+            };
+            let report = conflicts::defer(root, &id.unwrap_or_default(), &note)?;
+            emit(&report, json, conflicts::format_update)?;
+        }
+        "--flag" => {
+            let Some(reason) = reason else {
+                fail_usage("`resolve --flag` needs `--reason <text>`");
+            };
+            let report = conflicts::flag(root, &id.unwrap_or_default(), &reason)?;
+            emit(&report, json, conflicts::format_update)?;
+        }
+        other => fail_usage(&format!(
+            "unknown mode `{other}` for `resolve`: use `--list`, `--apply`, `--defer`, `--flag` or `--auto`, or give a symbol name"
+        )),
+    }
+    Ok(())
 }

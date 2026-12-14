@@ -620,6 +620,8 @@ fn status_tags(map: &Mapping) -> Vec<String> {
             .iter()
             .filter_map(Value::as_str)
             .filter_map(|t| t.strip_prefix("doctrack/status/"))
+            // `conflicted` marks an open conflict flag, not the note's status.
+            .filter(|t| *t != "conflicted")
             .map(str::to_string)
             .collect(),
         _ => Vec::new(),
@@ -728,25 +730,25 @@ fn settle_status(
 
 /// Write `status` into the field (when the note has one) and leave exactly
 /// one `doctrack/status/*` tag.
-fn set_status(merged: &mut Mapping, status: &str) {
+pub(crate) fn set_status(merged: &mut Mapping, status: &str) {
     let key = Value::String("status".to_string());
     if merged.contains_key(&key) {
         merged.insert(key, Value::String(status.to_string()));
     }
     let tags_key = Value::String("tags".to_string());
     if let Some(Value::Sequence(seq)) = merged.get_mut(&tags_key) {
-        let Some(first) = seq.iter().position(|v| {
-            v.as_str()
-                .is_some_and(|t| t.starts_with("doctrack/status/"))
-        }) else {
+        let is_status_tag = |v: &Value| {
+            v.as_str().is_some_and(|t| {
+                t.starts_with("doctrack/status/") && t != crate::resolve::CONFLICTED_TAG
+            })
+        };
+        let Some(first) = seq.iter().position(is_status_tag) else {
             return;
         };
         let wanted = Value::String(format!("doctrack/status/{status}"));
         let mut out = Vec::with_capacity(seq.len());
         for (i, v) in seq.iter().enumerate() {
-            let is_status = v
-                .as_str()
-                .is_some_and(|t| t.starts_with("doctrack/status/"));
+            let is_status = is_status_tag(v);
             if i == first {
                 out.push(wanted.clone());
             } else if !is_status {
@@ -761,7 +763,7 @@ fn set_status(merged: &mut Mapping, status: &str) {
 // Frontmatter merge
 // ---------------------------------------------------------------------------
 
-fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
     let rest = content
         .strip_prefix("---\n")
         .or_else(|| content.strip_prefix("---\r\n"))?;
@@ -779,7 +781,7 @@ fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn parse_yaml_mapping(raw: &str) -> Option<Mapping> {
+pub(crate) fn parse_yaml_mapping(raw: &str) -> Option<Mapping> {
     if raw.trim().is_empty() {
         return Some(Mapping::new());
     }
@@ -1048,7 +1050,7 @@ fn merge_string_lists_3way(base: &[String], ours: &[String], theirs: &[String]) 
     result
 }
 
-fn format_frontmatter_yaml(map: &Mapping) -> String {
+pub(crate) fn format_frontmatter_yaml(map: &Mapping) -> String {
     let mut out = String::new();
     for (k, v) in map {
         let key_str = k.as_str().unwrap_or("");
