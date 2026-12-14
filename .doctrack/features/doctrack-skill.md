@@ -9,7 +9,8 @@ files:
   - skills/doctrack/references/migrations.md
   - skills/doctrack/references/harness-integration.md
   - skills/doctrack/references/writing.md
-last_updated: "2026-12-13"
+  - skills/doctrack/references/resolve.md
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/feature
@@ -42,6 +43,7 @@ flowchart TD
 - `skills/doctrack/references/migrations.md` — Version history and v1/v2/v3 → v4 migration guides.
 - `skills/doctrack/references/harness-integration.md` — One-command installers (`npx github:Imminent-Latency/doctrack`, `install.sh`, `install.ps1`), `doctrack install-skill`, `skills.sh`, `AGENTS.md` + `@AGENTS.md`, `setup-hooks`, and `doctrack-lsp`.
 - `skills/doctrack/references/writing.md` — Numbered prose rules for notes, adapted from Cursor's MIT-licensed `unslop` skill (rule 13 allows parentheses around flags, paths and code; rule 26 allows "harness" for coding harnesses). SKILL.md loads it only when writing or updating notes, applies it to any existing note it edits, and runs an optional one-time "Rewrite notes for style" pass on request.
+- `skills/doctrack/references/resolve.md` — How an agent settles merge conflicts in the vault: on its own with `doctrack resolve`, or with a person, one conflict per message with `path:line` links to the note and the code.
 
 ## Dependencies
 

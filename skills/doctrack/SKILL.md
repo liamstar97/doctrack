@@ -103,7 +103,7 @@ Run only when the user asks (`doctrack migrate` may suggest it for notes older t
 ## Merging Branches & Resolving Vault Conflicts
 
 - **Before merging an outdated branch:** Run `doctrack migrate` on the branch first (deterministic hunks auto-merge cleanly with `main`), or enable the semantic `.doctrack/` merge driver (`doctrack setup-hooks git`).
-- **Resolving divergent `.doctrack/` prose conflicts:** Resolve code conflicts first so the source tree is final, settle each `OPEN CONFLICT` block against the merged code with `doctrack resolve --list` and `doctrack resolve --apply`, then run `doctrack validate --all --strict` and `doctrack refresh` (see [references/migrations.md](references/migrations.md)).
+- **Resolving divergent `.doctrack/` prose conflicts:** Resolve code conflicts first so the source tree is final, settle each `OPEN CONFLICT` block against the merged code with `doctrack resolve`, then run `doctrack validate --all --strict` and `doctrack refresh`. Follow [references/resolve.md](references/resolve.md), which also covers going through conflicts with a person one at a time.
 
 ## `doctrack` CLI Reference
 
@@ -116,7 +116,7 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack impact <FILE>` | Full index (cached) | Notes affected by edits to `<FILE>` |
 | `doctrack docs <FILE>` | Full index (cached) | Notes documenting `<FILE>` (separates verified vs fuzzy hints) |
 | `doctrack resolve <SYMBOL>` | Full index (cached) | Source file + line span for `<SYMBOL>` and which notes document it |
-| `doctrack resolve --list \| --apply ID \| --defer ID \| --flag ID \| --auto` | Fast vault-only | Work the merge conflict queue: list blocks with `path:line` links, apply a side or merged text (refused if a fact is lost unless named with `--drop` and `--reason`), defer, flag, or settle what the code decides |
+| `doctrack resolve --list \| --apply ID \| --defer ID \| --flag ID \| --auto \| --check` | Fast vault-only | Work the merge conflict queue: list blocks with `path:line` links, apply a side or merged text (refused if a fact is lost unless named with `--drop` and `--reason`), defer, flag, settle what the code decides, or run the coverage check on four files |
 | `doctrack stale` | Fast vault-only | List all broken file/line refs and broken/ambiguous wikilinks. Refs that are globs or placeholders, gitignored paths, or in a superseded note are not counted as stale |
 | `doctrack refresh` | Full index (cached) | Prioritized refresh plan (mtime drift, missing symbols, undocumented files) |
 | `doctrack search <QUERY>` | Full index (cached) | Fuzzy search across note titles, summaries, tags, body lines, and symbols |

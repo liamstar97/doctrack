@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import fixtures
+from . import agent_eval, fixtures
 from .core import HIGHER, INFO, LOWER, REGISTRY, Context, load_checks
 
 SCHEMA = 1
@@ -261,6 +261,57 @@ def cmd_compare(args) -> int:
     return _report_compare(base, new, args)
 
 
+def _agent_report(kind: str, args, result: dict, cmd: str, binary: str) -> dict:
+    return {
+        "schema": SCHEMA,
+        "label": args.label or doctrack_version(binary),
+        "fixture": {"name": kind},
+        "doctrack": doctrack_version(binary),
+        "agent": agent_eval.describe_agent(cmd),
+        "steps": [],
+        **result,
+    }
+
+
+def _agent_finish(report: dict, gate: list[str], args) -> int:
+    code = _finish(report, args)
+    if gate:
+        print(f"\nFailed: {', '.join(gate)} must be 0.", file=sys.stderr)
+        return 1
+    return code
+
+
+def cmd_agent_resolve(args) -> int:
+    binary = shutil.which(args.doctrack) or args.doctrack
+    try:
+        cmd = agent_eval.agent_command(args.agent)
+        result = agent_eval.run_resolve(
+            binary, cmd, only=args.cases, timeout=args.timeout,
+            transcripts=Path(args.transcripts) if args.transcripts else None,
+            oracle=args.scripted_oracle, keep=args.keep,
+            log=lambda m: print(m, file=sys.stderr))
+    except agent_eval.HarnessError as e:
+        print(f"eval error: {e}", file=sys.stderr)
+        return 2
+    report = _agent_report("agent-resolve", args, result, cmd, binary)
+    return _agent_finish(report, agent_eval.resolve_gate(report["metrics"]), args)
+
+
+def cmd_agent_interactive(args) -> int:
+    binary = shutil.which(args.doctrack) or args.doctrack
+    try:
+        cmd = agent_eval.agent_command(args.agent)
+        result = agent_eval.run_interactive(
+            binary, cmd, timeout=args.timeout, max_turns=args.max_turns,
+            transcripts=Path(args.transcripts) if args.transcripts else None,
+            keep=args.keep, log=lambda m: print(m, file=sys.stderr))
+    except agent_eval.HarnessError as e:
+        print(f"eval error: {e}", file=sys.stderr)
+        return 2
+    report = _agent_report("agent-interactive", args, result, cmd, binary)
+    return _agent_finish(report, agent_eval.interactive_gate(report["metrics"]), args)
+
+
 def cmd_list(args) -> int:
     checks = load_checks(EVAL_DIR / "checks")
     rows = [[c.group, c.id, c.direction, _fmt(c.tolerance), c.description]
@@ -303,6 +354,26 @@ def main(argv=None) -> int:
     c.add_argument("--no-fail", dest="fail_on_regression", action="store_false",
                    help="print regressions but exit 0")
     c.set_defaults(fn=cmd_compare)
+
+    def agent_common(sp):
+        sp.add_argument("--doctrack", required=True, help="doctrack binary to test")
+        sp.add_argument("--agent", help="agent command; reads the prompt on stdin (default: $DOCTRACK_AGENT_CMD)")
+        sp.add_argument("--timeout", type=float, default=900, help="seconds per agent call")
+        sp.add_argument("--transcripts", help="write the agent's output for each case to this folder")
+        sp.add_argument("--keep", action="store_true", help="keep the case repos for inspection")
+        common(sp)
+
+    ar = sub.add_parser("agent-resolve", help="run an agent on the golden merge conflicts and score it")
+    ar.add_argument("--cases", nargs="+", help="run only these case ids")
+    ar.add_argument("--scripted-oracle", action="store_true",
+                    help="give each case's answer to the agent; only for testing the harness with eval/agent/scripted_agent.py")
+    agent_common(ar)
+    ar.set_defaults(fn=cmd_agent_resolve)
+
+    ai = sub.add_parser("agent-interactive", help="play a scripted person through the interactive resolve mode")
+    ai.add_argument("--max-turns", type=int, default=12)
+    agent_common(ai)
+    ai.set_defaults(fn=cmd_agent_interactive)
 
     ls = sub.add_parser("list", help="list the registered checks")
     ls.add_argument("--markdown", dest="markdown_out", action="store_true")

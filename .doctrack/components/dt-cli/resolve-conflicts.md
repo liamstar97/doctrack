@@ -26,7 +26,7 @@ summary: "Runs the merge conflict queue: lists open conflict blocks, applies a s
 # Resolve Conflicts
 
 > [!abstract] At a glance
-> `resolve.rs` handles `doctrack resolve --list`, `--apply`, `--defer`, `--flag` and `--auto`. It pairs each conflict block in the vault with its ledger entry, refuses any resolution that drops a fact unless the fact is named with a reason, and deletes the ledger entry once the conflict is settled. `validate` and `refresh` read the same queue.
+> `resolve.rs` handles `doctrack resolve --list`, `--apply`, `--defer`, `--flag`, `--auto` and `--check`. It pairs each conflict block in the vault with its ledger entry, refuses any resolution that drops a fact unless the fact is named with a reason, and deletes the ledger entry once the conflict is settled. `validate` and `refresh` read the same queue.
 
 ## Commands
 
@@ -36,6 +36,7 @@ doctrack resolve --apply ID (--take ours|theirs | --text FILE|-) [--drop FACT]..
 doctrack resolve --defer ID --note TEXT
 doctrack resolve --flag ID --reason TEXT
 doctrack resolve --auto
+doctrack resolve --check BASE OURS THEIRS RESULT [--drop FACT]...
 ```
 
 `doctrack resolve <SYMBOL>` without a leading `--` still looks up a symbol.
@@ -78,3 +79,7 @@ doctrack resolve --auto
 ## Tests
 
 `tests/resolve_conflicts.rs` builds real git repos through `tests/common/mod.rs` and covers the list shape, rebuilt and settled entries, unmerged notes, refused applies, writes per part kind, defers, escalation at day 14 and 3 attempts, settling from code and symbol lookup still working.
+
+## Checking a resolution done another way
+
+`check_facts` runs the coverage check on four texts, with `-` meaning no base, and `format_check` prints what the result lost. `--check` exits 1 when a fact is missing. The resolve skill uses it to check a merge written by hand, and the agent eval scores every case with it.

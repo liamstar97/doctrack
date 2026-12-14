@@ -104,3 +104,28 @@ python3 eval/run.py run --doctrack target/release/doctrack --label "main ($(targ
 ```
 
 Say in the pull request which numbers moved and why. A baseline that gets worse needs a reason a reviewer can check.
+
+## Agent evals
+
+Two more commands score an agent instead of a doctrack binary. Both build small git repos, merge two branches that disagree about the same vault note, and hand the result to the agent. They spend tokens, so CI doesn't run them. Run them by hand or on a schedule.
+
+- `agent-resolve` runs the resolve skill on the golden set in `doctrack_eval/agent_cases.py`: 29 conflicts across sections, table rows, fields, the preamble and whole notes. Some the code decides, and some only a person can. The run fails when the agent drops a fact either side added or leaves a git marker. The share settled as expected, and how often it flags something the code decides, are compared with a baseline.
+- `agent-interactive` plays a person working through three open conflicts with the agent. It checks that each message presents one conflict, every `path:line` link points at a real line, both versions are explained, and each choice is written through `doctrack resolve`.
+
+The agent is a shell command. It runs inside the case repo with the prompt on stdin, `DOCTRACK_ROOT` set, and the doctrack under test first on `PATH`. Pass it with `--agent` or set `DOCTRACK_AGENT_CMD`:
+
+```bash
+export DOCTRACK_AGENT_CMD='claude -p --permission-mode acceptEdits'
+python3 eval/run.py agent-resolve --doctrack target/release/doctrack --transcripts eval-transcripts/
+python3 eval/run.py agent-interactive --doctrack target/release/doctrack --transcripts eval-transcripts/
+```
+
+`--transcripts DIR` keeps what the agent said in each case, so a person can read a sample for clarity. `--cases ID...` runs some cases, `--keep` keeps the case repos, and `--timeout` limits each agent call (900 seconds by default). Both commands take the same `--out`, `--baseline`, `--markdown` and `--label` flags as `run`.
+
+There is no committed baseline yet. The first real run makes one:
+
+```bash
+python3 eval/run.py agent-resolve --doctrack target/release/doctrack --label "first run" --out eval/baselines/agent-resolve.json
+```
+
+`agent/scripted_agent.py` is a stand-in agent with no model behind it, used to test the harness. CI runs it in `tests/test_agent_eval.py`: the `good` mode must pass every case and the `sloppy` mode, which deletes conflict blocks by hand, must fail.

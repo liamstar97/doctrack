@@ -4,7 +4,7 @@ type: component
 files:
   - crates/dt-index/src/conflict.rs
   - crates/dt-index/src/facts.rs
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/component
@@ -45,7 +45,7 @@ Each conflict also gets `.doctrack/.conflicts/<id>.json` (`LedgerEntry`, schema 
 
 ## Facts
 
-`note_facts` returns a set of strings such as `tags:doctrack/type/feature`, `heading:Details`, `row:`, `bullet:`, `link:` and `code:`. Facts inside both sides of a conflict block count. `missing_facts` reports each fact that ours or theirs added and the result lacks. A fact that one side deleted from the base is not required, and the caller can list facts it removed on purpose, such as a losing status tag.
+`note_facts` returns a set of strings such as `tags:doctrack/type/feature`, `heading:Details`, `row:`, `bullet:`, `link:` and `code:`. Facts inside both sides of a conflict block count. A field block's side is read as YAML: list items count as `key:item`, and `status: X` counts as the tag `doctrack/status/X`, because that is where a settled status lives. `missing_facts` reports each fact that ours or theirs added and the result lacks. A fact that one side deleted from the base is not required, and the caller can list facts it removed on purpose, such as a losing status tag.
 
 ## Key symbols
 

@@ -5,7 +5,7 @@ files:
   - crates/dt-cli/build.rs
   - crates/dt-cli/src/lib.rs
   - crates/dt-cli/src/main.rs
-last_updated: "2026-12-11"
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/component
@@ -33,7 +33,7 @@ Parses global options (`--json`, `--root <DIR>`, `-V/--version`, `-h/--help`) an
 
 ## Internal Logic
 
-`main` scans `std::env::args().skip(1)`, extracting `--json` and `--root` regardless of position before matching the positional subcommand. Calling `doctrack` with no arguments prints help and exits `0`; unknown commands or missing arguments invoke `fail_usage` (exit `2`). `emit` serializes any `Serialize` report via `serde_json::to_string_pretty` when `--json` is set, or delegates to the command's text formatter. `resolve` followed by an argument that starts with `--` goes to `run_resolve_conflicts`, which handles `--list`, `--apply`, `--defer`, `--flag` and `--auto`. A refused apply exits `1`. Any other `resolve <SYMBOL>` is still a symbol lookup.
+`main` scans `std::env::args().skip(1)`, extracting `--json` and `--root` regardless of position before matching the positional subcommand. Calling `doctrack` with no arguments prints help and exits `0`; unknown commands or missing arguments invoke `fail_usage` (exit `2`). `emit` serializes any `Serialize` report via `serde_json::to_string_pretty` when `--json` is set, or delegates to the command's text formatter. `resolve` followed by an argument that starts with `--` goes to `run_resolve_conflicts`, which handles `--list`, `--apply`, `--defer`, `--flag`, `--auto` and `--check`. A refused apply, or a check that finds a lost fact, exits `1`. Any other `resolve <SYMBOL>` is still a symbol lookup.
 
 ```mermaid
 flowchart TD

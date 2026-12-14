@@ -529,7 +529,7 @@ fn install_skill_writes_embedded_files_and_protects_symlinks() {
     assert_eq!(j["scope"], "project");
     assert_eq!(j["skipped_symlink"], false);
     let written = j["files_written"].as_array().unwrap();
-    assert_eq!(written.len(), 6);
+    assert_eq!(written.len(), 7);
 
     let skill_dir = fx.root.join(".agents/skills/doctrack");
     let repo_skill_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills/doctrack");
@@ -538,6 +538,7 @@ fn install_skill_writes_embedded_files_and_protects_symlinks() {
         "references/harness-integration.md",
         "references/init-workflow.md",
         "references/migrations.md",
+        "references/resolve.md",
         "references/templates.md",
         "references/writing.md",
     ] {
@@ -578,7 +579,7 @@ fn install_skill_writes_embedded_files_and_protects_symlinks() {
         assert!(force_out.status.success(), "{}", stderr(&force_out));
         let fj: serde_json::Value = serde_json::from_str(&stdout(&force_out)).unwrap();
         assert_eq!(fj["skipped_symlink"], false);
-        assert_eq!(fj["files_written"].as_array().unwrap().len(), 6);
+        assert_eq!(fj["files_written"].as_array().unwrap().len(), 7);
         assert!(
             !fs::symlink_metadata(agents_skills.join("doctrack"))
                 .unwrap()
