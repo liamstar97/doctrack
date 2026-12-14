@@ -424,6 +424,8 @@ COMMANDS:
     resolve --defer <ID> --note <WHY>       Keep it open with a note
     resolve --flag <ID> --reason <WHY>      Mark a judgment call; tags the note conflicted
     resolve --auto                 Settle conflicts the code now decides (refresh runs this)
+    resolve --check <BASE> <OURS> <THEIRS> <RESULT> [--drop <FACT>]...
+                                   Coverage check on four files; exits 1 if a fact is lost
     stale                          List stale file refs and broken/ambiguous wikilinks
     refresh                        Prioritized plan of stale docs and undocumented code;
                                    settles merge conflicts the code decides
@@ -483,6 +485,16 @@ fn run_resolve_conflicts(root: &std::path::Path, rest: &[String], json: bool) ->
             None => fail_usage(&format!("`{flag}` needs a value")),
         }
     };
+    let mut files: Vec<String> = Vec::new();
+    if mode == "--check" {
+        while let Some(v) = rest.get(i).filter(|v| !v.starts_with("--")) {
+            files.push(v.clone());
+            i += 1;
+        }
+        if files.len() != 4 {
+            fail_usage("`resolve --check` needs BASE OURS THEIRS RESULT (use `-` for no base)");
+        }
+    }
     if matches!(mode, "--apply" | "--defer" | "--flag") {
         match rest.get(1) {
             Some(v) if !v.starts_with("--") => id = Some(v.clone()),
@@ -549,6 +561,24 @@ fn run_resolve_conflicts(root: &std::path::Path, rest: &[String], json: bool) ->
                 std::process::exit(1);
             }
         }
+        "--check" => {
+            if take.is_some() || text_file.is_some() || note.is_some() || reason.is_some() {
+                fail_usage("`resolve --check` takes only files and `--drop`");
+            }
+            let base = match files[0].as_str() {
+                "-" => None,
+                path => Some(std::fs::read_to_string(path)?),
+            };
+            let ours = std::fs::read_to_string(&files[1])?;
+            let theirs = std::fs::read_to_string(&files[2])?;
+            let result = std::fs::read_to_string(&files[3])?;
+            let report = conflicts::check_facts(base.as_deref(), &ours, &theirs, &result, &drops);
+            let failed = !report.missing.is_empty();
+            emit(&report, json, conflicts::format_check)?;
+            if failed {
+                std::process::exit(1);
+            }
+        }
         "--defer" => {
             let Some(note) = note else {
                 fail_usage("`resolve --defer` needs `--note <text>`");
@@ -564,7 +594,7 @@ fn run_resolve_conflicts(root: &std::path::Path, rest: &[String], json: bool) ->
             emit(&report, json, conflicts::format_update)?;
         }
         other => fail_usage(&format!(
-            "unknown mode `{other}` for `resolve`: use `--list`, `--apply`, `--defer`, `--flag` or `--auto`, or give a symbol name"
+            "unknown mode `{other}` for `resolve`: use `--list`, `--apply`, `--defer`, `--flag`, `--auto` or `--check`, or give a symbol name"
         )),
     }
     Ok(())

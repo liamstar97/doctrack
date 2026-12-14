@@ -1371,6 +1371,43 @@ pub fn refresh_conflicts(
     Ok((cleared, loaded.open.len(), decisions))
 }
 
+/// `doctrack resolve --check`: the coverage check on four files, for evals
+/// and scripts that resolve outside `--apply`.
+#[derive(Debug, Clone, Serialize)]
+pub struct FactCheck {
+    /// Facts either side added that the result lacks and `--drop` didn't name.
+    pub missing: Vec<String>,
+    /// The `--drop` facts, as given.
+    pub dropped: Vec<String>,
+}
+
+pub fn check_facts(
+    base: Option<&str>,
+    ours: &str,
+    theirs: &str,
+    result: &str,
+    drops: &[String],
+) -> FactCheck {
+    FactCheck {
+        missing: missing_facts(base, ours, theirs, result, drops),
+        dropped: drops.to_vec(),
+    }
+}
+
+pub fn format_check(r: &FactCheck) -> String {
+    if r.missing.is_empty() {
+        return "OK: the result keeps every fact either side added.\n".to_string();
+    }
+    let mut out = format!(
+        "MISSING: the result loses {} fact(s) either side added:\n",
+        r.missing.len()
+    );
+    for m in &r.missing {
+        out.push_str(&format!("  - {m}\n"));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

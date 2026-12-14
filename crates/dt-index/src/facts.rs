@@ -43,10 +43,47 @@ pub fn note_facts(content: &str) -> BTreeSet<String> {
     }
     body_facts(body, &mut facts);
     for block in parse_conflict_blocks(body) {
-        body_facts(&block.ours_text, &mut facts);
-        body_facts(&block.theirs_text, &mut facts);
+        for side in [&block.ours_text, &block.theirs_text] {
+            if block.part.starts_with("field:") {
+                field_facts(side, &mut facts);
+            } else {
+                body_facts(side, &mut facts);
+            }
+        }
     }
     facts
+}
+
+/// Facts in one side of a field block. The side is YAML (`key: value`). A
+/// list's items count as `key:item`, as they do in frontmatter. A status
+/// counts as its `doctrack/status/...` tag, because that is where the status
+/// lives once the block is settled.
+fn field_facts(side: &str, facts: &mut BTreeSet<String>) {
+    let Ok(Value::Mapping(map)) = serde_yaml::from_str::<Value>(side) else {
+        return;
+    };
+    for (k, v) in &map {
+        let Some(key) = k.as_str() else { continue };
+        match v {
+            Value::Sequence(items) => {
+                for item in items {
+                    match item {
+                        Value::String(s) => {
+                            facts.insert(format!("{key}:{s}"));
+                        }
+                        Value::Number(n) => {
+                            facts.insert(format!("{key}:{n}"));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Value::String(s) if key == "status" => {
+                facts.insert(format!("tags:doctrack/status/{s}"));
+            }
+            _ => {}
+        }
+    }
 }
 
 fn split(content: &str) -> (Option<&str>, &str) {
@@ -255,5 +292,26 @@ mod tests {
         );
         let result = format!("# N\n\n{block}");
         assert!(missing_facts(None, ours, theirs, &result, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_status_block_side_counts_as_its_tag() {
+        use crate::conflict::{ConflictSide, render_conflict_block};
+        let fm = |status: &str| format!("---\ntags:\n  - doctrack/status/{status}\n---\n# N\n");
+        let side = |label: &str, status: &str| ConflictSide {
+            label: label.into(),
+            commit: None,
+            text: format!("status: {status}\n"),
+        };
+        let block = render_conflict_block(
+            "c00000004",
+            "field:status",
+            &side("main", "deprecated"),
+            &side("feature", "archived"),
+        );
+        // A flagged note keeps ours in the tags and both values in the block.
+        let result = format!("{}{block}", fm("deprecated"));
+        let missing = missing_facts(None, &fm("deprecated"), &fm("archived"), &result, &[]);
+        assert!(missing.is_empty(), "{missing:?}");
     }
 }

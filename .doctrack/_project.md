@@ -119,6 +119,10 @@ Current phase: **complete**
 | `eval/checks/code_names.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
 | `eval/checks/writing.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
 | `eval/tests/test_checks.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/doctrack_eval/agent_eval.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/doctrack_eval/agent_cases.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/agent/scripted_agent.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/tests/test_agent_eval.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
 | `skills/doctrack/SKILL.md` | doctrack-skill | [[features/doctrack-skill\|doctrack-skill]] |
 
 ## Core Symbol Map

@@ -14,7 +14,11 @@ files:
   - eval/checks/code_names.py
   - eval/checks/writing.py
   - eval/tests/test_checks.py
-last_updated: "2026-12-13"
+  - eval/doctrack_eval/agent_eval.py
+  - eval/doctrack_eval/agent_cases.py
+  - eval/agent/scripted_agent.py
+  - eval/tests/test_agent_eval.py
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/feature
@@ -50,6 +54,10 @@ flowchart TD
 - `eval/doctrack_eval/cli.py` implements the `run`, `score`, `compare` and `list` commands, the validator counts from `doctrack validate --all --json`, and the text and Markdown tables.
 - `eval/checks/` holds one file per group: summaries, file references, structure, coverage, code names and writing rules.
 - `eval/tests/test_checks.py` runs every check on `eval/tests/fixture/` and compares hand-counted values.
+- `eval/doctrack_eval/agent_cases.py` holds the golden conflicts for the agent evals: 29 merges with the outcome each should have, and the scripted person for the interactive session.
+- `eval/doctrack_eval/agent_eval.py` builds a git repo per case, runs the agent command in it, and scores the result with `doctrack resolve --check`. It implements the `agent-resolve` and `agent-interactive` commands.
+- `eval/agent/scripted_agent.py` is a stand-in agent with no model, used to test the harness.
+- `eval/tests/test_agent_eval.py` tests the link and transcript parsing, and with `DOCTRACK_BIN` set runs the harness with the scripted agent.
 
 ## Dependencies
 
@@ -58,4 +66,4 @@ flowchart TD
 
 ## Notes
 
-CI runs the unit tests and a scored run against the baseline in the `vault-regression` job and writes the comparison to the job summary. `eval/README.md` lists every check, how to add one, and how to regenerate the baseline.
+The agent evals spend tokens, so they run by hand or on a schedule and have no committed baseline yet. CI runs the unit tests, the agent harness self-test with the scripted agent, and a scored run against the baseline in the `vault-regression` job and writes the comparison to the job summary. `eval/README.md` lists every check, how to add one, and how to regenerate the baseline.

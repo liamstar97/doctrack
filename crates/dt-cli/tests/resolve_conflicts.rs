@@ -456,3 +456,73 @@ fn a_symbol_name_still_resolves_a_symbol() {
     let out = ok(repo.doctrack(&["--json", "resolve", "login"]));
     assert!(text(&out.stdout).contains("src/a.rs"));
 }
+
+#[test]
+fn a_file_named_only_inside_a_conflict_is_not_stale() {
+    // Ours deletes src/c.rs; theirs names it in the Overview ours rewrote.
+    // The merge commit must not be blocked by the deleted file, and the
+    // reference is checked once the conflict is settled.
+    let repo = Repo::new("stale-in-block");
+    let out = repo.merge(
+        |r| r.edit(NOTE, "Base overview.", "Sessions are kept in `src/c.rs`."),
+        |r| {
+            std::fs::remove_file(r.root.join("src/c.rs")).unwrap();
+            r.edit(NOTE, "Base overview.", "Sessions are kept in memory.");
+        },
+    );
+    assert_merged(&out);
+    assert_eq!(repo.ledger().len(), 1);
+    let v = repo.doctrack(&["validate", "--all"]);
+    let report = text(&v.stdout);
+    assert!(!report.contains("STALE"), "{report}");
+
+    // Taking theirs brings the reference out of the block: now it is stale.
+    let id = only_id(&repo);
+    ok(repo.doctrack(&["resolve", "--apply", &id, "--take", "theirs"]));
+    let v = repo.doctrack(&["validate", "--all"]);
+    assert!(
+        text(&v.stdout).contains("STALE: `src/c.rs`"),
+        "{}",
+        text(&v.stdout)
+    );
+}
+
+#[test]
+fn check_reports_a_lost_fact_and_honors_a_named_drop() {
+    let repo = Repo::new("check");
+    repo.write("base.md", "# N\n\n- `login` checks\n");
+    repo.write("ours.md", "# N\n\n- `login` checks\n- `logout` ends\n");
+    repo.write("theirs.md", "# N\n\n- `login` checks\n- `refresh` renews\n");
+    repo.write("result.md", "# N\n\n- `login` checks\n- `logout` ends\n");
+
+    let args = [
+        "resolve",
+        "--check",
+        "base.md",
+        "ours.md",
+        "theirs.md",
+        "result.md",
+    ];
+    let out = repo.doctrack(&args);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stdout));
+    assert!(
+        text(&out.stdout).contains("MISSING"),
+        "{}",
+        text(&out.stdout)
+    );
+
+    let mut with_drop: Vec<&str> = vec!["--json"];
+    with_drop.extend(args);
+    with_drop.extend([
+        "--drop",
+        "bullet:`refresh` renews",
+        "--drop",
+        "code:refresh",
+    ]);
+    let report = json(&ok(repo.doctrack(&with_drop)));
+    assert_eq!(report["missing"], serde_json::json!([]), "{report}");
+
+    // No base: `-`.
+    let out = repo.doctrack(&["resolve", "--check", "-", "ours.md", "ours.md", "ours.md"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+}

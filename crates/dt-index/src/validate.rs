@@ -98,6 +98,40 @@ impl NoteValidation {
     }
 }
 
+/// The note's text with every conflict block's lines removed, or `None`
+/// when the note has no conflict blocks (or can't be read).
+fn text_outside_blocks(
+    note_path: &Path,
+    blocks: &[crate::conflict::ConflictBlock],
+) -> Option<String> {
+    if blocks.is_empty() {
+        return None;
+    }
+    let content = std::fs::read_to_string(note_path).ok()?;
+    let kept: Vec<&str> = content
+        .lines()
+        .enumerate()
+        .filter(|(i, _)| {
+            let line = i + 1;
+            !blocks
+                .iter()
+                .any(|b| line >= b.start_line && line <= b.end_line)
+        })
+        .map(|(_, l)| l)
+        .collect();
+    Some(kept.join("\n"))
+}
+
+/// True when a file reference appears only inside conflict blocks: the note
+/// has blocks and the path doesn't appear anywhere outside them.
+fn only_in_conflict(path: &Path, outside_blocks: Option<&str>) -> bool {
+    let Some(outside) = outside_blocks else {
+        return false;
+    };
+    let needle = path.to_string_lossy().replace('\\', "/");
+    !outside.contains(needle.as_str())
+}
+
 /// Validate a single note against the index (file refs, wikilinks, tags, Mermaid hygiene).
 pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> {
     let vault_note = index.vault_notes.get(note_path)?;
@@ -113,10 +147,16 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
     check_duplicate_note(index, note_path, &vault_note, &mut issues);
     let mut resolved_file_refs = 0usize;
     let mut unchecked_file_refs = 0usize;
+    let outside_blocks = text_outside_blocks(note_path, &vault_note.conflict_blocks);
 
     for file_ref in &vault_note.file_refs {
         let paths = index.resolve_file_ref(file_ref);
         if paths.is_empty() && index.unchecked_ref(&vault_note, file_ref).is_some() {
+            unchecked_file_refs += 1;
+        } else if paths.is_empty() && only_in_conflict(&file_ref.path, outside_blocks.as_deref()) {
+            // One side of an open conflict names a file the other side
+            // deleted. The open conflict already warns; the file is checked
+            // again once the conflict is resolved.
             unchecked_file_refs += 1;
         } else if paths.is_empty() {
             issues.push(ValidationIssue {
