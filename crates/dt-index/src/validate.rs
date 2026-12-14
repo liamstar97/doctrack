@@ -44,6 +44,11 @@ pub enum IssueKind {
     /// A `generated: true` note whose body no longer matches its
     /// `generated_hash`, or that has no hash to check.
     GeneratedEdited,
+    /// A git conflict marker (`<<<<<<<`, `=======`, `|||||||`, `>>>>>>>`)
+    /// left in the note outside fenced code. Always an error: a note with
+    /// markers in its frontmatter no longer parses, and one with markers in
+    /// its body holds two versions with nothing to say which is right.
+    ConflictMarker,
 }
 
 /// The most words a `summary` should have. Rule 28 of the writing rules calls
@@ -94,6 +99,7 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
         .replace('\\', "/");
 
     let mut issues = Vec::new();
+    check_conflict_markers(&vault_note.conflict_markers, &mut issues);
     let mut resolved_file_refs = 0usize;
     let mut unchecked_file_refs = 0usize;
 
@@ -219,6 +225,22 @@ pub fn validate_note(index: &Index, note_path: &Path) -> Option<NoteValidation> 
         unchecked_file_refs,
         wikilinks: vault_note.wikilinks.len(),
     })
+}
+
+/// Error once per note that still holds git conflict markers.
+fn check_conflict_markers(lines: &[usize], issues: &mut Vec<ValidationIssue>) {
+    let Some(first) = lines.first() else { return };
+    let where_ = match lines.len() {
+        1 => format!("line {first}"),
+        n => format!("{n} lines, first at line {first}"),
+    };
+    issues.push(ValidationIssue {
+        severity: IssueSeverity::Error,
+        kind: IssueKind::ConflictMarker,
+        message: format!(
+            "CONFLICT MARKERS: git conflict markers left in the note ({where_}). Settle the conflict and remove every marker before committing: frontmatter with markers no longer parses, and the index can't tell which version is right"
+        ),
+    });
 }
 
 /// Warn on each table-row wikilink whose alias pipe is not escaped.

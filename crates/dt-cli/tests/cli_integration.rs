@@ -1867,3 +1867,106 @@ fn coverage_counts_only_files_a_note_names_and_shows_gaps_in_its_first_line() {
         "{first}"
     );
 }
+
+const MARKED_NOTE: &str = "---\ntype: feature\n<<<<<<< ours\nsummary: Ours.\n=======\nsummary: Theirs.\n>>>>>>> theirs\ntags:\n  - doctrack/type/feature\n---\n# Marked\n";
+const FENCED_EXAMPLE_NOTE: &str = "---\ntype: concept\nsummary: How a git conflict looks.\ntags:\n  - doctrack/type/concept\n---\n# Conflicts\n\nTitle\n=======\n\n```text\n<<<<<<< HEAD\nmine\n=======\nyours\n>>>>>>> branch\n```\n";
+
+#[test]
+fn validate_rejects_conflict_markers_but_not_fenced_examples() {
+    let fx = Fixture::new("validate-markers");
+    fx.note("features/marked.md", MARKED_NOTE);
+    fx.note(
+        "features/body.md",
+        "---\ntype: feature\ntags:\n  - doctrack/type/feature\n---\n# Body\n\n<<<<<<< HEAD\nOne.\n=======\nTwo.\n>>>>>>> other\n",
+    );
+    fx.note("concepts/example.md", FENCED_EXAMPLE_NOTE);
+
+    for note in ["features/marked.md", "features/body.md"] {
+        let out = fx.run(&["validate", note, "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{note}: {}", stdout(&out));
+        let j: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+        let issues = j["results"][0]["issues"].as_array().unwrap();
+        let marker = issues
+            .iter()
+            .find(|i| i["kind"] == "conflict_marker")
+            .unwrap_or_else(|| panic!("{note}: no conflict_marker issue in {j}"));
+        assert_eq!(marker["severity"], "error");
+    }
+
+    let ok = fx.run(&["validate", "concepts/example.md", "--json"]);
+    let j: serde_json::Value = serde_json::from_str(&stdout(&ok)).unwrap();
+    assert!(
+        !j.to_string().contains("conflict_marker"),
+        "fenced example flagged: {j}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn pre_commit_rejects_conflict_markers_with_and_without_doctrack() {
+    let fx = Fixture::new("hook-markers");
+    let bin_dir = PathBuf::from(env!("CARGO_BIN_EXE_doctrack"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let old_path = std::env::var_os("PATH").unwrap_or_default();
+    // PATH without the doctrack binary: only the shell-and-awk check runs.
+    let bare_path = std::env::join_paths(
+        std::env::split_paths(&old_path).filter(|p| !p.join("doctrack").exists()),
+    )
+    .unwrap();
+    let with_doctrack = {
+        let mut paths = vec![bin_dir];
+        paths.extend(std::env::split_paths(&bare_path));
+        std::env::join_paths(paths).unwrap()
+    };
+    let git = |path: &std::ffi::OsStr, args: &[&str]| -> Output {
+        Command::new("git")
+            .args(args)
+            .current_dir(&fx.root)
+            .env("PATH", path)
+            .env("DOCTRACK_ROOT", &fx.root)
+            .env("DOCTRACK_NO_UPDATE_CHECK", "1")
+            .output()
+            .unwrap()
+    };
+    let bare = bare_path.as_os_str();
+    assert!(git(bare, &["init", "-q"]).status.success());
+    git(bare, &["config", "user.name", "Doctrack Test"]);
+    git(bare, &["config", "user.email", "test@doctrack.local"]);
+    assert!(fx.run(&["setup-hooks", "git"]).status.success());
+
+    // A fenced example and a heading underline commit fine.
+    fx.note("concepts/example.md", FENCED_EXAMPLE_NOTE);
+    git(bare, &["add", "-A"]);
+    let ok = git(bare, &["commit", "-q", "-m", "example"]);
+    assert!(ok.status.success(), "{}", stderr(&ok));
+
+    // A note with markers is refused, with and without doctrack on PATH.
+    fx.note("features/marked.md", MARKED_NOTE);
+    git(bare, &["add", "-A"]);
+    for path in [bare, with_doctrack.as_os_str()] {
+        let refused = git(path, &["commit", "-q", "-m", "marked"]);
+        assert!(
+            !refused.status.success(),
+            "commit with markers went through"
+        );
+        let err = stderr(&refused);
+        assert!(err.contains("conflict markers"), "{err}");
+        assert!(err.contains(".doctrack/features/marked.md"), "{err}");
+    }
+
+    // The check reads the staged blob: fixing only the working tree is not enough.
+    fx.note(
+        "features/marked.md",
+        "---\ntype: feature\nsummary: Ours.\ntags:\n  - doctrack/type/feature\n---\n# Marked\n",
+    );
+    assert!(
+        !git(bare, &["commit", "-q", "-m", "marked"])
+            .status
+            .success()
+    );
+    git(bare, &["add", "-A"]);
+    let fixed = git(bare, &["commit", "-q", "-m", "marked"]);
+    assert!(fixed.status.success(), "{}", stderr(&fixed));
+}
