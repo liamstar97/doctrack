@@ -139,6 +139,12 @@ pub struct RefreshReport {
     pub stale_notes: Vec<RefreshNotePlan>,
     pub undocumented_files: Vec<String>,
     pub new_docs: Vec<String>,
+    /// Merge conflicts refresh settled because the code matches one side.
+    pub conflicts_settled: Vec<crate::resolve::AutoCleared>,
+    /// Merge conflicts still open after that.
+    pub open_conflicts: usize,
+    /// Open conflicts a person should decide.
+    pub conflicts_needing_decision: Vec<crate::resolve::DecisionNeeded>,
 }
 
 /// Search hit returned by `doctrack search <query>`.
@@ -398,6 +404,16 @@ pub fn validate(root: &Path, note: Option<&str>) -> Result<ValidateReport> {
     } else {
         validate_vault(&index)
     };
+    let mut results = results;
+    for w in crate::resolve::ledger_warnings(root) {
+        if let Some(res) = results.iter_mut().find(|r| r.note == w.note) {
+            res.issues.push(dt_index::validate::ValidationIssue {
+                severity: IssueSeverity::Warning,
+                kind: w.kind,
+                message: w.message,
+            });
+        }
+    }
 
     let mut error_count = 0usize;
     let mut warning_count = 0usize;
@@ -746,11 +762,21 @@ pub fn refresh(root: &Path) -> Result<RefreshReport> {
             stale_notes: Vec::new(),
             undocumented_files: Vec::new(),
             new_docs: Vec::new(),
+            conflicts_settled: Vec::new(),
+            open_conflicts: 0,
+            conflicts_needing_decision: Vec::new(),
         });
     }
 
-    let index = Index::new(root.to_path_buf(), vault_root.clone());
+    let mut index = Index::new(root.to_path_buf(), vault_root.clone());
     index.build()?;
+    let (conflicts_settled, open_conflicts, conflicts_needing_decision) =
+        crate::resolve::refresh_conflicts(root, &index)?;
+    if !conflicts_settled.is_empty() {
+        // Settling rewrote notes; read the vault again.
+        index = Index::new(root.to_path_buf(), vault_root.clone());
+        index.build()?;
+    }
 
     let mut stale_notes = Vec::new();
     let mut undocumented_files = Vec::new();
@@ -874,6 +900,9 @@ pub fn refresh(root: &Path) -> Result<RefreshReport> {
         stale_notes,
         undocumented_files,
         new_docs,
+        conflicts_settled,
+        open_conflicts,
+        conflicts_needing_decision,
     })
 }
 
@@ -1909,11 +1938,46 @@ pub fn format_refresh(r: &RefreshReport) -> String {
     if !r.vault_exists {
         return "No .doctrack/ vault found in this directory.".to_string();
     }
+    let mut conflicts = String::new();
+    for c in &r.conflicts_settled {
+        conflicts.push_str(&format!(
+            "- Settled {} ({}) in `{}` with {}: {}\n",
+            c.id,
+            dt_index::conflict::part_title(&c.part),
+            c.note,
+            c.kept,
+            c.reason
+        ));
+    }
+    for d in &r.conflicts_needing_decision {
+        conflicts.push_str(&format!(
+            "- NEEDS A DECISION: {} ({}) in `{}`, open {} day(s) with {} attempt(s)\n",
+            d.id,
+            dt_index::conflict::part_title(&d.part),
+            d.note,
+            d.age_days,
+            d.attempts
+        ));
+    }
+    if r.open_conflicts > 0 {
+        conflicts.push_str(&format!(
+            "- {} merge conflict(s) still open. Run `doctrack resolve --list`.\n",
+            r.open_conflicts
+        ));
+    }
     if r.stale_notes.is_empty() && r.undocumented_files.is_empty() && r.new_docs.is_empty() {
-        return "All documentation is up to date. No refresh needed.".to_string();
+        if conflicts.is_empty() {
+            return "All documentation is up to date. No refresh needed.".to_string();
+        }
+        return format!("## Merge conflicts\n\n{}", conflicts.trim_end());
     }
 
     let mut out = String::from("## Documentation Refresh Plan\n\n");
+    if !conflicts.is_empty() {
+        out.push_str("### Merge conflicts\n\n");
+        out.push_str(&conflicts);
+        out.push('\n');
+    }
     if !r.stale_notes.is_empty() {
         out.push_str(&format!(
             "### Stale notes ({} need updating)\n\n",

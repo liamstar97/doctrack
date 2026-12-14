@@ -90,6 +90,9 @@ Current phase: **complete**
 | `crates/dt-cli/src/commands.rs` | dt-cli | [[components/dt-cli/commands\|CLI Commands]] |
 | `crates/dt-cli/src/install_skill.rs` | dt-cli | [[components/dt-cli/install-skill\|Skill Installer and Release Distribution]] |
 | `crates/dt-cli/src/merge_driver.rs` | dt-cli | [[components/dt-cli/merge-driver\|Semantic Vault Merge Driver]] |
+| `crates/dt-cli/src/resolve.rs` | dt-cli | [[components/dt-cli/resolve-conflicts\|Resolve Conflicts]] |
+| `crates/dt-cli/tests/resolve_conflicts.rs` | dt-cli | [[components/dt-cli/resolve-conflicts\|Resolve Conflicts]] |
+| `crates/dt-cli/tests/common/mod.rs` | dt-cli | [[components/dt-cli/resolve-conflicts\|Resolve Conflicts]] |
 | `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover\|Note Mover]] |
 | `crates/dt-cli/src/obsidian.rs` | dt-cli | [[components/dt-cli/obsidian-browsing\|Obsidian Browsing]] |
 | `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |

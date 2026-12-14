@@ -53,6 +53,8 @@ pub enum IssueKind {
     /// the block keeps both versions, so the note stays usable until an agent
     /// resolves it with `doctrack resolve`.
     OpenConflict,
+    /// A merge conflict that is 14 days old or has 3 attempts and needs a person to decide.
+    NeedsDecision,
     /// Two notes of the same type that list exactly the same files, which
     /// usually means two branches each wrote a note for the same code.
     DuplicateNote,
