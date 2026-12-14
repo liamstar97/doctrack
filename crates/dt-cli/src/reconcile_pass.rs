@@ -17,14 +17,16 @@
 //! report is the PR description built from the change log, and facts lists
 //! what a vault lost compared with a saved copy.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use dt_index::facts::note_facts;
 use dt_index::validate::IssueSeverity;
+use dt_index::vault::looks_like_path;
 use dt_index::vault_location;
 use serde::{Deserialize, Serialize};
+use walkdir::WalkDir;
 
 use crate::reconcile::{
     self, Batch, Estimate, Finding, Fix, Plan, PlanOptions, RULES, Scan, VaultConfig, Work,
@@ -232,18 +234,50 @@ fn kept_fact(fact: &str) -> bool {
         || fact == "tags:doctrack/conflicted")
 }
 
-/// A code reference to a path that isn't in the project. Pointing a stale
-/// reference at the right file is the fix `stale-file-ref` asks for, so the
-/// old path going away is not a lost fact.
-fn names_missing_path(root: &Path, fact: &str) -> bool {
-    let Some(span) = fact.strip_prefix("code:") else {
-        return false;
-    };
-    let span = span.trim().trim_start_matches("./");
-    span.contains('/')
-        && !span.contains(char::is_whitespace)
-        && std::path::Path::new(span).extension().is_some()
-        && !root.join(span).exists()
+/// Indexed file names in the project for missing-path checks.
+struct MissingPathChecker<'a> {
+    root: &'a Path,
+    file_names: HashSet<String>,
+}
+
+impl<'a> MissingPathChecker<'a> {
+    fn new(root: &'a Path) -> Self {
+        let mut file_names = HashSet::new();
+        let walker = WalkDir::new(root).into_iter().filter_entry(|e| {
+            let name = e.file_name().to_str().unwrap_or("");
+            !matches!(name, ".git" | ".doctrack" | "target" | "node_modules")
+        });
+        for entry in walker.flatten() {
+            if entry.file_type().is_file()
+                && let Some(name) = entry.file_name().to_str()
+            {
+                file_names.insert(name.to_string());
+            }
+        }
+        Self { root, file_names }
+    }
+
+    /// A code reference to a path that isn't in the project. Pointing a stale
+    /// reference at the right file is the fix `stale-file-ref` asks for, so the
+    /// old path going away is not a lost fact.
+    fn is_missing_path(&self, fact: &str) -> bool {
+        let Some(span) = fact.strip_prefix("code:") else {
+            return false;
+        };
+        let span = span.trim().trim_start_matches("./");
+        let base = match span.rsplit_once(':') {
+            Some((path, line)) if line.parse::<u32>().is_ok() => path,
+            _ => span,
+        };
+        if base.is_empty() || base.contains(char::is_whitespace) {
+            return false;
+        }
+        if base.contains('/') {
+            std::path::Path::new(base).extension().is_some() && !self.root.join(base).exists()
+        } else {
+            looks_like_path(base) && !self.file_names.contains(base)
+        }
+    }
 }
 
 fn facts_of(content: &str) -> BTreeSet<String> {
@@ -291,15 +325,36 @@ pub struct LostFact {
     pub fact: String,
 }
 
+fn is_generated_note(content: &str) -> bool {
+    let (Some(fm), _) = split_note(content) else {
+        return false;
+    };
+    let Ok(value) = serde_yaml::from_str::<serde_yaml::Value>(fm) else {
+        return false;
+    };
+    value.get("generated").and_then(|v| v.as_bool()) == Some(true)
+}
+
+fn is_generated_overview(rel: &str, content: &str) -> bool {
+    let rel = rel.replace('\\', "/");
+    (rel == "_overview.md" || rel.ends_with("/_overview.md")) && is_generated_note(content)
+}
+
 /// Facts the `before` notes held that no note in the vault holds now. A fact
 /// may move to another note, so the whole vault counts.
 pub fn lost_facts(before: &[(String, String)], vault: &Path) -> Vec<LostFact> {
     let mut now = BTreeSet::new();
-    for (_, content) in vault_notes(vault) {
+    for (rel, content) in vault_notes(vault) {
+        if is_generated_overview(&rel, &content) {
+            continue;
+        }
         now.extend(facts_of(&content));
     }
     let mut lost = Vec::new();
     for (note, content) in before {
+        if is_generated_overview(note, content) {
+            continue;
+        }
         for fact in facts_of(content) {
             if !now.contains(&fact) {
                 lost.push(LostFact {
@@ -319,9 +374,10 @@ pub fn facts_against(root: &Path, before_dir: &Path) -> Result<Vec<LostFact>> {
         bail!("{} is not a folder", before_dir.display());
     }
     let vault = vault_location::vault_root(root);
+    let checker = MissingPathChecker::new(root);
     Ok(lost_facts(&vault_notes(before_dir), &vault)
         .into_iter()
-        .filter(|l| !names_missing_path(root, &l.fact))
+        .filter(|l| !checker.is_missing_path(&l.fact))
         .collect())
 }
 
@@ -686,6 +742,11 @@ fn prepare(root: &Path, vault: &Path, plan: &Plan, batch: &Batch) -> Result<Prep
                     commit,
                 }));
         }
+        // Snapshot before draft_glance so temporary draft text or links added
+        // by `next` never appear as required existing vault facts in `done`.
+        let copy = snap.join("notes").join(rel);
+        std::fs::create_dir_all(copy.parent().unwrap())?;
+        std::fs::write(copy, &content)?;
         if findings.iter().any(|f| f.rule == "at-a-glance")
             && let Some(out) = draft_glance(&content)
         {
@@ -696,9 +757,6 @@ fn prepare(root: &Path, vault: &Path, plan: &Plan, batch: &Batch) -> Result<Prep
             std::fs::write(&path, &content)
                 .with_context(|| format!("writing {}", path.display()))?;
         }
-        let copy = snap.join("notes").join(rel);
-        std::fs::create_dir_all(copy.parent().unwrap())?;
-        std::fs::write(copy, &content)?;
     }
     prep.hashes = note_hashes(vault);
     Ok(prep)
@@ -756,15 +814,19 @@ pub fn draft_glance(content: &str) -> Option<String> {
         return None;
     }
     let summary = fm.and_then(|f| fm_scalar(f, "summary"));
-    let feature = fm
-        .and_then(|f| fm_scalar(f, "feature"))
-        .map(|f| {
-            f.trim_start_matches("[[")
-                .trim_end_matches("]]")
-                .to_string()
-        })
-        .map(|f| f.split('|').next().unwrap_or("").to_string())
-        .filter(|f| !f.is_empty());
+    let is_feature = fm.and_then(|f| fm_scalar(f, "type")).as_deref() == Some("feature");
+    let feature = if is_feature {
+        None
+    } else {
+        fm.and_then(|f| fm_scalar(f, "feature"))
+            .map(|f| {
+                f.trim_start_matches("[[")
+                    .trim_end_matches("]]")
+                    .to_string()
+            })
+            .map(|f| f.split('|').next().unwrap_or("").to_string())
+            .filter(|f| !f.is_empty())
+    };
     // A summary over the limit is about to be rewritten, so copying it would
     // put the same long text in the body. The agent writes the box instead.
     let mut sentence = match summary {
@@ -984,9 +1046,10 @@ pub fn done(root: &Path, opts: &DoneOptions) -> Result<DoneReport> {
     let before = read_snapshot(&snap);
 
     let reasons: BTreeSet<&str> = opts.removed.iter().map(|r| r.fact.as_str()).collect();
+    let checker = MissingPathChecker::new(root);
     let lost: Vec<LostFact> = lost_facts(&before, &vault)
         .into_iter()
-        .filter(|l| !reasons.contains(l.fact.as_str()) && !names_missing_path(root, &l.fact))
+        .filter(|l| !reasons.contains(l.fact.as_str()) && !checker.is_missing_path(&l.fact))
         .collect();
 
     // Notes in the batch, plus notes written or changed since it was handed out.
@@ -1362,19 +1425,33 @@ mod tests {
     }
 
     #[test]
+    fn feature_notes_do_not_get_a_self_link_in_draft_glance() {
+        let note = "---\ntype: feature\nfeature: editor-and-languages\nsummary: Provides the IDE.\n---\n# Editor and Languages\n\nBody.\n";
+        let out = draft_glance(note).unwrap();
+        assert!(out.contains("> [!abstract] At a glance\n> Provides the IDE.\n"));
+        assert!(!out.contains("Part of [["), "{out}");
+    }
+
+    #[test]
     fn a_reference_to_a_missing_path_is_not_a_fact_to_keep() {
         let root = std::env::temp_dir().join(format!("dt-missing-path-{}", std::process::id()));
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(root.join("src/a.rs"), "").unwrap();
-        assert!(names_missing_path(&root, "code:src/gone.rs"));
-        assert!(!names_missing_path(&root, "code:src/a.rs"));
-        assert!(!names_missing_path(&root, "code:login()"), "not a path");
+        let checker = MissingPathChecker::new(&root);
+        assert!(checker.is_missing_path("code:src/gone.rs"));
+        assert!(checker.is_missing_path("code:src/gone.rs:42"));
+        assert!(!checker.is_missing_path("code:src/a.rs"));
         assert!(
-            !names_missing_path(&root, "code:gone.rs"),
-            "a bare name may live anywhere"
+            !checker.is_missing_path("code:a.rs"),
+            "existing bare filename is kept"
         );
         assert!(
-            !names_missing_path(&root, "row:src/gone.rs"),
+            checker.is_missing_path("code:gone.rs"),
+            "bare filename matching no file in project is stale"
+        );
+        assert!(!checker.is_missing_path("code:login()"), "not a path");
+        assert!(
+            !checker.is_missing_path("row:src/gone.rs"),
             "only code references"
         );
         std::fs::remove_dir_all(&root).ok();
@@ -1388,5 +1465,51 @@ mod tests {
         assert!(kept_fact("link:features/auth"));
         assert!(kept_fact("files:src/a.rs"));
         assert!(kept_fact("row:`login` | src/a.rs"));
+    }
+
+    #[test]
+    fn generated_overviews_are_skipped_in_lost_facts() {
+        let dir = std::env::temp_dir().join(format!("dt-lost-gen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("features")).unwrap();
+        std::fs::create_dir_all(dir.join("notes")).unwrap();
+
+        let gen_before = "---\ntype: overview\ngenerated: true\n---\n# Features\n\n| Note | Summary |\n|---|---|\n| [Auth](./auth.md) | Old summary |\n";
+        let gen_now = "---\ntype: overview\ngenerated: true\n---\n# Features\n\n| Note | Summary |\n|---|---|\n| [Auth](./auth.md) | New summary |\n";
+        let gen_with_leaked =
+            "---\ntype: overview\ngenerated: true\n---\n# Notes\n\nMentions `stale_secret()`.\n";
+        let user_before = "---\ntype: overview\n---\n# Notes\n\nKeep `user_fact()`.\n";
+        let user_now = "---\ntype: overview\n---\n# Notes\n\nRewritten.\n";
+        let real_before = "---\ntype: feature\n---\n# Auth\n\nCalls `stale_secret()`.\n";
+        let real_now = "---\ntype: feature\n---\n# Auth\n\nCalls something else.\n";
+
+        std::fs::write(dir.join("features/_overview.md"), gen_now).unwrap();
+        std::fs::write(dir.join("_overview.md"), gen_with_leaked).unwrap();
+        std::fs::write(dir.join("notes/_overview.md"), user_now).unwrap();
+        std::fs::write(dir.join("features/auth.md"), real_now).unwrap();
+
+        let before = vec![
+            ("features/_overview.md".to_string(), gen_before.to_string()),
+            ("notes/_overview.md".to_string(), user_before.to_string()),
+            ("features/auth.md".to_string(), real_before.to_string()),
+        ];
+        let lost = lost_facts(&before, &dir);
+        let items: Vec<(&str, &str)> = lost
+            .iter()
+            .map(|l| (l.note.as_str(), l.fact.as_str()))
+            .collect();
+        assert!(
+            !items.iter().any(|(n, _)| *n == "features/_overview.md"),
+            "generated overview row diffs should be skipped: {items:?}"
+        );
+        assert!(
+            items.contains(&("notes/_overview.md", "code:user_fact()")),
+            "user-authored _overview.md facts must still count: {items:?}"
+        );
+        assert!(
+            items.contains(&("features/auth.md", "code:stale_secret()")),
+            "facts removed from real notes cannot hide inside generated overviews: {items:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
