@@ -35,7 +35,8 @@ flowchart TD
     Watch[dt-watch] -->|reindexes| Index
     LSP -->|starts| Watch
     Eval[vault-evaluator] -->|scores|.doctrack
-    class Skill,CLI,Index,LSP,Watch,Eval internal-link;
+    Ext[editor-extensions] -->|starts| LSP
+    class Skill,CLI,Index,LSP,Watch,Eval,Ext internal-link;
 ```
 
 ## Init Progress
@@ -53,6 +54,7 @@ Current phase: **complete**
 | doctrack-skill | [[features/doctrack-skill\|doctrack-skill]] | Harness-agnostic skill (`SKILL.md` + `references/`) for init and refresh | active |
 | vault-evaluator | [[features/vault-evaluator\|vault-evaluator]] | Benchmark scorer for vault coverage, density, tags, and Mermaid | active |
 | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] | Runs a doctrack binary on a pinned project and fails CI when a vault score gets worse | active |
+| editor-extensions | [[features/editor-extensions\|editor-extensions]] | VS Code and Zed extensions that start doctrack-lsp, not published yet | active |
 
 ## Views
 
@@ -126,6 +128,14 @@ Current phase: **complete**
 | `crates/dt-lsp/src/commands.rs` | dt-lsp | [[components/dt-lsp/editor-navigation\|Editor Navigation]] |
 | `crates/dt-lsp/src/test_support.rs` | dt-lsp | [[components/dt-lsp/lsp-tests\|LSP Tests]] |
 | `crates/dt-lsp/tests/protocol.rs` | dt-lsp | [[components/dt-lsp/lsp-tests\|LSP Tests]] |
+| `editors/vscode/src/extension.ts` | editor-extensions | [[features/editor-extensions\|editor-extensions]] |
+| `editors/vscode/src/test/fixture.ts` | editor-extensions | [[features/editor-extensions\|editor-extensions]] |
+| `editors/vscode/src/test/runTests.ts` | editor-extensions | [[features/editor-extensions\|editor-extensions]] |
+| `editors/vscode/src/test/suite/index.ts` | editor-extensions | [[features/editor-extensions\|editor-extensions]] |
+| `editors/vscode/src/test/suite/extension.test.ts` | editor-extensions | [[features/editor-extensions\|editor-extensions]] |
+| `editors/vscode/package.json` | editor-extensions | [[features/editor-extensions\|editor-extensions]] |
+| `editors/zed/src/lib.rs` | editor-extensions | [[features/editor-extensions\|editor-extensions]] |
+| `editors/zed/extension.toml` | editor-extensions | [[features/editor-extensions\|editor-extensions]] |
 | `scripts/evaluate_vault.py` | vault-evaluator | [[features/vault-evaluator\|vault-evaluator]] |
 | `eval/run.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
 | `eval/doctrack_eval/cli.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |

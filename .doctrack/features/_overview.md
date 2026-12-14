@@ -1,18 +1,18 @@
 ---
 type: overview
-summary: "Map of the 7 feature notes in features."
+summary: "Map of the 8 feature notes in features."
 tags:
   - doctrack/type/overview
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:20d9151263112f2ee48c249be62dc7ec66951fedb2ba6924438132e2be60d744"
+generated_hash: "sha256:4329fb5772e200952b26a089b7f825e52b14118a48c00d831a7b7f363148c690"
 ---
 
 # Features
 
 > [!abstract] At a glance
-> Map of the 7 feature notes in features.
+> Map of the 8 feature notes in features.
 > The [[_map.canvas|project map]] shows how the features connect.
 
 | Feature | What it does | Components | Status |
@@ -22,6 +22,7 @@ generated_hash: "sha256:20d9151263112f2ee48c249be62dc7ec66951fedb2ba6924438132e2
 | [dt-index](./dt-index.md) | dt-index is the core bidirectional code↔documentation indexing library. | 11 | active |
 | [dt-lsp](./dt-lsp.md) | dt-lsp builds doctrack-lsp, a tower-lsp server that links code and .doctrack/ notes both ways: hover, definition, references, code lens, clickable refs, note search, open in… | 5 | active |
 | [dt-watch](./dt-watch.md) | dt-watch provides debounced recursive filesystem watching over both .doctrack/ and the project root, keeping the shared Index current in long-lived server processes (dt-mcp and dt-lsp)… | 1 | active |
+| [editor-extensions](./editor-extensions.md) | A VS Code extension and a Zed extension that start doctrack-lsp for the languages doctrack indexes and for notes. | 0 | active |
 | [vault-evaluator](./vault-evaluator.md) | scripts/evaluate_vault.py is a standalone Python benchmark tool that evaluates any .doctrack/ vault across node coverage, graph density, content depth, Mermaid compliance, tag taxonomy, frontmatter completeness… | 0 | active |
 | [vault-regression-eval](./vault-regression-eval.md) | Runs a doctrack binary on a pinned copy of a real project, scores the vault it produces, and fails CI when a score is worse… | 0 | active |
 

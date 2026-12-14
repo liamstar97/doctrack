@@ -6,7 +6,7 @@ files:
   - scripts/install.mjs
   - install.sh
   - install.ps1
-  - package.json
+  - ./package.json
   - .github/workflows/release.yml
 last_updated: "2026-12-14"
 status: active
@@ -37,7 +37,7 @@ Embeds the `skills/doctrack/` Agent Skill directly inside the `doctrack` binary 
 
 Because Claude Code loads project skills only from `.claude/skills/` while other harnesses read `.agents/skills/`, `ensure_claude_link` then points `.claude/skills/doctrack` (or `~/.claude/skills/doctrack` for `--global`) at the canonical copy with the relative symlink `CLAUDE_LINK_TARGET` (`../../.agents/skills/doctrack`). It leaves a correct link alone (compared by canonical path, so a `.claude/skills` directory that is itself a link to `.agents/skills` is never removed), keeps a foreign link or a separate copy unless `--force`, links even when the canonical directory is a skipped symlink, and falls back to copying the files where symlinks fail (Windows without Developer Mode). `--no-claude-link` and `--dir` installs skip it; the outcome is reported in `ClaudeLinkReport` (`created`, `already_linked`, `replaced`, `copied`, `skipped`).
 
-Single-command installers (`scripts/install.mjs`, `install.sh`, `install.ps1`) detect OS/architecture (preferring `aarch64-apple-darwin` under Rosetta and falling back to `cargo install` on musl/unsupported targets), resolve the latest release URL redirect without API rate limits (`install.sh` falls back to the newest stable `vX.Y.Z` tag from `git ls-remote --tags --refs` when the redirect is blocked, e.g. by the Claude cloud GitHub proxy), verify archive SHA256 against `checksums.txt`, atomically install `doctrack` and `doctrack-lsp` (`--no-lsp` to skip), and run `doctrack install-skill` by full binary path. `package.json` registers the bin command as `doctrack-installer` so `npx` never shadows the installed `doctrack` CLI.
+Single-command installers (`scripts/install.mjs`, `install.sh`, `install.ps1`) detect OS/architecture (preferring `aarch64-apple-darwin` under Rosetta and falling back to `cargo install` on musl/unsupported targets), resolve the latest release URL redirect without API rate limits (`install.sh` falls back to the newest stable `vX.Y.Z` tag from `git ls-remote --tags --refs` when the redirect is blocked, e.g. by the Claude cloud GitHub proxy), verify archive SHA256 against `checksums.txt`, atomically install `doctrack` and `doctrack-lsp` (`--no-lsp` to skip), and run `doctrack install-skill` by full binary path. The root `./package.json` registers the bin command as `doctrack-installer` so `npx` never shadows the installed `doctrack` CLI.
 
 ```mermaid
 flowchart TD

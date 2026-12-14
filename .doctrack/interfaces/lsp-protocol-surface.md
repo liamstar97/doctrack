@@ -51,4 +51,4 @@ classDiagram
 - Workspace and document URIs must be converted via `Url::to_file_path()` (never raw `uri.path()`) so paths containing spaces or percent-encoding resolve accurately.
 - `textDocumentSync` uses `TextDocumentSyncKind::NONE` because indexing reads persisted files from disk on open, save, and debounced FS events.
 - Diagnostics carry the same severities as `doctrack validate`: `ERROR`, `WARNING` or `HINT`, with the issue kind as the code.
-- Commands are `doctrack.openNotes`, which takes a list of note targets, and `doctrack.openInObsidian`, which takes a file URI. Both open documents through `window/showDocument`, so the editor must support it.
+- Commands are `doctrack.openNotes`, which takes a list of note targets, and `doctrack.openInObsidian`, which takes a file URI. Both open documents through `window/showDocument`, so the editor must support it. `doctrack.notesForFile` takes a file URI and returns the note targets without opening anything, for an editor's status bar.

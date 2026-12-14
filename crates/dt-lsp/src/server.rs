@@ -177,6 +177,11 @@ impl LanguageServer for DoctrackServer {
     }
 
     async fn execute_command(&self, params: ExecuteCommandParams) -> Result<Option<Value>> {
+        if params.command == nav::NOTES_FOR_FILE {
+            let index = self.index.load();
+            let targets = commands::list_notes_for_file(&index, &params.arguments);
+            return Ok(Some(serde_json::to_value(targets).unwrap_or(Value::Null)));
+        }
         let plan = {
             let index = self.index.load();
             match params.command.as_str() {
