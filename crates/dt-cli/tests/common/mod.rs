@@ -17,6 +17,7 @@ pub struct Repo {
 impl Drop for Repo {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.root);
+        let _ = fs::remove_dir_all(self.data_dir());
     }
 }
 
@@ -29,6 +30,9 @@ impl Repo {
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&root);
+        let mut data = root.file_name().unwrap().to_os_string();
+        data.push("-data");
+        let _ = fs::remove_dir_all(root.with_file_name(data));
         fs::create_dir_all(&root).unwrap();
         let bin_dir = PathBuf::from(env!("CARGO_BIN_EXE_doctrack"))
             .parent()
@@ -61,8 +65,17 @@ impl Repo {
             .env("PATH", &self.path)
             .env("DOCTRACK_ROOT", &self.root)
             .env("DOCTRACK_NO_UPDATE_CHECK", "1")
+            .env("DOCTRACK_DATA_DIR", self.data_dir())
             .output()
             .unwrap()
+    }
+
+    /// doctrack's data folder for this repo, so a personal vault or the
+    /// user's own config never leaks into a test.
+    pub fn data_dir(&self) -> PathBuf {
+        let mut name = self.root.file_name().unwrap().to_os_string();
+        name.push("-data");
+        self.root.with_file_name(name)
     }
 
     pub fn git(&self, args: &[&str]) -> Output {
@@ -92,6 +105,7 @@ impl Repo {
             .env("PATH", &self.path)
             .env("DOCTRACK_ROOT", &self.root)
             .env("DOCTRACK_NO_UPDATE_CHECK", "1")
+            .env("DOCTRACK_DATA_DIR", self.data_dir())
             .env("DOCTRACK_NOW", now)
             .output()
             .unwrap()

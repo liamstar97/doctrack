@@ -28,7 +28,7 @@ pub struct MoveReport {
 /// Move/rename a vault note and rewrite all incoming `[[wikilinks]]`, preserving
 /// `#heading`/`#^block` anchors and `|alias` display text.
 pub fn move_note(root: &Path, old_arg: &str, new_arg: &str, dry_run: bool) -> Result<MoveReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         bail!("No .doctrack/ vault found at {}", vault_root.display());
     }

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -184,6 +186,19 @@ def cmd_run(args) -> int:
         vmetrics, vstep = validator_metrics(binary, work)
         steps.append(vstep)
         metrics.update(vmetrics)
+        if args.mode_round_trip:
+            ok, rt_steps, after = mode_round_trip(binary, work, args.only)
+            steps.extend(rt_steps)
+            if not ok:
+                return 2
+            changed = sorted(k for k in set(metrics) | set(after)
+                             if metrics.get(k, {}).get("value") != after.get(k, {}).get("value"))
+            if changed:
+                for k in changed:
+                    print(f"mode round trip changed {k}: {metrics.get(k, {}).get('value')!r} -> "
+                          f"{after.get(k, {}).get('value')!r}", file=sys.stderr)
+                return 1
+            print("Mode round trip: shared to personal and back left every score the same", file=sys.stderr)
         report = {
             "schema": SCHEMA,
             "label": args.label or doctrack_version(binary),
@@ -199,6 +214,40 @@ def cmd_run(args) -> int:
             shutil.rmtree(work, ignore_errors=True)
     print(f"Scored fixture {args.fixture} with {report['doctrack']} in {time.time() - started:.1f}s", file=sys.stderr)
     return _finish(report, args)
+
+
+def mode_round_trip(binary: str, work: Path, only) -> tuple[bool, list[dict], dict]:
+    """Move the fixture's vault to personal mode and back, then score it again.
+    doctrack's data folder is a temp dir, so the user's own config is untouched."""
+    data = Path(tempfile.mkdtemp(prefix="doctrack-eval-data-"))
+    env = dict(os.environ, DOCTRACK_DATA_DIR=str(data))
+    env.pop("DOCTRACK_VAULT", None)
+    steps: list[dict] = []
+    try:
+        subprocess.run(["git", "config", "user.email", "eval@doctrack.invalid"], cwd=work, check=True)
+        for target in ("personal", "shared"):
+            proc = subprocess.run([binary, "--json", "--root", str(work), "mode", target],
+                                  capture_output=True, text=True, env=env)
+            rec = {"command": f"mode {target}", "exit_code": proc.returncode}
+            if proc.returncode != 0:
+                rec["stderr"] = proc.stderr[-2000:]
+                print(f"`doctrack mode {target}` failed:\n{proc.stderr}", file=sys.stderr)
+                steps.append(rec)
+                return False, steps, {}
+            report = json.loads(proc.stdout)
+            if target == "personal" and report.get("kept_shared"):
+                print("`doctrack mode personal` kept the shared vault, so there is no round trip to test",
+                      file=sys.stderr)
+                return False, steps, {}
+            rec["files"] = report.get("files")
+            steps.append(rec)
+        after = score(work, only)
+        vmetrics, vstep = validator_metrics(binary, work)
+        steps.append(vstep)
+        after.update(vmetrics)
+        return True, steps, after
+    finally:
+        shutil.rmtree(data, ignore_errors=True)
 
 
 def cmd_score(args) -> int:
@@ -338,6 +387,8 @@ def main(argv=None) -> int:
     r.add_argument("--fixture-dir", help="use this local checkout of the fixture instead of fetching it")
     r.add_argument("--keep", action="store_true", help="keep the working copy for inspection")
     r.add_argument("--keep-going", action="store_true", help="score even if a doctrack step fails")
+    r.add_argument("--mode-round-trip", action="store_true",
+                   help="after scoring, move the vault to personal mode and back and fail if any score changes")
     common(r)
     r.set_defaults(fn=cmd_run)
 

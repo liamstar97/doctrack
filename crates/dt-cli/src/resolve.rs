@@ -109,7 +109,7 @@ fn vault_rel(vault_root: &Path, path: &Path) -> String {
 /// A block without an entry gets one rebuilt from the block. An entry whose
 /// block is gone was settled by hand. With `sync`, both fixes are written.
 fn load(root: &Path, sync: bool) -> Result<Loaded> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     let index = Index::new(root.to_path_buf(), vault_root.clone());
     index.build_vault_only()?;
     let mut blocks: BTreeMap<String, (PathBuf, ConflictBlock)> = BTreeMap::new();
@@ -334,7 +334,7 @@ pub struct QueueReport {
 /// `doctrack resolve --list`. Also rebuilds missing ledger entries and
 /// removes entries whose block was settled by hand.
 pub fn list(root: &Path) -> Result<QueueReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(QueueReport {
             schema: QUEUE_SCHEMA,
@@ -688,7 +688,7 @@ pub fn apply(root: &Path, opts: &ApplyOptions) -> Result<ApplyReport> {
     if !opts.drops.is_empty() && opts.reason.as_deref().is_none_or(|r| r.trim().is_empty()) {
         bail!("`--drop` needs `--reason` to say why the fact can go");
     }
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     let loaded = load(root, false)?;
     let Some(open) = loaded.open.into_iter().find(|o| o.entry.id == opts.id) else {
         bail!(
@@ -1039,7 +1039,7 @@ pub fn defer(root: &Path, id: &str, note: &str) -> Result<UpdateReport> {
     if note.trim().is_empty() {
         bail!("`--defer` needs `--note` to say what it waits on");
     }
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     let mut entry = find_open(root, id)?.entry;
     let now = now();
     entry.deferrals.push(Deferral {
@@ -1064,7 +1064,7 @@ pub fn flag(root: &Path, id: &str, reason: &str) -> Result<UpdateReport> {
     if reason.trim().is_empty() {
         bail!("`--flag` needs `--reason` to say why the code can't decide");
     }
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     let open = find_open(root, id)?;
     let mut entry = open.entry;
     entry.status = "flagged".to_string();
@@ -1113,7 +1113,7 @@ pub struct AutoCleared {
 /// Settle each open conflict where the code now matches one side exactly.
 /// `index` must be fully built, symbols included.
 pub fn auto_clear(root: &Path, index: &Index) -> Result<Vec<AutoCleared>> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !ledger_dir(&vault_root).exists() && !vault_has_blocks(index) {
         return Ok(Vec::new());
     }
@@ -1235,7 +1235,7 @@ pub struct AutoReport {
 
 /// `doctrack resolve --auto`.
 pub fn auto(root: &Path) -> Result<AutoReport> {
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !vault_root.exists() {
         return Ok(AutoReport {
             vault_exists: false,
@@ -1295,7 +1295,7 @@ pub struct LedgerWarning {
 /// person.
 pub fn ledger_warnings(root: &Path) -> Vec<LedgerWarning> {
     use dt_index::validate::IssueKind;
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !ledger_dir(&vault_root).exists() {
         return Vec::new();
     }
@@ -1350,7 +1350,7 @@ pub fn refresh_conflicts(
     index: &Index,
 ) -> Result<(Vec<AutoCleared>, usize, Vec<DecisionNeeded>)> {
     let cleared = auto_clear(root, index)?;
-    let vault_root = root.join(".doctrack");
+    let vault_root = dt_index::vault_location::vault_root(root);
     if !ledger_dir(&vault_root).exists() && cleared.is_empty() && !vault_has_blocks(index) {
         return Ok((cleared, 0, Vec::new()));
     }
