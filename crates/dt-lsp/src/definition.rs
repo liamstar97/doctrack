@@ -2,69 +2,87 @@ use tower_lsp::lsp_types::*;
 
 use dt_index::Index;
 
-/// Handle textDocument/definition — jump between code and docs.
+use crate::nav;
+
+/// Handle textDocument/definition. From code, jump to the note lines that
+/// name the innermost documented symbol under the cursor. From a note,
+/// follow the reference under the cursor.
 pub fn handle_goto_definition(
     index: &Index,
     params: GotoDefinitionParams,
 ) -> Option<GotoDefinitionResponse> {
-    let uri = &params.text_document_position_params.text_document.uri;
-    let position = params.text_document_position_params.position;
-    let path = uri.to_file_path().ok()?;
+    let pos = params.text_document_position_params;
+    let path = pos.text_document.uri.to_file_path().ok()?;
 
-    // From code: jump to the vault note documenting this symbol
-    if let Some(symbols) = index.code_symbols.get(&path) {
-        let line = position.line;
+    let locations: Vec<Location> = if let Some(note) = nav::note(index, &path) {
+        let r = nav::ref_at(index, &note, pos.position)?;
+        nav::followable(&r)
+            .into_iter()
+            .filter_map(|t| nav::target_location(index, t))
+            .collect()
+    } else {
+        nav::symbols_at(index, &path, pos.position.line)
+            .iter()
+            .map(|sym| nav::mentions(index, &path, sym, false))
+            .find(|m| !m.is_empty())?
+            .iter()
+            .filter_map(nav::Mention::location)
+            .collect()
+    };
 
-        for sym in symbols.value() {
-            if line >= sym.start_line && line <= sym.end_line {
-                let docs = index.docs_for_symbol(&path, &sym.name);
-                if !docs.is_empty() {
-                    let locations: Vec<Location> = docs
-                        .iter()
-                        .filter_map(|doc| {
-                            let uri = Url::from_file_path(&doc.note_path).ok()?;
-                            Some(Location {
-                                uri,
-                                range: Range::default(),
-                            })
-                        })
-                        .collect();
+    match locations.len() {
+        0 => None,
+        1 => locations
+            .into_iter()
+            .next()
+            .map(GotoDefinitionResponse::Scalar),
+        _ => Some(GotoDefinitionResponse::Array(locations)),
+    }
+}
 
-                    if locations.len() == 1 {
-                        return Some(GotoDefinitionResponse::Scalar(
-                            locations.into_iter().next().unwrap(),
-                        ));
-                    } else if !locations.is_empty() {
-                        return Some(GotoDefinitionResponse::Array(locations));
-                    }
-                }
-            }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::*;
+
+    fn go(fx: &Fixture, rel: &str, line: u32, ch: u32) -> Vec<Location> {
+        let params = GotoDefinitionParams {
+            text_document_position_params: fx.pos(rel, line, ch),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        };
+        match handle_goto_definition(&fx.index, params) {
+            None => vec![],
+            Some(GotoDefinitionResponse::Scalar(l)) => vec![l],
+            Some(GotoDefinitionResponse::Array(v)) => v,
+            Some(GotoDefinitionResponse::Link(_)) => panic!("no links expected"),
         }
     }
 
-    // From vault note: jump to the code file/symbol referenced
-    if path.starts_with(&index.vault_root)
-        && let Some(note) = index.vault_notes.get(&path)
-    {
-        // Jump to the first file reference that resolves. Going through
-        // resolve_file_ref (rather than joining onto the project root)
-        // means bare filenames and partial paths work here too.
-        for file_ref in &note.file_refs {
-            for abs_path in index.resolve_file_ref(file_ref) {
-                let Ok(uri) = Url::from_file_path(&abs_path) else {
-                    continue;
-                };
-                let line = file_ref.line.unwrap_or(0);
-                return Some(GotoDefinitionResponse::Scalar(Location {
-                    uri,
-                    range: Range {
-                        start: Position::new(line, 0),
-                        end: Position::new(line, 0),
-                    },
-                }));
-            }
-        }
+    #[test]
+    fn from_code_lands_on_the_note_line_that_names_the_symbol() {
+        let fx = Fixture::new("def-code");
+        // Inside `Index::new`'s body: the method wins over nothing else.
+        let locs = go(&fx, "src/lib.rs", 3, 2);
+        assert_eq!(locs.len(), 1, "{locs:?}");
+        assert_eq!(file_of(&locs[0]), "store.md");
+        assert_eq!(locs[0].range.start, Position::new(14, 3));
     }
 
-    None
+    #[test]
+    fn from_a_note_follows_the_reference_under_the_cursor() {
+        let fx = Fixture::new("def-note");
+        let note = ".doctrack/components/store.md";
+        // `helper` on line 15, not the first reference in the file.
+        let locs = go(&fx, note, 15, 4);
+        assert_eq!(locs.len(), 1);
+        assert_eq!(rel_of(&fx.root, &locs[0]), "src/lib.rs");
+        assert_eq!(locs[0].range.start, Position::new(12, 7));
+        // A bare `new` names two methods.
+        assert_eq!(go(&fx, note, 16, 3).len(), 2);
+        // Prose with no reference goes nowhere.
+        assert!(go(&fx, note, 8, 2).is_empty());
+        // A stale path has no target.
+        assert!(go(&fx, note, 10, 8).is_empty());
+    }
 }

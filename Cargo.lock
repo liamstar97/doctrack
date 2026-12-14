@@ -266,6 +266,7 @@ dependencies = [
  "dt-index",
  "dt-watch",
  "lsp-types 0.95.1",
+ "serde",
  "serde_json",
  "tokio",
  "tower-lsp",

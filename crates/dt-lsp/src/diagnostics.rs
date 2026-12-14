@@ -3,92 +3,61 @@ use std::path::Path;
 use tower_lsp::lsp_types::*;
 
 use dt_index::Index;
-use dt_index::index::WikilinkResolution;
+use dt_index::validate::IssueSeverity;
 
-/// Check a vault note for stale references and return diagnostics.
+use crate::nav;
+
+/// Check a vault note and return its validation issues as diagnostics, each
+/// at the span that holds the problem when doctrack knows it.
 pub fn check_note(index: &Index, note_path: &Path) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
-
-    let Some(note) = index.vault_notes.get(note_path) else {
-        return diagnostics;
+    let Some(report) = dt_index::validate::validate_note(index, note_path) else {
+        return Vec::new();
     };
+    report
+        .issues
+        .iter()
+        .map(|issue| Diagnostic {
+            range: issue
+                .range
+                .as_ref()
+                .map(nav::span_range)
+                .unwrap_or_default(),
+            severity: Some(match issue.severity {
+                IssueSeverity::Error => DiagnosticSeverity::ERROR,
+                IssueSeverity::Warning => DiagnosticSeverity::WARNING,
+                IssueSeverity::Hint => DiagnosticSeverity::HINT,
+            }),
+            code: serde_json::to_value(issue.kind)
+                .ok()
+                .and_then(|v| v.as_str().map(|s| NumberOrString::String(s.to_string()))),
+            source: Some("doctrack".to_string()),
+            message: issue.message.clone(),
+            ..Default::default()
+        })
+        .collect()
+}
 
-    // Check file references resolve to real files
-    for file_ref in &note.file_refs {
-        let resolved = index.resolve_file_ref(file_ref);
-        if resolved.is_empty() && index.unchecked_ref(&note, file_ref).is_none() {
-            diagnostics.push(Diagnostic {
-                range: Range {
-                    start: Position::new(0, 0),
-                    end: Position::new(0, 0),
-                },
-                severity: Some(DiagnosticSeverity::WARNING),
-                source: Some("doctrack".to_string()),
-                message: format!(
-                    "Stale reference: `{}` — not found in project",
-                    file_ref.path.display()
-                ),
-                ..Default::default()
-            });
-        } else if let Some(line) = file_ref.line {
-            for abs_path in &resolved {
-                if let Ok(content) = std::fs::read_to_string(abs_path) {
-                    let line_count = content.lines().count() as u32;
-                    if line > line_count {
-                        diagnostics.push(Diagnostic {
-                            range: Range {
-                                start: Position::new(0, 0),
-                                end: Position::new(0, 0),
-                            },
-                            severity: Some(DiagnosticSeverity::WARNING),
-                            source: Some("doctrack".to_string()),
-                            message: format!(
-                                "Stale line reference: `{}:{}` — file only has {} lines",
-                                abs_path.display(),
-                                line,
-                                line_count
-                            ),
-                            ..Default::default()
-                        });
-                    }
-                }
-            }
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::*;
+
+    #[test]
+    fn a_stale_reference_is_underlined_where_it_is() {
+        let fx = Fixture::new("diag");
+        let diags = check_note(&fx.index, &fx.note());
+        let stale = diags
+            .iter()
+            .find(|d| d.message.contains("src/gone.rs"))
+            .expect("stale diagnostic");
+        assert_eq!(stale.severity, Some(DiagnosticSeverity::ERROR));
+        assert_eq!(stale.range.start, Position::new(10, 6));
+        assert_eq!(stale.range.end, Position::new(10, 17));
+        let hint = diags
+            .iter()
+            .find(|d| d.message.contains("AMBIGUOUS SYMBOL"))
+            .expect("ambiguous hint");
+        assert_eq!(hint.severity, Some(DiagnosticSeverity::HINT));
+        assert_eq!(hint.range.start.line, 16);
     }
-
-    // Check that wikilinked notes still exist in the vault
-    for link in &note.wikilinks {
-        match index.resolve_wikilink(link) {
-            WikilinkResolution::Resolved(_) => {}
-            WikilinkResolution::Ambiguous(paths) => {
-                diagnostics.push(Diagnostic {
-                    range: Range {
-                        start: Position::new(0, 0),
-                        end: Position::new(0, 0),
-                    },
-                    severity: Some(DiagnosticSeverity::HINT),
-                    source: Some("doctrack".to_string()),
-                    message: format!(
-                        "Ambiguous wikilink: [[{link}]] — resolves to {} notes",
-                        paths.len()
-                    ),
-                    ..Default::default()
-                });
-            }
-            WikilinkResolution::Broken => {
-                diagnostics.push(Diagnostic {
-                    range: Range {
-                        start: Position::new(0, 0),
-                        end: Position::new(0, 0),
-                    },
-                    severity: Some(DiagnosticSeverity::HINT),
-                    source: Some("doctrack".to_string()),
-                    message: format!("Broken wikilink: [[{link}]] — note not found in vault"),
-                    ..Default::default()
-                });
-            }
-        }
-    }
-
-    diagnostics
 }

@@ -4,7 +4,7 @@ type: index
 doctrack_version: "4.1.0"
 monorepo: false
 initialized: "2026-12-01"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 files:
   - AGENTS.md
   - CLAUDE.md
@@ -49,7 +49,7 @@ Current phase: **complete**
 | dt-index | [[features/dt-index\|dt-index]] | Tree-sitter symbol extraction, vault parsing, 3-tier linking, cache, validation | active |
 | dt-watch | [[features/dt-watch\|dt-watch]] | Debounced filesystem watcher driving incremental index updates | active |
 | dt-cli | [[features/dt-cli\|dt-cli]] | CLI-first `doctrack` binary: queries, `mv`, `setup-hooks`, and `migrate` | active |
-| dt-lsp | [[features/dt-lsp\|dt-lsp]] | tower-lsp editor server for hover, go-to-definition, diagnostics | active |
+| dt-lsp | [[features/dt-lsp\|dt-lsp]] | tower-lsp editor server for hover, definition, references, code lens, links, note search, diagnostics | active |
 | doctrack-skill | [[features/doctrack-skill\|doctrack-skill]] | Harness-agnostic skill (`SKILL.md` + `references/`) for init and refresh | active |
 | vault-evaluator | [[features/vault-evaluator\|vault-evaluator]] | Benchmark scorer for vault coverage, density, tags, and Mermaid | active |
 | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] | Runs a doctrack binary on a pinned project and fails CI when a vault score gets worse | active |
@@ -118,6 +118,14 @@ Current phase: **complete**
 | `crates/dt-lsp/src/hover.rs` | dt-lsp | [[components/dt-lsp/hover-and-definition\|Hover and Definition]] |
 | `crates/dt-lsp/src/definition.rs` | dt-lsp | [[components/dt-lsp/hover-and-definition\|Hover and Definition]] |
 | `crates/dt-lsp/src/diagnostics.rs` | dt-lsp | [[components/dt-lsp/vault-diagnostics\|Vault Diagnostics]] |
+| `crates/dt-lsp/src/nav.rs` | dt-lsp | [[components/dt-lsp/editor-navigation\|Editor Navigation]] |
+| `crates/dt-lsp/src/lens.rs` | dt-lsp | [[components/dt-lsp/editor-navigation\|Editor Navigation]] |
+| `crates/dt-lsp/src/references.rs` | dt-lsp | [[components/dt-lsp/editor-navigation\|Editor Navigation]] |
+| `crates/dt-lsp/src/links.rs` | dt-lsp | [[components/dt-lsp/editor-navigation\|Editor Navigation]] |
+| `crates/dt-lsp/src/symbols.rs` | dt-lsp | [[components/dt-lsp/editor-navigation\|Editor Navigation]] |
+| `crates/dt-lsp/src/commands.rs` | dt-lsp | [[components/dt-lsp/editor-navigation\|Editor Navigation]] |
+| `crates/dt-lsp/src/test_support.rs` | dt-lsp | [[components/dt-lsp/lsp-tests\|LSP Tests]] |
+| `crates/dt-lsp/tests/protocol.rs` | dt-lsp | [[components/dt-lsp/lsp-tests\|LSP Tests]] |
 | `scripts/evaluate_vault.py` | vault-evaluator | [[features/vault-evaluator\|vault-evaluator]] |
 | `eval/run.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
 | `eval/doctrack_eval/cli.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
@@ -147,4 +155,4 @@ Current phase: **complete**
 | Matching | `dt-index` | `link_all`, `link_note`, `best_fuzzy_file`, `FUZZY_SCORE_THRESHOLD`, `MAX_STRONG_FANOUT`, `MIN_IDENT_LEN`. |
 | Watcher | `dt-watch` | `FileWatcher::new`, `FileWatcher::start`, `WatchEvent`, `is_markdown`. |
 | CLI | `dt-cli` | `default_project_root`, `version_string`, `emit`, `require_single_arg`, `reject_extra_args`, `fail_usage`, `print_help`, `coverage`, `validate`, `impact`, `docs_for_file`, `resolve_symbol`, `stale`, `refresh`, `search`, `backlinks`, `cache_status`, `cache_clear`, `CacheStatusReport`, `CacheClearReport`, `format_cache_status`, `format_cache_clear`, `run_update`, `UpdateOptions`, `print_post_update_next_steps`, `install_skill`, `InstallSkillOptions`, `InstallSkillReport`, `EmbeddedSkillFile`, `EMBEDDED_SKILL_FILES`, `resolve_home_dir`, `format_install_skill`, `ensure_claude_link`, `ClaudeLinkReport`, `CLAUDE_LINK_TARGET`, `format_claude_link`, `move_note`, `MoveReport`, `UpdatedBacklinkFile`, `format_move`, `replace_wikilink_target`, `rewrite_wikilinks_in_markdown`, `setup_hooks`, `HookTarget`, `session_start_script_body`, `migrate`, `MigrateScope`, `InstructionCase`, `MigrateOptions`, `check_migration_notices`, `run_merge_driver`, `merge_note`, `MergeOutcome`, `UpdateCheckCache`, `UpdateNotice`, `UpdateCheckReport`, `SkillDriftNotice`, `check_for_update_cached`, `check_for_update_now`, `format_update_check`, `check_skill_version_drift`, `record_installed_version`. |
-| LSP Server | `dt-lsp` | `run_check`, `DoctrackServer` (`new`, `LanguageServer` trait: `initialize`, `initialized`, `shutdown`, `goto_definition`, `did_open`, `did_save`), `run_watcher`, `server_capabilities`, `handle_hover`, `handle_goto_definition`, `check_note`. |
+| LSP Server | `dt-lsp` | `run_check`, `DoctrackServer` (`new`, `LanguageServer` trait: `initialize`, `initialized`, `shutdown`, `goto_definition`, `references`, `code_lens`, `document_link`, `symbol`, `execute_command`, `did_open`, `did_save`), `run_plan`, `run_watcher`, `server_capabilities`, `handle_hover`, `handle_goto_definition`, `check_note`, `handle_code_lens`, `handle_references`, `handle_document_link`, `handle_workspace_symbol`, `plan_open_notes`, `plan_open_in_obsidian`. |
