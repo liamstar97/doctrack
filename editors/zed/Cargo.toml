@@ -1,0 +1,15 @@
+[package]
+name = "doctrack-zed"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Built on its own for wasm32-wasip1, not as part of the doctrack workspace.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7.0"

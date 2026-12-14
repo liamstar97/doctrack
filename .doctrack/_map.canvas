@@ -374,7 +374,7 @@
       "color": "#3b82f6",
       "height": 208,
       "id": "6ae80c543f841a9f",
-      "text": "**[[components/dt-lsp/editor-navigation|Editor Navigation]]**\nPhase 2 editor features in doctrack-lsp: code lens note counts, find references into notes, clickable code refs in notes, workspace search for notes, and commands that open notes in the editor or Obsidian.",
+      "text": "**[[components/dt-lsp/editor-navigation|Editor Navigation]]**\nPhase 2 editor features in doctrack-lsp: code lens note counts, find references into notes, clickable code refs in notes, workspace search for notes, and commands that open or list notes.",
       "type": "text",
       "width": 360,
       "x": 30,
@@ -452,13 +452,33 @@
     },
     {
       "color": "#8b5cf6",
+      "height": 244,
+      "id": "efecbeb76f18cf2a",
+      "label": "editor-extensions",
+      "type": "group",
+      "width": 1200,
+      "x": 2520,
+      "y": 1736
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 184,
+      "id": "5cf761d604941381",
+      "text": "**[[features/editor-extensions|editor-extensions]]**\nA VS Code extension and a Zed extension that start doctrack-lsp for the languages doctrack indexes and for notes. VS Code also gets a status bar note count and the Obsidian command. Neither is published yet.",
+      "type": "text",
+      "width": 1140,
+      "x": 2550,
+      "y": 1766
+    },
+    {
+      "color": "#8b5cf6",
       "height": 292,
       "id": "e7beba6352b44eec",
       "label": "vault-evaluator",
       "type": "group",
       "width": 1200,
-      "x": 2520,
-      "y": 1736
+      "x": 1260,
+      "y": 2022
     },
     {
       "color": "#8b5cf6",
@@ -467,8 +487,8 @@
       "text": "**[[features/vault-evaluator|vault-evaluator]]**\nscripts/evaluate_vault.py is a standalone Python benchmark tool that evaluates any .doctrack/ vault across node coverage, graph density, content depth, Mermaid compliance, tag taxonomy, frontmatter completeness, file-registry coverage, component depth, and staleness.",
       "type": "text",
       "width": 1140,
-      "x": 2550,
-      "y": 1766
+      "x": 1290,
+      "y": 2052
     },
     {
       "color": "#8b5cf6",
@@ -477,8 +497,8 @@
       "label": "vault-regression-eval",
       "type": "group",
       "width": 1200,
-      "x": 1260,
-      "y": 2022
+      "x": 2520,
+      "y": 2040
     },
     {
       "color": "#8b5cf6",
@@ -487,8 +507,8 @@
       "text": "**[[features/vault-regression-eval|vault-regression-eval]]**\nRuns a doctrack binary on a pinned copy of a real project, scores the vault it produces, and fails CI when a score is worse than the stored baseline.",
       "type": "text",
       "width": 1140,
-      "x": 1290,
-      "y": 2052
+      "x": 2550,
+      "y": 2070
     },
     {
       "color": "#22c55e",

@@ -24,13 +24,13 @@ implements:
   - "[[interfaces/lsp-protocol-surface|LSP Protocol Surface]]"
 aliases:
   - "Editor Navigation"
-summary: "Phase 2 editor features in doctrack-lsp: code lens note counts, find references into notes, clickable code refs in notes, workspace search for notes, and commands that open notes in the editor or Obsidian."
+summary: "Phase 2 editor features in doctrack-lsp: code lens note counts, find references into notes, clickable code refs in notes, workspace search for notes, and commands that open or list notes."
 ---
 # Editor Navigation
 
 ## Responsibility
 
-Gives editors the phase 2 features of the 4.2 design. A code lens above a documented symbol counts the notes that name it. Find references lists those notes. Code refs in a note become clickable links. Workspace symbol search finds notes by title, alias or file name. Two commands open notes in the editor or in Obsidian.
+Gives editors the phase 2 features of the 4.2 design. A code lens above a documented symbol counts the notes that name it. Find references lists those notes. Code refs in a note become clickable links. Workspace symbol search finds notes by title, alias or file name. Two commands open notes in the editor or in Obsidian, and a third lists the notes for a file.
 
 ## Internal Logic
 
@@ -38,7 +38,7 @@ Gives editors the phase 2 features of the 4.2 design. A code lens above a docume
 
 `handle_code_lens` puts one lens on each symbol's name with verified naming notes, titled "1 note" or "N notes", running `doctrack.openNotes` with a list of `NoteTarget` values. `handle_references` works from code or from a ref in a note and can include the declaration. `handle_document_link` links resolved and moved refs. `handle_workspace_symbol` ranks notes by prefix, then substring, then subsequence, up to 200 results.
 
-`crates/dt-lsp/src/commands.rs` turns a command into a `Plan`: show one document, ask the person to pick from several, or explain why there is nothing to open. `DoctrackServer::run_plan` carries the plan out with `window/showMessageRequest` and `window/showDocument`.
+`list_notes_for_file` answers `doctrack.notesForFile` with the note targets for a file and opens nothing, so an editor extension can show a count. `crates/dt-lsp/src/commands.rs` turns the other commands into a `Plan`: show one document, ask the person to pick from several, or explain why there is nothing to open. `DoctrackServer::run_plan` carries the plan out with `window/showMessageRequest` and `window/showDocument`.
 
 ## Key Symbols
 
@@ -46,6 +46,6 @@ Gives editors the phase 2 features of the 4.2 design. A code lens above a docume
 - `handle_references` in `crates/dt-lsp/src/references.rs`.
 - `handle_document_link` in `crates/dt-lsp/src/links.rs`.
 - `handle_workspace_symbol` in `crates/dt-lsp/src/symbols.rs`.
-- `Plan`, `plan_open_notes` and `plan_open_in_obsidian` in `crates/dt-lsp/src/commands.rs`.
+- `Plan`, `plan_open_notes`, `plan_open_in_obsidian` and `list_notes_for_file` in `crates/dt-lsp/src/commands.rs`.
 - `naming`, `mentions`, `ref_at`, `notes_for_file`, `obsidian_link` and `file_link` in `crates/dt-lsp/src/nav.rs`.
-- `OPEN_NOTES` and `OPEN_IN_OBSIDIAN` in `crates/dt-lsp/src/nav.rs` name the two commands.
+- `OPEN_NOTES`, `OPEN_IN_OBSIDIAN` and `NOTES_FOR_FILE` in `crates/dt-lsp/src/nav.rs` name the commands.

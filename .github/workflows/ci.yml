@@ -39,6 +39,59 @@ jobs:
       - name: Validate self-tracked vault
         run: ./target/release/doctrack validate --all --strict
 
+  editor-extensions:
+    name: editor extensions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32-wasip1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            editors/zed
+
+      - name: Build doctrack-lsp
+        run: cargo build -p dt-lsp
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install VS Code extension dependencies
+        working-directory: editors/vscode
+        run: npm ci
+
+      # Downloads a test copy of VS Code, opens a fixture project with the
+      # extension and the debug doctrack-lsp, and checks hover, definition,
+      # the code lens, the note count and the Obsidian command.
+      - name: VS Code extension tests
+        working-directory: editors/vscode
+        env:
+          DOCTRACK_LSP: ${{ github.workspace }}/target/debug/doctrack-lsp
+        run: xvfb-run -a npm test
+
+      # Builds the .vsix to prove it packages. Nothing is published.
+      - name: Package the VS Code extension
+        working-directory: editors/vscode
+        run: npm run package
+
+      - name: Zed extension format, lint and tests
+        working-directory: editors/zed
+        run: |
+          cargo fmt --check
+          cargo clippy --target wasm32-wasip1 -- -D warnings
+          cargo test
+
+      - name: Build the Zed extension for WebAssembly
+        working-directory: editors/zed
+        run: cargo build --release --target wasm32-wasip1
+
   vault-evaluator:
     name: evaluate_vault.py
     runs-on: ubuntu-latest

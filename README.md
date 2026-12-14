@@ -163,8 +163,10 @@ hover lists them, and go-to-definition and find references jump to them. In a
 note, code refs are clickable links, hover shows whether each one still
 resolves, and diagnostics match `doctrack validate`. Workspace symbol search
 finds notes by title or alias, and the `doctrack.openInObsidian` command opens
-the notes for the current file in Obsidian. Point your editor's LSP client at
-`doctrack-lsp`. `doctrack-lsp --check .` dumps the whole
+the notes for the current file in Obsidian. The extensions in
+[`editors/vscode`](editors/vscode) (VS Code, Cursor, Antigravity, Windsurf) and
+[`editors/zed`](editors/zed) start it for you; neither is published yet. Other
+editors can point their LSP client at `doctrack-lsp`. `doctrack-lsp --check .` dumps the whole
 index for debugging.
 
 ## Getting started

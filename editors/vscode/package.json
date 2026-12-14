@@ -1,0 +1,73 @@
+{
+  "name": "doctrack",
+  "displayName": "doctrack",
+  "description": "Jump between code and its doctrack notes: hover, go to definition, references, code lens and open in Obsidian.",
+  "version": "0.1.0",
+  "publisher": "imminent-latency",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Imminent-Latency/doctrack.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:.doctrack"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "doctrack.openInObsidian",
+        "title": "Open in Obsidian",
+        "category": "doctrack"
+      },
+      {
+        "command": "doctrack.showNotesForFile",
+        "title": "Show notes for this file",
+        "category": "doctrack"
+      },
+      {
+        "command": "doctrack.restartServer",
+        "title": "Restart language server",
+        "category": "doctrack"
+      }
+    ],
+    "configuration": {
+      "title": "doctrack",
+      "properties": {
+        "doctrack.server.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the doctrack-lsp binary. Empty means doctrack-lsp on PATH, then ~/.local/bin/doctrack-lsp.",
+          "scope": "machine-overridable"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "test": "npm run compile && node ./out/test/runTests.js",
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.91.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "3.6.0",
+    "mocha": "12.0.3",
+    "typescript": "5.9.3"
+  }
+}

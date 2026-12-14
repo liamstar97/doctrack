@@ -1,0 +1,6 @@
+src/
+out/test/
+tsconfig.json
+.vscode-test/
+**/*.map
+node_modules/**/test/**

@@ -61,6 +61,32 @@ pub fn plan_open_notes(args: &[Value]) -> Plan {
     )
 }
 
+/// `doctrack.notesForFile [uri]`: the notes for a file, as targets that
+/// `doctrack.openNotes` takes. A vault note lists nothing.
+pub fn list_notes_for_file(index: &Index, args: &[Value]) -> Vec<NoteTarget> {
+    let Some(path) = args
+        .first()
+        .and_then(Value::as_str)
+        .and_then(|s| Url::parse(s).ok())
+        .and_then(|u| u.to_file_path().ok())
+    else {
+        return Vec::new();
+    };
+    if path.starts_with(&index.vault_root) {
+        return Vec::new();
+    }
+    nav::notes_for_file(index, &path)
+        .into_iter()
+        .filter_map(|d| {
+            Some(NoteTarget {
+                uri: Url::from_file_path(&d.note_path).ok()?,
+                line: 0,
+                title: d.note_title,
+            })
+        })
+        .collect()
+}
+
 /// `doctrack.openInObsidian [uri]`: open the current note, or the notes for
 /// the current code file, in Obsidian.
 pub fn plan_open_in_obsidian(index: &Index, args: &[Value]) -> Plan {
@@ -94,6 +120,19 @@ pub fn plan_open_in_obsidian(index: &Index, args: &[Value]) -> Plan {
 mod tests {
     use super::*;
     use crate::test_support::*;
+
+    #[test]
+    fn notes_for_file_lists_targets_for_code_and_nothing_for_notes() {
+        let fx = Fixture::new("cmd-list");
+        let lib = serde_json::Value::String(fx.uri("src/lib.rs").to_string());
+        let targets = list_notes_for_file(&fx.index, &[lib]);
+        let titles: Vec<&str> = targets.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles[0], "Store");
+        assert!(titles.contains(&"Other"), "{titles:?}");
+        let note = serde_json::Value::String(fx.uri(".doctrack/components/store.md").to_string());
+        assert!(list_notes_for_file(&fx.index, &[note]).is_empty());
+        assert!(list_notes_for_file(&fx.index, &[]).is_empty());
+    }
 
     #[test]
     fn open_notes_shows_one_note_and_asks_between_several() {

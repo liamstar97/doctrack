@@ -17,6 +17,7 @@ pub fn server_capabilities() -> ServerCapabilities {
             commands: vec![
                 crate::nav::OPEN_NOTES.to_string(),
                 crate::nav::OPEN_IN_OBSIDIAN.to_string(),
+                crate::nav::NOTES_FOR_FILE.to_string(),
             ],
             work_done_progress_options: Default::default(),
         }),

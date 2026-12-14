@@ -70,13 +70,14 @@ flowchart TD
 ## Dependencies
 
 - **Internal**: [[features/dt-index|dt-index]], [[features/dt-watch|dt-watch]].
+- **Used by**: [[features/editor-extensions|editor-extensions]] starts the server in VS Code and Zed.
 - **Concepts**: [[concepts/tiered-confidence-matching|Tiered Confidence Matching]], [[concepts/incremental-reindexing|Incremental Reindexing]].
 - **Interfaces**: [[interfaces/lsp-protocol-surface|LSP Protocol Surface]], [[interfaces/dt-index-api|dt-index API]].
 - **External**: `tower-lsp`, `lsp-types`, `arc-swap`, `tokio`.
 
 ## API Surface
 
-LSP requests/notifications: `initialize`, `initialized`, `shutdown`, `textDocument/hover`, `textDocument/definition`, `textDocument/references`, `textDocument/codeLens`, `textDocument/documentLink`, `workspace/symbol`, `workspace/executeCommand` (`doctrack.openNotes`, `doctrack.openInObsidian`), `textDocument/didOpen`, `textDocument/didSave`, and `textDocument/publishDiagnostics`. CLI: `doctrack-lsp --check <PROJECT>`.
+LSP requests/notifications: `initialize`, `initialized`, `shutdown`, `textDocument/hover`, `textDocument/definition`, `textDocument/references`, `textDocument/codeLens`, `textDocument/documentLink`, `workspace/symbol`, `workspace/executeCommand` (`doctrack.openNotes`, `doctrack.openInObsidian`, `doctrack.notesForFile`), `textDocument/didOpen`, `textDocument/didSave`, and `textDocument/publishDiagnostics`. CLI: `doctrack-lsp --check <PROJECT>`.
 
 ## Notes
 

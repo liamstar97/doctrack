@@ -18,6 +18,10 @@ use dt_index::vault::VaultNote;
 pub const OPEN_NOTES: &str = "doctrack.openNotes";
 /// Opens the notes for a file in Obsidian. Argument: the file's URI.
 pub const OPEN_IN_OBSIDIAN: &str = "doctrack.openInObsidian";
+/// Lists the notes for a file without opening anything, so an editor
+/// extension can show a count. Argument: the file's URI. Returns a list of
+/// [`NoteTarget`].
+pub const NOTES_FOR_FILE: &str = "doctrack.notesForFile";
 
 /// A note line to open, as a code lens or command argument carries it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
