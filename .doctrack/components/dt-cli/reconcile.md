@@ -13,6 +13,7 @@ tags:
 used_by:
   - "[[components/dt-cli/cli-entrypoint|CLI Entrypoint]]"
   - "[[components/dt-cli/commands|CLI Commands]]"
+  - "[[components/dt-cli/reconcile-pass|Reconcile Pass]]"
 depends_on:
   - "[[components/dt-cli/hooks-and-migrate|Hooks and Migrate]]"
   - "[[components/dt-index/vault-location|Vault Location]]"
@@ -30,7 +31,7 @@ summary: "Runs `doctrack reconcile plan`, `apply --mechanical` and `signal`: che
 ## Commands
 
 ```text
-doctrack reconcile plan [--full] [--paths P...]
+doctrack reconcile plan [--full] [--paths P...] [--restart]
 doctrack reconcile apply --mechanical [--dry-run]
 doctrack reconcile signal
 ```
@@ -56,7 +57,7 @@ A missing `> [!abstract]` box counts for feature, component, concept, decision, 
 
 ## Plan
 
-`plan` keeps rules added after `rules_version`, or after the oldest `doctrack_version` when there is no `doctrack.toml`. `--full` keeps every rule. Notes with judgment findings are grouped by their `feature` link, or their folder, in batches of up to 10, worst first. Undocumented files go last, grouped by their first two folders. Each batch has a token estimate: a quarter of its note and code bytes plus 1,500. The plan is written to `reconcile-plan.json` in the vault's cache folder through a temp file, and a batch keeps its status when its notes and files are unchanged.
+`plan` keeps rules added after `rules_version`, or after the oldest `doctrack_version` when there is no `doctrack.toml`. `--full` keeps every rule. Notes with judgment findings are grouped by their `feature` link, or their folder, in batches of up to 10, worst first. Undocumented files go last, grouped by their first two folders. Each batch has a token estimate: a quarter of its note and code bytes plus 1,500. The plan is written to `reconcile-plan.json` in the vault's cache folder through a temp file, and the plan shows the vault's quality score. Batches already done or in progress in the old plan are kept as they were, so a pass resumes where it stopped. `--restart`, or a plan whose batches are all done, starts a fresh pass. [[components/dt-cli/reconcile-pass|Reconcile Pass]] hands the batches to an agent.
 
 ## Apply and signal
 
@@ -66,7 +67,7 @@ A missing `> [!abstract]` box counts for feature, component, concept, decision, 
 
 ## Tests
 
-`tests/reconcile.rs` seeds real git repos just below and above each threshold, checks plan order, splitting, `--paths`, resume, rule scope, that a second `apply` changes nothing, and that `init` writes `doctrack.toml`. The eval's `--reconcile-check` runs the same checks on cue2code, see [[features/vault-regression-eval|Vault Regression Eval]].
+`tests/reconcile.rs` seeds real git repos just below and above each threshold, checks plan order, splitting, `--paths`, that a plan keeps started batches, rule scope, that a second `apply` changes nothing, and that `init` writes `doctrack.toml`. The eval's `--reconcile-check` runs the same checks on cue2code, see [[features/vault-regression-eval|Vault Regression Eval]].
 
 ## Key symbols
 

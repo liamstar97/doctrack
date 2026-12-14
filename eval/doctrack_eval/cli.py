@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import agent_eval, fixtures
+from . import agent_eval, fixtures, seeded
 from .core import HIGHER, INFO, LOWER, REGISTRY, Context, load_checks
 
 SCHEMA = 1
@@ -456,6 +456,79 @@ def cmd_agent_interactive(args) -> int:
     return _agent_finish(report, agent_eval.interactive_gate(report["metrics"]), args)
 
 
+def _seeded_finish(report: dict, args, require_all_fixed=False) -> int:
+    report.setdefault("label", args.label or "seeded")
+    report.setdefault("steps", [])
+    gate = seeded.gate(report["metrics"], require_all_fixed)
+    code = _finish(report, args)
+    if gate:
+        print(f"\nFailed: {', '.join(gate)}.", file=sys.stderr)
+        return 1
+    return code
+
+
+def cmd_seeded_build(args) -> int:
+    try:
+        ws, manifest = seeded.build(args.doctrack, Path(args.out_dir), fixture=args.fixture,
+                                    fixture_dir=Path(args.fixture_dir) if args.fixture_dir else None,
+                                    per_kind=args.per_kind, scope=args.scope,
+                                    log=lambda m: print(m, file=sys.stderr))
+    except agent_eval.HarnessError as e:
+        print(f"eval error: {e}", file=sys.stderr)
+        return 2
+    print(manifest["work"])
+    return 0
+
+
+def cmd_seeded_score(args) -> int:
+    usage = json.loads(Path(args.usage).read_text()) if args.usage else None
+    try:
+        report = seeded.score_run(Path(args.out_dir), usage, args.seconds)
+    except agent_eval.HarnessError as e:
+        print(f"eval error: {e}", file=sys.stderr)
+        return 2
+    return _seeded_finish(report, args)
+
+
+def cmd_seeded_run(args) -> int:
+    binary = shutil.which(args.doctrack) or args.doctrack
+    out = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="doctrack-seeded-"))
+    try:
+        cmd = agent_eval.agent_command(args.agent)
+        report = seeded.run(binary, cmd, out, timeout=args.timeout, scope=args.scope,
+                            per_kind=args.per_kind,
+                            fixture_dir=Path(args.fixture_dir) if args.fixture_dir else None,
+                            transcript=Path(args.transcript) if args.transcript else None,
+                            log=lambda m: print(m, file=sys.stderr))
+    except agent_eval.HarnessError as e:
+        print(f"eval error: {e}", file=sys.stderr)
+        return 2
+    report["label"] = args.label or doctrack_version(binary)
+    return _seeded_finish(report, args)
+
+
+def cmd_seeded_selftest(args) -> int:
+    binary = shutil.which(args.doctrack) or args.doctrack
+    try:
+        report = seeded.selftest(binary, Path(args.out_dir) if args.out_dir else None,
+                                 fixture_dir=Path(args.fixture_dir) if args.fixture_dir else None,
+                                 log=lambda m: print(m, file=sys.stderr))
+    except agent_eval.HarnessError as e:
+        print(f"eval error: {e}", file=sys.stderr)
+        return 2
+    if report.get("agent_exit_code"):
+        print(f"the scripted agent failed:\n{report.get('agent_error', '')}", file=sys.stderr)
+        return 1
+    if not report.get("pass_finished"):
+        print("the scripted agent left batches undone", file=sys.stderr)
+        return 1
+    report["label"] = args.label or "seeded selftest"
+    code = _seeded_finish(report, args, require_all_fixed=True)
+    if code == 0:
+        print("Seeded selftest: the scripted agent fixed every fault and lost no fact", file=sys.stderr)
+    return code
+
+
 def cmd_list(args) -> int:
     checks = load_checks(EVAL_DIR / "checks")
     rows = [[c.group, c.id, c.direction, _fmt(c.tolerance), c.description]
@@ -523,6 +596,45 @@ def main(argv=None) -> int:
     ai.add_argument("--max-turns", type=int, default=12)
     agent_common(ai)
     ai.set_defaults(fn=cmd_agent_interactive)
+
+    sd = sub.add_parser("seeded", help="the seeded vault eval: known faults, a full reconcile pass, a score")
+    ssub = sd.add_subparsers(dest="seeded_cmd", required=True)
+
+    def seeded_common(sp, out_required=False):
+        sp.add_argument("--doctrack", required=True, help="doctrack binary to test")
+        sp.add_argument("--out-dir", required=out_required,
+                        help="folder for the manifest, the saved vault and the scores")
+        sp.add_argument("--fixture-dir", help="use this local checkout of the fixture instead of fetching it")
+
+    sb = ssub.add_parser("build", help="make a seeded copy of the fixture and plan the pass; prints its path")
+    seeded_common(sb, out_required=True)
+    sb.add_argument("--fixture", default="cue2code")
+    sb.add_argument("--per-kind", type=int, default=4, help="wrong references and long summaries to add")
+    sb.add_argument("--scope", choices=("seeded", "all"), default="seeded",
+                    help="plan only the seeded notes and files, or the whole vault")
+    sb.set_defaults(fn=cmd_seeded_build)
+
+    ss = ssub.add_parser("score", help="score a seeded copy after an agent's pass")
+    ss.add_argument("--out-dir", required=True, help="the folder `seeded build` wrote")
+    ss.add_argument("--usage", help="JSON with the agent's input_tokens and output_tokens")
+    ss.add_argument("--seconds", type=float, help="how long the agent took")
+    common(ss)
+    ss.set_defaults(fn=cmd_seeded_score)
+
+    sr = ssub.add_parser("run", help="build a seeded copy, run an agent through the pass, and score it")
+    seeded_common(sr)
+    sr.add_argument("--agent", help="agent command; reads the prompt on stdin (default: $DOCTRACK_AGENT_CMD)")
+    sr.add_argument("--timeout", type=float, default=7200, help="seconds for the whole pass")
+    sr.add_argument("--per-kind", type=int, default=4)
+    sr.add_argument("--scope", choices=("seeded", "all"), default="seeded")
+    sr.add_argument("--transcript", help="write the agent's output here")
+    common(sr)
+    sr.set_defaults(fn=cmd_seeded_run)
+
+    st = ssub.add_parser("selftest", help="run the scripted agent through a seeded copy to test the harness")
+    seeded_common(st)
+    common(st)
+    st.set_defaults(fn=cmd_seeded_selftest)
 
     ls = sub.add_parser("list", help="list the registered checks")
     ls.add_argument("--markdown", dest="markdown_out", action="store_true")

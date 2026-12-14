@@ -95,6 +95,10 @@ When asked to refresh or sync docs:
 4. Re-run `doctrack refresh` until it reports `"All documentation is up to date. No refresh needed."`
 5. If refresh ends with "A reconcile pass is recommended", tell the user that line and what `doctrack reconcile plan` estimates. Don't start a pass, run `doctrack reconcile apply`, or work through the plan's batches unless the user asks for it. A pass reads every note in scope and the code behind it, which costs a lot of agent time on a big vault.
 
+## Reconcile Pass (`doctrack reconcile`)
+
+Run only when the user asks for a pass. Follow [references/reconcile.md](references/reconcile.md): mechanical fixes first, then one batch at a time with `doctrack reconcile next` and `doctrack reconcile done <batch>`, one commit per batch, a reason for every fact removed with `--removed`, and `doctrack reconcile report` as the PR description.
+
 ## Rewrite Notes for Style (optional, one-time)
 
 Run only when the user asks (`doctrack migrate` may suggest it for notes older than the writing rules). `doctrack migrate` never rewrites prose itself.
@@ -127,6 +131,9 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack refresh` | Full index (cached) | Prioritized refresh plan (mtime drift, missing symbols, undocumented files); ends with a reconcile recommendation when one applies |
 | `doctrack reconcile plan [--full] [--paths P...]` | Full index (cached) | Check notes against the note rules and the code; writes batches, worst first, to `.cache/reconcile-plan.json` with a token estimate. Run only when the user asks for a pass |
 | `doctrack reconcile apply --mechanical [--dry-run]` | Fast vault-only | Fix what needs no agent: properties, table links, retired tags, generated hashes, `doctrack_version`, broken links with one target |
+| `doctrack reconcile next [--yes]` | Full index (cached) | Hand out the next batch with its findings, rule text and code diffs, after drafting At a glance boxes and dropping deleted files. The first batch needs `--yes`; resumes a batch already handed out |
+| `doctrack reconcile done <BATCH> [--removed FACT REASON]... [--allow-findings]` | Full index (cached) | Check the batch: no fact lost without a reason, no `TODO(doctrack)`, no validate error, no open finding, every new file has a note. Records it in the log |
+| `doctrack reconcile score \| report \| facts --before DIR` | Full index (cached) | The quality score out of 100; the PR description for the pass; facts a saved copy of the vault holds that the vault lost |
 | `doctrack reconcile signal` | Full index (cached) | Whether a pass is worth it: share of notes failing shape checks, notes whose code moved on, rules new since `doctrack.toml` |
 | `doctrack search <QUERY>` | Full index (cached) | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Fast vault-only | Move/rename a note and rewrite all incoming `[[wikilinks]]` |
@@ -154,3 +161,4 @@ Parsed tree-sitter symbols are cached atomically in `.doctrack/.cache/symbols-v1
 - **Version history & v1/v2/v3 → v4 migration:** [references/migrations.md](references/migrations.md)
 - **Cross-harness install, `AGENTS.md`, hooks & LSP:** [references/harness-integration.md](references/harness-integration.md)
 - **Writing rules for note prose (load when writing or updating notes):** [references/writing.md](references/writing.md)
+- **Reconcile pass, batch by batch (only when the user asks for one):** [references/reconcile.md](references/reconcile.md)

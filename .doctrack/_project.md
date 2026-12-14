@@ -98,6 +98,8 @@ Current phase: **complete**
 | `crates/dt-cli/tests/vault_modes.rs` | dt-cli | [[components/dt-cli/vault-modes\|Vault Modes]] |
 | `crates/dt-cli/src/reconcile.rs` | dt-cli | [[components/dt-cli/reconcile\|Reconcile]] |
 | `crates/dt-cli/tests/reconcile.rs` | dt-cli | [[components/dt-cli/reconcile\|Reconcile]] |
+| `crates/dt-cli/src/reconcile_pass.rs` | dt-cli | [[components/dt-cli/reconcile-pass\|Reconcile Pass]] |
+| `crates/dt-cli/tests/reconcile_pass.rs` | dt-cli | [[components/dt-cli/reconcile-pass\|Reconcile Pass]] |
 | `crates/dt-cli/src/mv.rs` | dt-cli | [[components/dt-cli/note-mover\|Note Mover]] |
 | `crates/dt-cli/src/obsidian.rs` | dt-cli | [[components/dt-cli/obsidian-browsing\|Obsidian Browsing]] |
 | `crates/dt-cli/src/hooks.rs` | dt-cli | [[components/dt-cli/hooks-and-migrate\|Hooks and Migrate]] |
@@ -128,6 +130,9 @@ Current phase: **complete**
 | `eval/doctrack_eval/agent_cases.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
 | `eval/agent/scripted_agent.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
 | `eval/tests/test_agent_eval.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/doctrack_eval/seeded.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/agent/scripted_reconcile_agent.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
+| `eval/tests/test_seeded.py` | vault-regression-eval | [[features/vault-regression-eval\|vault-regression-eval]] |
 | `skills/doctrack/SKILL.md` | doctrack-skill | [[features/doctrack-skill\|doctrack-skill]] |
 
 ## Core Symbol Map

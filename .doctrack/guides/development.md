@@ -1,6 +1,6 @@
 ---
 type: guide
-last_updated: "2026-12-10"
+last_updated: "2026-12-14"
 status: active
 tags:
   - doctrack/type/guide
@@ -40,6 +40,8 @@ cargo test --workspace
 cargo build --workspace --release --bins
 direnv exec . doctrack validate --all --strict
 ```
+
+The `vault-regression` job also runs the eval unit tests, the agent harness self-test, the seeded vault eval self-test (`python eval/run.py seeded selftest --doctrack target/release/doctrack`) and a scored run against the cue2code baseline. `eval/README.md` has the commands.
 
 ## 3. Test CLI and LSP against this or another vault
 

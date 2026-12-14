@@ -30,6 +30,10 @@ pub const EMBEDDED_SKILL_FILES: &[EmbeddedSkillFile] = &[
         content: include_str!("../../../skills/doctrack/references/migrations.md"),
     },
     EmbeddedSkillFile {
+        rel_path: "references/reconcile.md",
+        content: include_str!("../../../skills/doctrack/references/reconcile.md"),
+    },
+    EmbeddedSkillFile {
         rel_path: "references/resolve.md",
         content: include_str!("../../../skills/doctrack/references/resolve.md"),
     },

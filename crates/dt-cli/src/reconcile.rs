@@ -4,7 +4,7 @@
 //! plan of batches to `.cache/reconcile-plan.json` in the vault. `apply
 //! --mechanical` makes the fixes that need no judgment. `signal` is the cheap
 //! check that `refresh` also runs to say when a pass is worth it. The agent
-//! batches (`next` and `done`) come later; nothing here starts one.
+//! batches (`next` and `done`) live in `reconcile_pass`.
 //!
 //! A pass is opt-in. No hook or CI job runs `plan` or `apply`.
 
@@ -362,12 +362,14 @@ impl NoteFindings {
 }
 
 /// Everything the checks found, for every rule, before any scope is applied.
-struct Scan {
-    notes: Vec<NoteFindings>,
-    undocumented: Vec<String>,
-    total_notes: usize,
+pub(crate) struct Scan {
+    pub(crate) notes: Vec<NoteFindings>,
+    pub(crate) undocumented: Vec<String>,
+    pub(crate) total_notes: usize,
+    /// Code files the coverage check counts.
+    pub(crate) code_files: usize,
     /// The oldest `doctrack_version` in the vault.
-    oldest_version: Option<String>,
+    pub(crate) oldest_version: Option<String>,
 }
 
 fn rel_string(p: &Path) -> String {
@@ -383,7 +385,7 @@ fn add(list: &mut Vec<Finding>, rule: &str, detail: impl Into<String>) {
     });
 }
 
-fn scan(root: &Path) -> Result<Scan> {
+pub(crate) fn scan(root: &Path) -> Result<Scan> {
     let vault = vault_location::vault_root(root);
     let index = dt_index::index::Index::new(root.to_path_buf(), vault.clone());
     index.build_vault_only()?;
@@ -560,11 +562,12 @@ fn scan(root: &Path) -> Result<Scan> {
         notes,
         undocumented,
         total_notes,
+        code_files: coverage.code_files,
         oldest_version: oldest,
     })
 }
 
-fn has_glance(body: &str) -> bool {
+pub(crate) fn has_glance(body: &str) -> bool {
     body.lines().any(|l| {
         let t = l.trim_start().trim_start_matches('>').trim_start();
         t.to_ascii_lowercase().starts_with("[!abstract]")
@@ -707,7 +710,7 @@ pub fn rewrite_links(content: &str, fixes: &BTreeMap<String, String>) -> (String
 // Code moved on
 // ---------------------------------------------------------------------------
 
-fn git(root: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .args(args)
         .current_dir(root)
@@ -827,6 +830,8 @@ pub struct PlanOptions {
     pub full: bool,
     /// Only notes and files under these vault folders or code paths.
     pub paths: Vec<String>,
+    /// Drop the progress of an unfinished pass and plan from scratch.
+    pub restart: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -857,8 +862,14 @@ pub struct Plan {
     pub date: String,
     /// Rules newer than this version are checked; `None` means every rule.
     pub rules_since: Option<String>,
+    /// True when the plan checks every rule (`--full`).
+    #[serde(default)]
+    pub full: bool,
     pub rules: Vec<String>,
     pub paths: Vec<String>,
+    /// The vault's quality score when the plan was made.
+    #[serde(default)]
+    pub score: Option<f64>,
     /// Notes with a mechanical finding: run `reconcile apply --mechanical`.
     pub mechanical_notes: usize,
     pub estimate: Estimate,
@@ -898,7 +909,7 @@ fn new_file_group(file: &str) -> String {
 const BATCH_OVERHEAD_TOKENS: usize = 1500;
 const NEW_FILE_TOKENS: usize = 600;
 
-fn build_plan(root: &Path, scan: Scan, opts: &PlanOptions) -> Plan {
+fn build_plan(root: &Path, scan: Scan, opts: &PlanOptions, frozen: &[Batch]) -> Plan {
     let vault = vault_location::vault_root(root);
     let since = if opts.full {
         None
@@ -928,9 +939,23 @@ fn build_plan(root: &Path, scan: Scan, opts: &PlanOptions) -> Plan {
         .filter(|n| n.findings.iter().any(|f| f.fix == Fix::Mechanical))
         .count();
 
+    // Notes and files that a started batch already holds stay in it.
+    let held_notes: BTreeSet<&str> = frozen
+        .iter()
+        .flat_map(|b| b.notes.iter().map(String::as_str))
+        .collect();
+    let held_files: BTreeSet<&str> = frozen
+        .iter()
+        .filter(|b| b.work == Work::New)
+        .flat_map(|b| b.files.iter().map(String::as_str))
+        .collect();
+
     // Agent batches: notes with judgment findings, one feature per batch.
     let mut groups: BTreeMap<String, Vec<&NoteFindings>> = BTreeMap::new();
-    for n in notes.iter().filter(|n| n.judgment().next().is_some()) {
+    for n in notes
+        .iter()
+        .filter(|n| n.judgment().next().is_some() && !held_notes.contains(n.path.as_str()))
+    {
         groups.entry(n.feature.clone()).or_default().push(n);
     }
     let mut batches = Vec::new();
@@ -985,6 +1010,7 @@ fn build_plan(root: &Path, scan: Scan, opts: &PlanOptions) -> Plan {
                     .iter()
                     .any(|p| f.starts_with(p.trim_end_matches('/')))
         })
+        .filter(|f| !held_files.contains(f.as_str()))
         .collect();
     let mut by_dir: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for f in &new_files {
@@ -1012,13 +1038,26 @@ fn build_plan(root: &Path, scan: Scan, opts: &PlanOptions) -> Plan {
             });
         }
     }
+    // Started batches keep their ids and come first; new ones follow.
+    let first = frozen
+        .iter()
+        .filter_map(|b| b.id.strip_prefix('b').and_then(|n| n.parse::<usize>().ok()))
+        .max()
+        .unwrap_or(0);
     for (i, b) in batches.iter_mut().enumerate() {
-        b.id = format!("b{:02}", i + 1);
+        b.id = format!("b{:02}", first + i + 1);
     }
+    let mut all: Vec<Batch> = frozen.to_vec();
+    all.extend(batches);
+    let batches = all;
 
     let estimate = Estimate {
         notes: batches.iter().map(|b| b.notes.len()).sum(),
-        new_files: new_files.len(),
+        new_files: batches
+            .iter()
+            .filter(|b| b.work == Work::New)
+            .map(|b| b.files.len())
+            .sum(),
         batches: batches.len(),
         tokens: batches.iter().map(|b| b.tokens).sum(),
     };
@@ -1027,8 +1066,10 @@ fn build_plan(root: &Path, scan: Scan, opts: &PlanOptions) -> Plan {
         commit: git(root, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()),
         date: today(),
         rules_since: since,
+        full: opts.full,
         rules: active.iter().map(|r| r.id.to_string()).collect(),
         paths: opts.paths.clone(),
+        score: None,
         mechanical_notes,
         estimate,
         batches,
@@ -1036,7 +1077,7 @@ fn build_plan(root: &Path, scan: Scan, opts: &PlanOptions) -> Plan {
     }
 }
 
-fn today() -> String {
+pub(crate) fn today() -> String {
     std::env::var("DOCTRACK_NOW")
         .ok()
         .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
@@ -1046,27 +1087,29 @@ fn today() -> String {
         .to_string()
 }
 
-/// `doctrack reconcile plan`: scan, build the plan and write it. A batch that
-/// an earlier plan already marked with another status keeps it when its notes
-/// and files are the same, so an interrupted pass picks up where it stopped.
+/// `doctrack reconcile plan`: scan, build the plan and write it.
+///
+/// While a pass is unfinished, batches it already started or finished keep
+/// their notes, ids and status, and only the rest is planned again, so an
+/// interrupted pass picks up where it stopped. Once every batch is done, or
+/// with `restart`, the next plan starts from scratch.
 pub fn plan(root: &Path, opts: &PlanOptions) -> Result<Plan> {
     let vault = vault_location::vault_root(root);
     if !vault.exists() {
         anyhow::bail!("no vault found; run `doctrack init` first");
     }
     let scan = scan(root)?;
-    let mut plan = build_plan(root, scan, opts);
-    if let Some(old) = read_plan(&vault) {
-        for b in &mut plan.batches {
-            if let Some(o) = old
-                .batches
-                .iter()
-                .find(|o| o.notes == b.notes && o.files == b.files && o.work == b.work)
-            {
-                b.status = o.status.clone();
-            }
-        }
-    }
+    let score = crate::reconcile_pass::quality_from_scan(&scan).score;
+    let frozen: Vec<Batch> = match read_plan(&vault) {
+        Some(old) if !opts.restart && old.batches.iter().any(|b| b.status != "done") => old
+            .batches
+            .into_iter()
+            .filter(|b| b.status == "done" || b.status == "in_progress")
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut plan = build_plan(root, scan, opts, &frozen);
+    plan.score = Some(score);
     write_plan(&vault, &plan)?;
     Ok(plan)
 }
@@ -1078,7 +1121,7 @@ pub fn read_plan(vault: &Path) -> Option<Plan> {
 
 /// Write through a temp file and rename, so an interrupted write never leaves
 /// half a plan behind.
-fn write_plan(vault: &Path, plan: &Plan) -> Result<()> {
+pub(crate) fn write_plan(vault: &Path, plan: &Plan) -> Result<()> {
     let path = vault.join(PLAN_FILE);
     std::fs::create_dir_all(path.parent().unwrap())?;
     let tmp = path.with_extension("json.tmp");
@@ -1107,6 +1150,9 @@ pub fn format_plan(p: &Plan) -> String {
         p.estimate.batches,
         group_digits(p.estimate.tokens)
     ));
+    if let Some(score) = p.score {
+        out.push_str(&format!("Quality score now: {score:.1} out of 100.\n"));
+    }
     if p.mechanical_notes > 0 {
         out.push_str(&format!(
             "{} note(s) have fixes that need no agent. Run `doctrack reconcile apply --mechanical` first.\n",
@@ -1138,7 +1184,7 @@ pub fn format_plan(p: &Plan) -> String {
         }
     }
     out.push_str(&format!(
-        "\nPlan written to {PLAN_FILE} in the vault. A pass is opt-in: nothing runs until someone asks for it.\n"
+        "\nPlan written to {PLAN_FILE} in the vault. A pass is opt-in: nothing runs until someone asks for it. `doctrack reconcile next` hands out the first batch after a confirm.\n"
     ));
     out
 }
@@ -1372,7 +1418,7 @@ pub fn signal(root: &Path) -> Result<Signal> {
     }
     s.recommended = !s.reasons.is_empty();
     if s.recommended {
-        let plan = build_plan(root, scan, &PlanOptions::default());
+        let plan = build_plan(root, scan, &PlanOptions::default(), &[]);
         s.estimate = plan.estimate;
     }
     Ok(s)

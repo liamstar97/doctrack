@@ -460,6 +460,23 @@ fn fail_usage(msg: &str) -> ! {
     std::process::exit(2);
 }
 
+/// `reconcile next` before anything started: show the estimate and ask on a
+/// terminal. Anywhere else the answer is no, and `--yes` is needed.
+fn confirm_on_terminal(h: &dt_cli::reconcile_pass::Handout) -> bool {
+    use std::io::{BufRead, IsTerminal, Write};
+    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        return false;
+    }
+    print!(
+        "This pass covers about {} note(s) and {} new file(s) in {} batch(es), roughly {} tokens of agent work.\nStart the first batch? [y/N]: ",
+        h.estimate.notes, h.estimate.new_files, h.estimate.batches, h.estimate.tokens
+    );
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut line);
+    matches!(line.trim(), "y" | "Y" | "yes" | "Yes")
+}
+
 /// `init` without `--mode`: ask on a terminal, and use shared otherwise.
 fn ask_mode() -> Mode {
     use std::io::{BufRead, IsTerminal, Write};
@@ -511,7 +528,15 @@ COMMANDS:
                                    Coverage check on four files; exits 1 if a fact is lost
     reconcile plan [--full]        Check notes against the note rules and the code; write
             [--paths <P>...]       batches to .cache/reconcile-plan.json with a cost estimate.
-                                   Default: rules new since the last pass, failing notes only
+            [--restart]            Default: rules new since the last pass, failing notes only.
+                                   Keeps an unfinished pass's progress unless --restart
+    reconcile next [--yes]         Hand out the next batch: notes, rules, code or diffs.
+                                   The first batch needs --yes (or a yes on a terminal)
+    reconcile done <BATCH>         Check the batch: validate, no fact lost, no finding left.
+            [--removed <FACT> <WHY>]...  [--allow-findings]
+    reconcile score                The vault's quality score (rules, links, coverage)
+    reconcile report               The PR description for the pass, from its change log
+    reconcile facts --before <DIR> Facts a saved copy of the vault has that the vault lost
     reconcile apply --mechanical   Fix what needs no agent: properties, table links, tags,
             [--dry-run]            hashes, doctrack_version, broken links with one target
     reconcile signal               Whether a pass is worth it (refresh shows the same line)
@@ -560,11 +585,13 @@ ENVIRONMENT:
     );
 }
 
-/// `doctrack reconcile plan | apply --mechanical | signal`.
+/// `doctrack reconcile plan | apply --mechanical | signal | next | done | score | report | facts`.
 fn run_reconcile(root: &std::path::Path, rest: &[String], json: bool) -> Result<()> {
     use dt_cli::reconcile;
     let Some(sub) = rest.first().map(String::as_str) else {
-        fail_usage("usage: doctrack reconcile plan|apply --mechanical|signal");
+        fail_usage(
+            "usage: doctrack reconcile plan|apply --mechanical|signal|next|done|score|report|facts",
+        );
     };
     let args = &rest[1..];
     match sub {
@@ -580,6 +607,10 @@ fn run_reconcile(root: &std::path::Path, rest: &[String], json: bool) -> Result<
                     // Both are the defaults; they are accepted so a script can say so.
                     "--since-rules" | "--only-failing" => in_paths = false,
                     "--paths" => in_paths = true,
+                    "--restart" => {
+                        opts.restart = true;
+                        in_paths = false;
+                    }
                     other if in_paths && !other.starts_with("--") => {
                         opts.paths.push(other.to_string())
                     }
@@ -617,8 +648,93 @@ fn run_reconcile(root: &std::path::Path, rest: &[String], json: bool) -> Result<
             let s = reconcile::signal(root)?;
             emit(&s, json, reconcile::format_signal)?;
         }
+        "next" => {
+            let mut opts = dt_cli::reconcile_pass::NextOptions::default();
+            for a in args {
+                match a.as_str() {
+                    "--yes" | "-y" => opts.yes = true,
+                    other => fail_usage(&format!("unknown option `{other}` for `reconcile next`")),
+                }
+            }
+            let mut h = dt_cli::reconcile_pass::next(root, &opts)?;
+            if h.status == "confirm" && !json && confirm_on_terminal(&h) {
+                opts.yes = true;
+                h = dt_cli::reconcile_pass::next(root, &opts)?;
+            }
+            emit(&h, json, dt_cli::reconcile_pass::format_handout)?;
+            if h.status == "confirm" {
+                std::process::exit(3);
+            }
+        }
+        "done" => {
+            let mut opts = dt_cli::reconcile_pass::DoneOptions::default();
+            let mut i = 0;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--allow-findings" => opts.allow_findings = true,
+                    "--removed" => {
+                        let (Some(fact), Some(reason)) = (args.get(i + 1), args.get(i + 2)) else {
+                            fail_usage("`--removed` needs a fact and a reason");
+                        };
+                        if reason.trim().is_empty() {
+                            fail_usage("`--removed` needs a reason");
+                        }
+                        opts.removed.push(dt_cli::reconcile_pass::Removed {
+                            fact: fact.clone(),
+                            reason: reason.clone(),
+                        });
+                        i += 2;
+                    }
+                    other if !other.starts_with('-') && opts.batch.is_empty() => {
+                        opts.batch = other.to_string()
+                    }
+                    other => fail_usage(&format!("unknown option `{other}` for `reconcile done`")),
+                }
+                i += 1;
+            }
+            if opts.batch.is_empty() {
+                fail_usage("`reconcile done` needs a batch id, such as b01");
+            }
+            let r = dt_cli::reconcile_pass::done(root, &opts)?;
+            emit(&r, json, dt_cli::reconcile_pass::format_done)?;
+            if !r.ok {
+                std::process::exit(1);
+            }
+        }
+        "score" => {
+            if !args.is_empty() {
+                fail_usage("`reconcile score` takes no options");
+            }
+            let q = dt_cli::reconcile_pass::quality(root)?;
+            emit(&q, json, dt_cli::reconcile_pass::format_quality)?;
+        }
+        "report" => {
+            if !args.is_empty() {
+                fail_usage("`reconcile report` takes no options");
+            }
+            let md = dt_cli::reconcile_pass::report(root)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({ "markdown": md }))?
+                );
+            } else {
+                print!("{md}");
+            }
+        }
+        "facts" => {
+            let dir = match args {
+                [flag, dir] if flag == "--before" => dir,
+                _ => fail_usage("usage: doctrack reconcile facts --before <DIR>"),
+            };
+            let lost = dt_cli::reconcile_pass::facts_against(root, std::path::Path::new(dir))?;
+            emit(&lost, json, dt_cli::reconcile_pass::format_facts)?;
+            if !lost.is_empty() {
+                std::process::exit(1);
+            }
+        }
         other => fail_usage(&format!(
-            "unknown `reconcile` subcommand `{other}` (expected: plan, apply, signal)"
+            "unknown `reconcile` subcommand `{other}` (expected: plan, apply, signal, next, done, score, report, facts)"
         )),
     }
     Ok(())
