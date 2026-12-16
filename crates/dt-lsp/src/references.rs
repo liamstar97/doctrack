@@ -22,9 +22,10 @@ pub fn handle_references(index: &Index, params: ReferenceParams) -> Option<Vec<L
             .filter_map(|t| nav::target_symbol(index, t))
             .collect()
     } else {
-        let sym = nav::symbols_at(index, &path, pos.position.line)
-            .into_iter()
-            .find(|s| !nav::naming(index, &path, s, false).is_empty())?;
+        let sym = nav::symbol_at(index, &path, pos.position, true)?;
+        if nav::naming(index, &path, &sym, false).is_empty() {
+            return None;
+        }
         vec![(path, sym)]
     };
 
@@ -70,16 +71,21 @@ mod tests {
     #[test]
     fn code_lists_each_note_at_the_line_that_names_it() {
         let fx = Fixture::new("refs-code");
-        let locs = refs(&fx, "src/lib.rs", 12, 8, false);
-        let mut got: Vec<(String, u32)> = locs
-            .iter()
-            .map(|l| (file_of(l), l.range.start.line))
-            .collect();
-        got.sort();
-        assert_eq!(got, vec![("other.md".into(), 6), ("store.md".into(), 15)]);
+        for ch in [8, 13] {
+            let locs = refs(&fx, "src/lib.rs", 12, ch, false);
+            let mut got: Vec<(String, u32)> = locs
+                .iter()
+                .map(|l| (file_of(l), l.range.start.line))
+                .collect();
+            got.sort();
+            assert_eq!(got, vec![("other.md".into(), 6), ("store.md".into(), 15)]);
+        }
         let with_decl = refs(&fx, "src/lib.rs", 12, 8, true);
         assert_eq!(with_decl.len(), 3);
         assert_eq!(rel_of(&fx.root, &with_decl[0]), "src/lib.rs");
+        // Body line and keyword before the name return nothing.
+        assert!(refs(&fx, "src/lib.rs", 13, 0, false).is_empty());
+        assert!(refs(&fx, "src/lib.rs", 12, 0, false).is_empty());
     }
 
     #[test]

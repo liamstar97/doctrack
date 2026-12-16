@@ -73,22 +73,35 @@ pub fn name_range(sym: &CodeSymbol) -> Range {
     }
 }
 
-/// Symbols whose definition holds `line`, innermost first.
-pub fn symbols_at(index: &Index, path: &Path, line: u32) -> Vec<CodeSymbol> {
-    let Some(symbols) = index.code_symbols.get(path) else {
-        return Vec::new();
-    };
-    let mut hits: Vec<CodeSymbol> = symbols
+/// True when `pos` falls on `sym`'s declaration name.
+/// With `inclusive_end`, a cursor sitting directly after the last character
+/// of the name (e.g. `foo|()`) still counts.
+pub fn name_contains(sym: &CodeSymbol, pos: Position, inclusive_end: bool) -> bool {
+    if sym.name.is_empty() || pos.line != sym.start_line {
+        return false;
+    }
+    let r = name_range(sym);
+    pos.character >= r.start.character
+        && if inclusive_end {
+            pos.character <= r.end.character
+        } else {
+            pos.character < r.end.character
+        }
+}
+
+/// The symbol whose declaration name covers `pos`, if any.
+pub fn symbol_at(
+    index: &Index,
+    path: &Path,
+    pos: Position,
+    inclusive_end: bool,
+) -> Option<CodeSymbol> {
+    let symbols = index.code_symbols.get(path)?;
+    symbols
         .value()
         .iter()
-        .filter(|s| s.body_contains(line) || (line >= s.start_line && line <= s.end_line))
+        .find(|s| name_contains(s, pos, inclusive_end))
         .cloned()
-        .collect();
-    hits.sort_by_key(|s| {
-        let (a, b) = s.body_range();
-        (b.saturating_sub(a), std::cmp::Reverse(a))
-    });
-    hits
 }
 
 fn rel(root: &Path, path: &Path) -> String {
@@ -189,7 +202,8 @@ fn mention_span(
 }
 
 /// Notes about a whole file: notes that name it by path first, then notes
-/// that document one of its symbols. One entry per note.
+/// that document one of its symbols. One entry per note. Index notes (such as
+/// `_project.md`) are skipped so they do not appear on every file in the repo.
 pub fn notes_for_file(index: &Index, file: &Path) -> Vec<DocLink> {
     let mut out: Vec<DocLink> = Vec::new();
     let mut paths: Vec<PathBuf> = index.vault_notes.iter().map(|e| e.key().clone()).collect();
@@ -198,6 +212,9 @@ pub fn notes_for_file(index: &Index, file: &Path) -> Vec<DocLink> {
         let Some(note) = index.vault_notes.get(&path) else {
             continue;
         };
+        if note.note_type == "index" {
+            continue;
+        }
         if note
             .file_refs
             .iter()
@@ -215,7 +232,9 @@ pub fn notes_for_file(index: &Index, file: &Path) -> Vec<DocLink> {
     if let Some(symbols) = index.code_symbols.get(file) {
         for sym in symbols.value() {
             for doc in index.docs_for(&SymbolId::of(file, sym)) {
-                if doc.confidence.is_verified() && !out.iter().any(|d| d.note_path == doc.note_path)
+                if doc.note_type != "index"
+                    && doc.confidence.is_verified()
+                    && !out.iter().any(|d| d.note_path == doc.note_path)
                 {
                     out.push(doc);
                 }
@@ -223,6 +242,20 @@ pub fn notes_for_file(index: &Index, file: &Path) -> Vec<DocLink> {
         }
     }
     out
+}
+
+/// Notes for `file` as [`NoteTarget`] entries pointing at line 0 of each note.
+pub fn file_note_targets(index: &Index, file: &Path) -> Vec<NoteTarget> {
+    notes_for_file(index, file)
+        .into_iter()
+        .filter_map(|d| {
+            Some(NoteTarget {
+                uri: Url::from_file_path(&d.note_path).ok()?,
+                line: 0,
+                title: d.note_title,
+            })
+        })
+        .collect()
 }
 
 /// The note at `path`, cloned out of the index.
@@ -313,26 +346,10 @@ pub fn obsidian_link(path: &Path) -> Option<Url> {
     Url::parse(&format!("obsidian://open?path={encoded}")).ok()
 }
 
-/// "Open" and "Obsidian" links for a note, for the end of a hover line.
-pub fn note_links(path: &Path, line0: u32) -> String {
-    let mut parts = Vec::new();
-    if let Some(u) = file_link(path, line0) {
-        parts.push(format!("[Open]({u})"));
-    }
-    if let Some(u) = obsidian_link(path) {
-        parts.push(format!("[Obsidian]({u})"));
-    }
-    parts.join(" · ")
-}
-
-/// Relative path of a file for display.
-pub fn display_path(index: &Index, path: &Path) -> String {
-    rel(&index.root, path)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::*;
 
     #[test]
     fn links_encode_the_path_and_a_one_based_line() {
@@ -345,5 +362,54 @@ mod tests {
             obsidian_link(p).unwrap().as_str(),
             "obsidian://open?path=/home/me/My%20Project/.doctrack/a%20b.md"
         );
+    }
+
+    #[test]
+    fn symbol_at_matches_only_the_declaration_name() {
+        let fx = Fixture::new("nav-symbol-at");
+        let lib = fx.abs("src/lib.rs");
+        // `pub fn new() -> Self {` is on line 2; `new` is cols 7..10.
+        assert_eq!(
+            symbol_at(&fx.index, &lib, Position::new(2, 7), false)
+                .unwrap()
+                .name,
+            "new"
+        );
+        assert_eq!(
+            symbol_at(&fx.index, &lib, Position::new(2, 9), false)
+                .unwrap()
+                .name,
+            "new"
+        );
+        assert!(symbol_at(&fx.index, &lib, Position::new(2, 10), false).is_none());
+        assert_eq!(
+            symbol_at(&fx.index, &lib, Position::new(2, 10), true)
+                .unwrap()
+                .name,
+            "new"
+        );
+        // Keyword before name, whitespace, and body line do not match.
+        assert!(symbol_at(&fx.index, &lib, Position::new(2, 0), true).is_none());
+        assert!(symbol_at(&fx.index, &lib, Position::new(2, 6), true).is_none());
+        assert!(symbol_at(&fx.index, &lib, Position::new(3, 1), true).is_none());
+    }
+
+    #[test]
+    fn notes_for_file_skips_index_notes() {
+        let fx = Fixture::new("nav-skip-index");
+        std::fs::write(
+            fx.abs(".doctrack/_project.md"),
+            "---\nproject: test\ntype: index\nfiles:\n  - src/lib.rs\n---\n# Test\n",
+        )
+        .unwrap();
+        let index = Index::new(fx.root.clone(), fx.root.join(".doctrack"));
+        index.build().unwrap();
+        let titles: Vec<String> = notes_for_file(&index, &fx.abs("src/lib.rs"))
+            .into_iter()
+            .map(|d| d.note_title)
+            .collect();
+        assert!(!titles.contains(&"Test".to_string()), "{titles:?}");
+        assert!(titles.contains(&"Store".to_string()), "{titles:?}");
+        assert!(titles.contains(&"Other".to_string()), "{titles:?}");
     }
 }

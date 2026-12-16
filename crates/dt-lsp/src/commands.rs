@@ -75,16 +75,7 @@ pub fn list_notes_for_file(index: &Index, args: &[Value]) -> Vec<NoteTarget> {
     if path.starts_with(&index.vault_root) {
         return Vec::new();
     }
-    nav::notes_for_file(index, &path)
-        .into_iter()
-        .filter_map(|d| {
-            Some(NoteTarget {
-                uri: Url::from_file_path(&d.note_path).ok()?,
-                line: 0,
-                title: d.note_title,
-            })
-        })
-        .collect()
+    nav::file_note_targets(index, &path)
 }
 
 /// `doctrack.openInObsidian [uri]`: open the current note, or the notes for

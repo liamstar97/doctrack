@@ -5,7 +5,7 @@ use dt_index::Index;
 use crate::nav;
 
 /// Handle textDocument/definition. From code, jump to the note lines that
-/// name the innermost documented symbol under the cursor. From a note,
+/// mention the symbol whose declaration name is under the cursor. From a note,
 /// follow the reference under the cursor.
 pub fn handle_goto_definition(
     index: &Index,
@@ -21,10 +21,8 @@ pub fn handle_goto_definition(
             .filter_map(|t| nav::target_location(index, t))
             .collect()
     } else {
-        nav::symbols_at(index, &path, pos.position.line)
-            .iter()
-            .map(|sym| nav::mentions(index, &path, sym, false))
-            .find(|m| !m.is_empty())?
+        let sym = nav::symbol_at(index, &path, pos.position, true)?;
+        nav::mentions(index, &path, &sym, false)
             .iter()
             .filter_map(nav::Mention::location)
             .collect()
@@ -62,11 +60,16 @@ mod tests {
     #[test]
     fn from_code_lands_on_the_note_line_that_names_the_symbol() {
         let fx = Fixture::new("def-code");
-        // Inside `Index::new`'s body: the method wins over nothing else.
-        let locs = go(&fx, "src/lib.rs", 3, 2);
-        assert_eq!(locs.len(), 1, "{locs:?}");
-        assert_eq!(file_of(&locs[0]), "store.md");
-        assert_eq!(locs[0].range.start, Position::new(14, 3));
+        // Cursor on `Index::new`'s name (line 2, `new` at cols 7..10).
+        for ch in [8, 10] {
+            let locs = go(&fx, "src/lib.rs", 2, ch);
+            assert_eq!(locs.len(), 1, "{locs:?}");
+            assert_eq!(file_of(&locs[0]), "store.md");
+            assert_eq!(locs[0].range.start, Position::new(14, 3));
+        }
+        // Inside `Index::new`'s body and on `pub` before `new` return nothing.
+        assert!(go(&fx, "src/lib.rs", 3, 2).is_empty());
+        assert!(go(&fx, "src/lib.rs", 2, 0).is_empty());
     }
 
     #[test]

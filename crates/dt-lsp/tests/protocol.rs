@@ -236,10 +236,13 @@ fn an_editor_session_reaches_every_phase_2_feature() {
     assert!(commands.contains("doctrack.openInObsidian"), "{commands}");
     client.notify("initialized", json!({}));
 
-    // Hover on `helper` in code lists the notes that name it.
+    // Hover on `helper`'s name lists the notes compactly; inside its body returns null.
     let hover = client.request("textDocument/hover", pos(&lib, 12, 8));
     let text = hover["contents"].to_string();
     assert!(text.contains("Store"), "{text}");
+    assert!(!text.contains("###"), "{text}");
+    let body_hover = client.request("textDocument/hover", pos(&lib, 13, 0));
+    assert!(body_hover.is_null(), "{body_hover}");
 
     // Definition from the note's `helper` ref lands on the function.
     let def = client.request("textDocument/definition", pos(&store, 15, 4));
@@ -259,14 +262,18 @@ fn an_editor_session_reaches_every_phase_2_feature() {
     let refs = refs.as_array().unwrap();
     assert_eq!(refs.len(), 2, "{refs:?}");
 
-    // Code lens on `helper` says two notes and carries the open command.
+    // Code lenses include the top-of-file lens and `helper`'s symbol lens.
     let lenses = client.request(
         "textDocument/codeLens",
         json!({"textDocument": {"uri": lib}}),
     );
+    let lenses = lenses.as_array().unwrap();
+    let file_lens = lenses
+        .iter()
+        .find(|l| l["range"]["start"]["line"] == json!(0))
+        .expect("file lens on line 0");
+    assert_eq!(file_lens["command"]["title"], json!("2 file notes"));
     let helper = lenses
-        .as_array()
-        .unwrap()
         .iter()
         .find(|l| l["range"]["start"]["line"] == json!(12))
         .expect("lens on helper")

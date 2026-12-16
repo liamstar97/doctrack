@@ -4,8 +4,8 @@ Jump between code and its [doctrack](https://github.com/Imminent-Latency/doctrac
 
 ## What you get
 
-- A code lens above each documented symbol with the number of notes that name it. Click it to open the note, or pick one when there are several.
-- Hover on a symbol to see its notes, with links to open each one here or in Obsidian.
+- A code lens at the top of a documented file and above each documented symbol shows the note count. Click it to open the note, or pick one when there are several.
+- Hover on a symbol's declaration name to see its notes, with links to open each one here or in Obsidian.
 - Go to definition and find references from code to notes, and from a code ref in a note to the code.
 - Code refs in notes are clickable links.
 - Workspace symbol search (Ctrl+T or Cmd+T) finds notes by title, alias or file name.
